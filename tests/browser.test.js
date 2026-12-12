@@ -1,0 +1,169 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { chromium as browserType } from 'playwright-core';
+import chromium from '@sparticuz/chromium';
+import { createServer } from 'vite';
+
+const api = 'https://better-weekly-fixture.supabase.co';
+const users = new Map([
+  ['alex@example.com', { id: randomUUID(), name: 'Alex' }],
+  ['sam@example.com', { id: randomUUID(), name: 'Sam' }],
+]);
+const workspace = randomUUID();
+const tables = {
+  workspace_members: [...users.values()].map(user => ({
+    workspace_id: workspace, user_id: user.id, display_name: user.name,
+  })),
+  annual_goals: [], monthly_goals: [], weekly_priorities: [], checkins: [], checkin_responses: [],
+};
+let browser;
+let server;
+
+const base64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+const token = id => base64({ alg: 'HS256', typ: 'JWT' }) + '.' +
+  base64({ exp: Math.floor(Date.now() / 1000) + 3600, sub: id }) + '.test';
+
+before(async () => {
+  process.env.VITE_SUPABASE_URL = api;
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'test-publishable-key';
+  server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+  await server.listen();
+  browser = await browserType.launch({
+    executablePath: await chromium.executablePath(), args: chromium.args.filter(arg => arg !== '--single-process'),
+  });
+});
+after(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+function matches(value, expression) {
+  const index = expression.indexOf('.');
+  const target = expression.slice(index + 1);
+  switch (expression.slice(0, index)) {
+    case 'eq': return value === target;
+    case 'gte': return value >= target;
+    case 'lte': return value <= target;
+    case 'in': return target.slice(1, -1).split(',').includes(value);
+    default: throw new Error('Unexpected API filter ' + expression);
+  }
+}
+
+async function fixture(route) {
+  const request = route.request();
+  const url = new URL(request.url());
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+    'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS' };
+  const send = (json, status = 200) => route.fulfill({ json, status, headers });
+  if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+  if (url.pathname === '/auth/v1/token') {
+    const credentials = request.postDataJSON();
+    const user = users.get(credentials.email);
+    if (!user || credentials.password !== 'fixture-password') return send({ message: 'Invalid login' }, 400);
+    return send({
+      access_token: token(user.id), refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600,
+      user: { id: user.id, email: credentials.email, aud: 'authenticated', role: 'authenticated' },
+    });
+  }
+  const id = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url')).sub;
+  const table = url.pathname.split('/').at(-1);
+  const records = tables[table];
+  const own = row => row.owner_id === id;
+  const visibleCheckin = row => own(row) || row.shared;
+  const filters = [...url.searchParams].filter(([name]) => name !== 'select' && name !== 'order');
+  const filtered = records.filter(row => filters.every(([key, value]) => matches(row[key], value)));
+  if (request.method() === 'POST') {
+    const row = { id: randomUUID(), status: 'on_track', ...request.postDataJSON() };
+    records.push(row);
+    return send({ id: row.id }, 201);
+  }
+  if (request.method() === 'PATCH') {
+    const row = filtered.find(own);
+    if (!row) return send({ message: 'No editable record' }, 404);
+    Object.assign(row, request.postDataJSON());
+    return send({ id: row.id });
+  }
+  return send(filtered.filter(row => {
+    if (table === 'checkins') return visibleCheckin(row);
+    if (table === 'checkin_responses') return tables.checkins.some(checkin =>
+      checkin.id === row.checkin_id && visibleCheckin(checkin));
+    return true;
+  }));
+}
+
+async function signIn(email, viewport) {
+  const context = await browser.newContext({ viewport });
+  await context.route(api + '/**', fixture);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('fixture-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('heading', { name: 'This week' }).waitFor();
+  return page;
+}
+
+const desktop = {width: 1152, height: 860};
+const mobile = {width: 375, height: 812};
+const nav = (page, name) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+const section = (page, name) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+
+test('Two accounts complete the weekly loop in a desktop and mobile browser', async () => {
+  const alex = await signIn('alex@example.com', desktop);
+  const sam = await signIn('sam@example.com', mobile);
+  await nav(alex, 'Goals').click();
+  await section(alex, 'Add an annual goal').getByLabel('Goal', { exact: true }).fill('Write more often');
+  await alex.getByRole('button', { name: 'Add annual goal' }).click();
+  await section(alex, 'Goal path').getByText('Write more often', { exact: true }).waitFor();
+  await section(alex, 'Add a monthly goal').getByLabel('Goal', { exact: true }).fill('Outline four articles');
+  await alex.getByRole('button', { name: 'Add monthly goal' }).click();
+  await section(alex, 'Goal path').getByText('Outline four articles').waitFor();
+  await nav(alex, 'Week').click();
+  await alex.getByText('Add a priority', { exact: true }).click();
+  await alex.getByLabel('Priority', { exact: true }).fill('Outline the first article');
+  await alex.getByRole('button', { name: 'Add priority' }).click();
+  await alex.getByText('Outline the first article').waitFor();
+  await alex.getByRole('button', { name: 'Mark done' }).click();
+  await alex.getByText('Done', { exact: true }).waitFor();
+  await nav(sam, 'Week').click();
+  await sam.getByRole('button', { name: 'Refresh' }).click();
+  await section(sam, 'Partner’s priorities').getByText('Outline the first article').waitFor();
+  assert.equal(await sam.getByRole('button', { name: 'Reopen' }).count(), 0);
+  await nav(alex, 'Check-ins').click();
+  await alex.getByLabel('How did it go?').fill('The outline is ready.');
+  await alex.getByRole('button', { name: 'Save check-in' }).click();
+  await section(alex, 'Saved check-ins').getByText('The outline is ready.', { exact: true }).waitFor();
+  await nav(sam, 'Check-ins').click();
+  await sam.getByRole('button', { name: 'Refresh' }).click();
+  await sam.getByLabel('Response', { exact: true }).fill('Let’s talk through the first section.');
+  await sam.getByRole('button', { name: 'Send response' }).click();
+  await sam.getByText('Let’s talk through the first section.', { exact: true }).waitFor();
+  await alex.getByRole('button', { name: 'Refresh' }).click();
+  await alex.getByText('Let’s talk through the first section.', { exact: true }).waitFor();
+  await nav(sam, 'Progress').click();
+  await sam.getByRole('button', { name: 'Together' }).click();
+  await sam.getByText('1 of 1', { exact: true }).waitFor();
+  assert.equal(await sam.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test('A private Sunday draft survives navigation and stays invisible to the partner', async () => {
+  const alex = await signIn('alex@example.com', mobile);
+  const sam = await signIn('sam@example.com', mobile);
+  await nav(alex, 'Check-ins').click();
+  await alex.locator('#checkin-kind').selectOption('sunday');
+  await alex.getByLabel('How did it go?').fill('A private note about the week.');
+  await alex.getByLabel('Share with my partner').uncheck();
+  await nav(alex, 'Goals').click();
+  await nav(alex, 'Check-ins').click();
+  assert.equal(await alex.locator('#checkin-kind').inputValue(), 'sunday');
+  assert.equal(await alex.getByLabel('How did it go?').inputValue(), 'A private note about the week.');
+  assert.equal(await alex.getByLabel('Share with my partner').isChecked(), false);
+  await alex.getByRole('button', { name: 'Save check-in' }).click();
+  await section(alex, 'Saved check-ins').getByText('A private note about the week.', { exact: true }).waitFor();
+  await nav(sam, 'Check-ins').click();
+  await sam.getByRole('button', { name: 'Refresh' }).click();
+  await section(sam, 'Saved check-ins').waitFor();
+  assert.equal(await sam.getByText('A private note about the week.', { exact: true }).count(), 0);
+});
