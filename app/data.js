@@ -15,6 +15,10 @@ function requireData(response) {
 }
 
 export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null) {
+  const snapshot=await client.rpc('workspace_snapshot',{p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)});
+  if(!snapshot.error)return snapshot.data;
+  if(!['PGRST202','42883'].includes(snapshot.error.code))throw snapshot.error;
+  // Compatibility during rollout only; authorization failures never fall back.
   const quarterView=Boolean(reviewPeriod);
   reviewPeriod ??= quarterStart(start);
   const membership = requireData(await client.from('workspace_members')

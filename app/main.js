@@ -1,4 +1,7 @@
 import './install.js';
+import {subscribeWorkspace} from './live.js';
+import {confirmAction} from './confirm.js';
+import {manageUpdates} from './updates.js';
 import {createFeedback,captureDisclosures,restoreDisclosures} from './feedback.js';
 import {calendarAction,readCalendarCallback} from './google-calendar.js';
 let calendarCallback=readCalendarCallback();
@@ -8,7 +11,7 @@ import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flu
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush } from './reminders.js';
 import { saveTodoSort } from './todo.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel } from './week.js';
-import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, todoHistory, todos, weekPage, wrapped } from './views.js';
+import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todos, weekPage, wrapped } from './views.js';
 
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
@@ -18,6 +21,16 @@ const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activit
 const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false };
 let requestVersion = 0;
 let busy = false;
+let loading=false,loadedKey=null,loadedAt=0,settingsAt=0,liveOwner=null,stopLive=null,liveTimer=null,liveRevision=-1,livePending=false,updatePending=false,callbackInProgress=false;
+let dirty=new Set();
+let applyUpdate=()=>{};
+const contextKey=()=>[state.user?.id,state.week,page()==='priority'?routeContext():'',page()==='quarter'?(state.reviewPeriod??quarterStart(state.week)):''].join('|');
+function canAutoRefresh(){return !busy&&!loading&&!callbackInProgress&&!dirty.size&&!root.querySelector('.profile[open]')&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');}
+function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
+function scheduleLive(){clearTimeout(liveTimer);if(!state.user||!livePending)return;liveTimer=setTimeout(async()=>{if(!canAutoRefresh()||!navigator.onLine){banners();return;}await refresh({background:true});},250);}
+function connectLive(){const owner=state.user?.id??null;if(owner===liveOwner)return;stopLive?.();clearTimeout(liveTimer);liveOwner=owner;liveRevision=-1;livePending=false;stopLive=null;if(owner&&supabase)stopLive=subscribeWorkspace(supabase,owner,revision=>{if(!Number.isFinite(revision)||owner!==state.user?.id)return;liveRevision=Math.max(liveRevision,revision);if(revision>Number(state.data?.revision??-1)){livePending=true;scheduleLive();banners();}});}
+function settle(){scheduleLive();applyUpdate();}
+function clearDirty(){dirty.clear();settle();}
 const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const launchReady = installedLaunch
   ? new Promise(resolve => setTimeout(resolve, 950))
@@ -42,6 +55,8 @@ function draw() {
     root.innerHTML = signIn('The private workspace hasn’t been connected yet.', false);
   } else if (!state.user) {
     root.innerHTML = location.hash === '#signup' ? signUp() : signIn();
+  } else if (loading && loadedKey!==contextKey()) {
+    root.innerHTML = shell(state,page(),loadingView(page()),weekLabel);
   } else if (!state.data) {
     root.innerHTML = shell(state, page(), '<section class="panel"><h1>Workspace setup</h1><p>Your account needs to be paired before you can open Better Weekly.</p></section>', weekLabel);
   } else {
@@ -54,7 +69,7 @@ function draw() {
   }
   renderedRoute=location.hash;renderedOwner=state.user?.id;
   restoreDisclosures(root,open);
-  feedback.place();
+  dirty=new Set([...dirty].filter(form=>form.isConnected));feedback.place();banners();
   if(sameView)window.scrollTo(0,previousScroll);
 }
 
@@ -69,54 +84,48 @@ function routeContext() {
   return screen === 'priority' && /^[0-9a-f-]{36}$/i.test(reference ?? '') ? reference : undefined;
 }
 
-async function refresh() {
-  const priorityId = routeContext();
-  const version = ++requestVersion;
-  if (!state.user) {
-    state.data = null;
-    await launchReady;
-    if (version === requestVersion) draw();
-    return;
-  }
-  const account = state.user;
-  try {
-    if (!navigator.onLine) throw new Error('Offline');
-    const rejected = queuedEdits(account.id).length ? await flushEdits(supabase,account.id) : 0;
-    const [data] = await Promise.all([loadWeek(supabase, account.id, state.week, priorityId,page() === 'quarter' ? (state.reviewPeriod ?? quarterStart(state.week)) : undefined), launchReady]);
-    if (version !== requestVersion) return;
-    state.offline = false;
-    state.data = data;
-    if(page()==='settings' && data){
+async function refresh({background=false,settingsForce=false}={}) {
+  const priorityId=routeContext(), key=contextKey(), version=++requestVersion;
+  connectLive();
+  if(!state.user){loading=false;loadedKey=null;state.data=null;await launchReady;if(version===requestVersion)draw();return;}
+  const account=state.user,week=state.week,screen=page(),period=screen==='quarter'?(state.reviewPeriod??quarterStart(week)):undefined;
+  loading=true;
+  if(!background&&loadedKey!==key){draw();}
+  try{
+    if(!navigator.onLine)throw new Error('Offline');
+    const rejected=queuedEdits(account.id).length?await flushEdits(supabase,account.id):0;
+    const [data]=await Promise.all([loadWeek(supabase,account.id,week,priorityId,period),launchReady]);
+    if(version!==requestVersion||state.user?.id!==account.id)return;
+    // An edit may have started while the background request was in flight.
+    if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){livePending=true;return;}
+    state.offline=false;state.data=data;
+    if(screen==='settings'&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
       const [status,calendar]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false}))]);
-      if(version!==requestVersion)return;
-      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;
+      if(version!==requestVersion||state.user?.id!==account.id)return;
+      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;settingsAt=Date.now();
     }
-    if (data) rememberWorkspace(account,state.week,data);
+    loadedKey=key;loadedAt=Date.now();loading=false;
+    if(data){rememberWorkspace(account,week,data);livePending=liveRevision>Number(data.revision??liveRevision);}
     draw();
-    if (rejected) message('Some edits need attention. Open Sync and recovery to retrieve them.',true);
-  } catch (error) {
-    if (version !== requestVersion) return;
-    const expired = error.status === 401 || ['PGRST301','PGRST303','session_not_found'].includes(error.code);
-    if (expired) {
-      clearAccountDrafts(account.id);
-      clearWorkspace(account.id);
-      state.user = null;
-      state.data = null;
-      state.offline = false;
-      await supabase.auth.signOut({scope:'local'}).catch(() => {});
-      if (authStorageKey) localStorage.removeItem(authStorageKey);
-      draw();
-      message('Your session ended. Sign in again to reopen your workspace.',true);
-      return;
+    if(rejected)message('Some edits need attention. Open Sync and recovery to retrieve them.',true);
+  }catch(error){
+    if(version!==requestVersion)return;
+    loading=false;
+    const expired=error.status===401||['PGRST301','PGRST303','session_not_found'].includes(error.code);
+    if(expired){
+      clearAccountDrafts(account.id);clearWorkspace(account.id);dirty.clear();
+      state.user=null;state.data=null;state.offline=false;loadedKey=null;settingsAt=0;connectLive();
+      await supabase.auth.signOut({scope:'local'}).catch(()=>{});
+      if(authStorageKey)localStorage.removeItem(authStorageKey);
+      draw();message('Your session ended. Sign in again to reopen your workspace.',true);return;
     }
-    const authorized = error.status !== 403 && error.code !== '42501';
-    state.data = authorized ? cachedWorkspace(account.id,state.week,priorityId) : null;
-    if (state.data) {
-      state.offline = true;
-      draw();
-      return;
-    }
-    root.innerHTML = shell(state, page(), '<section class="panel"><h1>Couldn’t load this week</h1><p>Connect to the internet to load a week you haven’t opened before.</p><button data-action="refresh" class="btn">Try again</button></section>', weekLabel);
+    if(background){livePending=true;return;}
+    const authorized=error.status!==403&&error.code!=='42501';
+    state.data=authorized?cachedWorkspace(account.id,week,priorityId):null;
+    if(state.data){loadedKey=key;state.offline=true;draw();return;}
+    root.innerHTML=shell(state,page(),'<section class="panel"><h1>Couldn’t load this week</h1><p>Connect to the internet to load a week you haven’t opened before.</p><button data-action="refresh" class="btn">Try again</button></section>',weekLabel);
+  }finally{
+    if(version===requestVersion){loading=false;banners();applyUpdate();}
   }
 }
 
@@ -130,19 +139,17 @@ async function saveOrQueue(action,table,values,id) {
   await saveRecord(supabase,table,values,id);
 }
 
-async function route(event) {
-  message('');
-  const oldWeek = state.week;
-  if (event?.oldURL && new URL(event.oldURL).hash.startsWith('#progress')) state.lastReviewWeek = oldWeek;
-  const priorityId = routeContext();
-  if (state.user && (oldWeek !== state.week || ['activity','quarter','inbox','settings'].includes(page()) ||
-      (page() === 'priority' && priorityId !== state.data?.detail?.id))) {
-    await refresh();
-  } else {
-    draw();
-  }
-  root.querySelector('main')?.focus({ preventScroll: true });
+async function route(event){
+  message('');dirty.clear();
+  const oldWeek=state.week;
+  if(event?.oldURL&&new URL(event.oldURL).hash.startsWith('#progress'))state.lastReviewWeek=oldWeek;
+  routeContext();
+  const key=contextKey();
+  if(state.user&&(!state.data||loadedKey!==key||livePending||(!state.offline&&Date.now()-loadedAt>60000)||loading||(page()==='settings'&&(!settingsAt||Date.now()-settingsAt>60000))))await refresh();
+  else draw();
+  root.querySelector('main')?.focus({preventScroll:true});
   if(event?.oldURL&&new URL(event.oldURL).hash!==location.hash)window.scrollTo(0,0);
+  settle();
 }
 
 function nextSlot() {
@@ -171,7 +178,7 @@ async function handleForm(form) {
       throw error;
     }
     state.user = data.user;
-    await refresh();
+    dirty.clear();await refresh();
     if (mode === 'signup') location.hash = '#week';
     message('');
     return;
@@ -276,11 +283,12 @@ async function handleForm(form) {
       });
       break;
   }
+  dirty.delete(form);
   if (state.offline && ['priority-edit','todo-add','todo-edit'].includes(mode)) {
     draw();
     message('Saved on this device. It will sync after reconnecting.');
   } else {
-    await refresh();
+    await refresh({settingsForce:mode==='calendar-preferences'});
     const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Goal adjustment recorded.'};
     message(success[mode]??'Changes saved.');
   }
@@ -305,6 +313,9 @@ root.addEventListener('submit', async event => {
   const originalLabel=button.textContent;
   button.disabled = true;button.textContent=form.dataset.form==='signin'?'Signing in…':form.dataset.form==='signup'?'Creating account…':'Saving…';form.setAttribute('aria-busy','true');
   try {
+    const mode=form.dataset.form,action=new FormData(form).get('action');
+    if(mode==='todo-remove'&&!await confirmAction({title:'Remove this to-do?',description:'This permanently removes the item from your list and history.',label:'Remove to-do'}))return;
+    if(mode==='workspace-action'&&action==='drop'&&!await confirmAction({title:'Drop this priority?',description:'It will be removed from active priorities and recorded in your review history.',label:'Drop priority'}))return;
     await handleForm(form);
   } catch (error) {
     if (form.dataset.form === 'signup') {
@@ -323,7 +334,7 @@ root.addEventListener('submit', async event => {
       'Couldn’t save. Your form is still here. Please try again.', true);
   } finally {
     busy = false;
-    button.disabled = false;button.textContent=originalLabel;form.removeAttribute('aria-busy');
+    button.disabled = false;button.textContent=originalLabel;form.removeAttribute('aria-busy');settle();
   }
 });
 
@@ -345,7 +356,9 @@ root.addEventListener('click', async event => {
   const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…'}[action];
   if(pendingLabel){button.textContent=pendingLabel;button.setAttribute('aria-busy','true');}
   try {
-    if (action === 'plan-priority') {
+    if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
+      root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
+    } else if (action === 'plan-priority') {
       state.weekScope='own';
       draw();
       const editor=root.querySelector('#add-priority');
@@ -355,14 +368,14 @@ root.addEventListener('click', async event => {
       if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
     } else if (action === 'signout') {
       const userId = state.user.id;
-      if (queuedEdits(userId).length && !window.confirm('Sign out and remove unsynced edits from this device?')) return;
+      if ((queuedEdits(userId).length||dirty.size) && !await confirmAction({title:'Sign out with unsaved changes?',description:'Unsynced edits and unsaved drafts on this device will be removed.',label:'Sign out'})) return;
       try { await setPush(supabase,state,false); } catch {}
       const { error } = await supabase.auth.signOut({scope:'local'});
       if (error && navigator.onLine) throw error;
       if (error && authStorageKey) localStorage.removeItem(authStorageKey);
       clearAccountDrafts(userId);
       clearWorkspace(userId);
-      state.user = null;
+      state.user = null;dirty.clear();loadedKey=null;settingsAt=0;connectLive();
       state.pushAvailable=false;state.pushConnected=false;state.calendar=null;
       state.todoSearch = '';
       await refresh();
@@ -384,10 +397,10 @@ root.addEventListener('click', async event => {
       location.assign(target.href);
     } else if(action==='calendar-sync'){
       await calendarAction(supabase,'sync');
-      await refresh();message('Calendar sync requested. Changes will appear after the next sync.');
+      await refresh({settingsForce:true});message('Calendar sync requested. Changes will appear after the next sync.');
     } else if(action==='calendar-disconnect'){
-      if(!window.confirm('Disconnect Google Calendar? Existing calendar events will stay in Google Calendar.'))return;
-      await calendarAction(supabase,'disconnect');await refresh();message('Google Calendar disconnected.');
+      if(!await confirmAction({title:'Disconnect Google Calendar?',description:'Automatic synchronization will stop. Existing calendar events will stay in Google Calendar.',label:'Disconnect'}))return;
+      await calendarAction(supabase,'disconnect');await refresh({settingsForce:true});message('Google Calendar disconnected.');
     } else if (action === 'calendar') {
       const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
       const time = preferencesFor(state.data.preferences,value).time;
@@ -412,12 +425,15 @@ root.addEventListener('click', async event => {
         location.hash = '#' + item.destination;
       } else await refresh();
     } else if (action === 'refresh') {
-      await refresh();
+      if(dirty.size&&!await confirmAction({title:'Refresh this page?',description:'Unsaved form changes may be lost. Published check-ins and saved drafts are retained.',label:'Refresh',danger:false}))return;
+      dirty.clear();await refresh({settingsForce:true});
     } else if (action === 'dismiss-sync') {
+      if(!await confirmAction({title:'Discard this unsent edit?',description:'The recoverable text will be permanently removed from this device.',label:'Discard edit'}))return;
       clearFailedEdit(state.user.id,id);
       draw();
     } else if (action === 'restore-version') {
       if (state.offline) throw new Error('Reconnect to restore a version.');
+      if(!await confirmAction({title:'Restore an earlier version?',description:'The selected version becomes the current priority. Version history is retained.',label:'Restore version',danger:false}))return;
       await restoreVersion(supabase,state.data.detail.id,id);
       await refresh();
       message('Version restored.');
@@ -431,7 +447,7 @@ root.addEventListener('click', async event => {
     message((['push-on','push-off','push-test'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
-    button.disabled = false;button.textContent=originalLabel;button.removeAttribute('aria-busy');
+    button.disabled = false;button.textContent=originalLabel;button.removeAttribute('aria-busy');settle();
   }
 });
 
@@ -460,7 +476,7 @@ root.addEventListener('change', async event => {
       message('Couldn’t update the to-do. Please try again.', true);
     } finally {
       busy = false;
-      target.disabled = false;
+      target.disabled = false;settle();
     }
     return;
   }
@@ -472,6 +488,10 @@ root.addEventListener('change', async event => {
   root.querySelector('#checkin-kind')?.focus();
 });
 
+function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&state.user&&!['signin','signup'].includes(form.dataset.form)&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
+root.addEventListener('change',markDirty,true);
+root.addEventListener('input',markDirty,true);
+root.addEventListener('focusout',()=>setTimeout(settle,50));
 root.addEventListener('input', event => {
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if (event.target.id === 'todo-search') {
@@ -488,17 +508,16 @@ root.addEventListener('input', event => {
 });
 
 window.addEventListener('hashchange', route);
-window.addEventListener('online', () => { if (state.user) refresh(); });
+window.addEventListener('online',()=>{if(state.user){if(dirty.size){livePending=true;banners();}else refresh();}});
 window.addEventListener('offline', () => {
-  if (state.user && state.data) { state.offline = true; draw(); }
+  if(state.user&&state.data){state.offline=true;if(!dirty.size)draw();else{banners();}}
 });
 window.addEventListener('storage',event => {
   if (event.key !== activeOfflineKey || !state.user || offlineUser()?.id === state.user.id) return;
   clearAccountDrafts(state.user.id);
-  state.user = null;
-  refresh();
+  state.user=null;dirty.clear();settingsAt=0;loadedKey=null;connectLive();refresh();
 });
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if(import.meta.env.PROD)applyUpdate=manageUpdates({canReload:()=>canAutoRefresh()&&!calendarCallback&&(!state.user||!queuedEdits(state.user.id).length),onPending:value=>{updatePending=value;banners();}});
 if (supabase) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) return;
@@ -509,18 +528,18 @@ if (supabase) {
         message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);
-        state.data = null;
+        state.data = null;dirty.clear();loadedKey=null;settingsAt=0;
       }
-      state.user = user;
+      state.user = user;connectLive();
       if(calendarCallback){
-        const pending=calendarCallback;calendarCallback=null;
+        const pending=calendarCallback;calendarCallback=null;callbackInProgress=true;
         (async()=>{
           let resultMessage='Google Calendar connected. Your schedule will sync automatically.',failed=false;
           try{
             if(!user||pending.error||!pending.code||!pending.state)throw new Error('Calendar authorization was not completed. Sign in and connect again.');
             await calendarAction(supabase,'complete',{code:pending.code,state:pending.state});
           }catch(error){failed=true;resultMessage=error.message;}
-          await refresh();message(resultMessage,failed);
+          callbackInProgress=false;await refresh({settingsForce:true});message(resultMessage,failed);settle();
         })();
       }else refresh();
     }, 0);
@@ -534,13 +553,13 @@ document.addEventListener('click', event => {
   const profile = root.querySelector('.profile[open]');
   if (!profile) return;
   const selected = event.target.closest('.profile-menu a,.profile-menu button');
-  if (!profile.contains(event.target) || selected) profile.open = false;
+  if (!profile.contains(event.target) || selected){profile.open=false;settle();}
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   const profile = root.querySelector('.profile[open]');
   if (!profile) return;
-  profile.open = false;
+  profile.open = false;settle();
   profile.querySelector('summary')?.focus();
   event.preventDefault();
 });

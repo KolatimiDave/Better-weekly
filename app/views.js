@@ -63,7 +63,7 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     escape(state.data?.membership.display_name?.[0] ?? 'A') + '</span><span class="account-name">' +
     escape(state.data?.membership.display_name ?? 'Account') + '</span><svg class="profile-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="profile-menu">' +
     link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
-    '</div></details></header><main id="content" tabindex="-1">' + content + '</main></div></div>';
+    '</div></details></header><main id="content" tabindex="-1"><div id="live-banners"></div>' + content + '</main></div></div>';
 }
 
 function weekControls() {
@@ -73,8 +73,15 @@ function weekControls() {
     button('Next ›', 'data-action="week" data-value="1" aria-label="Next week"', 'text') + '</div>';
 }
 
+const emptyState=(title,detail,cta='')=>'<div class="empty-state"><div class="empty-mark" aria-hidden="true">◇</div><strong>'+escape(title)+'</strong>'+caption(detail)+cta+'</div>';
+export function loadingView(screen){
+  const names={week:'Week',todos:'Daily to-do',goals:'Goals',checkins:'Check-ins',progress:'Reviews',settings:'Settings',activity:'Shared activity',quarter:'Quarterly review',wrapped:'Review Wrapped',inbox:'Inbox',priority:'Priority',sync:'Sync and recovery'};
+  const bars='<span class="skeleton-line"></span><span class="skeleton-line short"></span><span class="skeleton-line"></span>';
+  return '<section class="loading-view" aria-busy="true" aria-label="Loading '+escape(names[screen]??'workspace')+'"><div class="heading"><h1>'+escape(names[screen]??'Workspace')+'</h1><p class="caption" role="status">Loading your workspace…</p></div><div class="skeleton-grid" aria-hidden="true">'+Array.from({length:4},()=>'<div class="panel skeleton-card">'+bars+'</div>').join('')+'</div></section>';
+}
+
 function taskList(state, tasks) {
-  if (!tasks.length) return caption('No priorities this week.');
+  if (!tasks.length) return emptyState('No priorities this week.',state.weekScope==='partner'?'Your partner’s priorities appear here once added.':'Start with a monthly goal, then choose up to three priorities.');
   return '<ul class="task-list">' + tasks.map(item => {
     const goal = state.data.monthly.find(goal => goal.id === item.monthly_goal_id);
     const actionAttrs = 'data-action="status" data-id="' + escape(item.id) + '" data-value="';
@@ -144,7 +151,7 @@ export function goals(state) {
       '</strong> ' + badge(who(state, item)) + caption(item.year) + '<ul>' +
       state.data.monthly.filter(goal => goal.annual_goal_id === item.id)
         .map(goal => '<li>' + escape(goal.title) + ' <span class="caption">' + escape(goal.month.slice(0, 7)) + '</span></li>').join('') +
-      '</ul></div>').join('') || caption(scope==='partner'?'Your partner hasn’t added an annual goal yet.':'Add your first annual goal to get started.')) +
+      '</ul></div>').join('') || emptyState(scope==='partner'?'Your partner hasn’t added an annual goal yet.':'Start with an annual goal',scope==='partner'?'Their goals will appear here automatically.':'Add your first annual goal to get started.',scope==='own'?button('Create a goal','data-action="focus-annual"','quiet'):'')) +
     (scope === 'own' ? panel('Add an annual goal', form('annual', field('Goal', titleInput) +
       field('Year', '<input type="number" name="year" required min="2000" max="2200" value="' + escape(state.week.slice(0, 4)) + '">'), 'Add annual goal')) +
     panel('Add a monthly goal', annual.length ? form('monthly',
@@ -155,7 +162,7 @@ export function goals(state) {
 
 function listCheckins(state) {
   const items = state.data.checkins;
-  if (!items.length) return caption('No check-ins have been saved this week.');
+  if (!items.length) return emptyState('No check-ins have been saved this week.','Share a short update with your partner to begin the conversation.',button('Write a check-in','data-action="focus-checkin"','quiet'));
   return items.map(entry => {
     const replies = state.data.responses.filter(item => item.checkin_id === entry.id);
     return '<article class="saved-checkin"><div class="row"><h3>' + escape(checkinKinds[entry.kind]) + '</h3>' +
@@ -238,7 +245,7 @@ function todoItem(item) {
   const editor = '<details class="todo-editor"><summary>Edit<span class="sr-only"> ' + title + '</span></summary>' +
     form('todo-edit', hiddenId + field('Title', '<input name="title" value="' + title + '" maxlength="160" required>'),
       'Save title') + '<details class="todo-remove"><summary>Remove to-do</summary>' +
-    form('todo-remove', hiddenId + caption('Remove this item from your list and history?'), 'Confirm removal') +
+    form('todo-remove', hiddenId + caption('Remove this item from your list and history?'), 'Remove to-do permanently') +
     '</details></details>';
   return '<li class="todo-item"><label class="todo-check"><input type="checkbox" data-todo-id="' +
     escape(item.id) + '" aria-label="' + (complete ? 'Reopen ' : 'Complete ') + title + '"' +
@@ -252,7 +259,7 @@ const todoItems = items => '<ul class="task-list todo-list">' + items.map(todoIt
 export function todoHistory(state) {
   const entries = completedTodos(state.data.todos, state.todoSearch, todoSort(state.user.id));
   if (entries.length) return todoItems(entries);
-  return caption(state.todoSearch.trim() ? 'No matching completed to-dos.' : 'No completed to-dos yet.');
+  return emptyState(state.todoSearch.trim()?'No matching completed to-dos.':'No completed to-dos yet.',state.todoSearch.trim()?'Try a different search.':'Completed items will appear here automatically.');
 }
 
 export function todos(state) {
@@ -270,7 +277,7 @@ export function todos(state) {
     field('Sort history', '<select id="todo-sort">' + Object.entries(sortOptions)
       .map(([id, label]) => option(id, label, id === sort)).join('') + '</select>') + '</div>';
   return heading('Daily to-do', 'Only visible to you') + '<div class="split">' +
-    panel('Open', capture + (open.length ? todoItems(open) : '<div class="todo-empty">' + caption('No open to-dos.') + '</div>')) +
+    panel('Open', capture + (open.length ? todoItems(open) : emptyState('No open to-dos.','Add something to remember or tackle next.',button('Add a to-do','data-action="focus-todo"','quiet')))) +
     panel('History', controls + '<div id="todo-history">' + todoHistory(state) + '</div>') + '</div>';
 }
 
@@ -410,7 +417,7 @@ export function quarter(state) {
       field('Lessons',textArea('lessons',own?.lessons,2000))+
       field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')+'</details>';
   const partnerReview=state.data.reviews.find(item=>item.owner_id!==state.user.id && item.period===period);
-  const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons','adjustment'].map((key,index)=>'<h3>'+['Progress','Lessons','Goal adjustments'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):caption('No reflection published yet.'))+'</section>';
+  const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons','adjustment'].map((key,index)=>'<h3>'+['Progress','Lessons','Goal adjustments'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):emptyState('No reflection published yet.','Your partner’s published reflection will appear here automatically.'))+'</section>';
   const shared='<details id="quarter-plan" class="panel week-disclosure"><summary><span>Shared plan'+caption(plan?planStatus(state,plan):'No proposal yet')+
     '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary><h3>Goal decisions</h3>'+goalDecisionCard(state)+
     '<h3 class="quarter-subhead">Next quarter’s shared activity</h3>'+planCard(state,'quarterly',next)+'</details>';
@@ -444,7 +451,7 @@ export function inbox(state) {
       (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
       button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
       (item.read_at ? '' : button('Mark read','data-action="notice-read" data-id="' + escape(item.id) + '"','text')) + '</div></article>'
-    ).join('') : caption('Partner notes and plan responses appear here.'));
+    ).join('') : emptyState('Nothing new in your inbox','Partner notes and plan responses appear here.',link('Go to this week','week/'+state.week,'quiet')));
 }
 
 export function settings(state) {
@@ -531,7 +538,7 @@ export function sync(state) {
     panel('Recover unsent text',failed.length ? failed.map(edit => '<article class="inbox-row">' +
       caption('Couldn’t sync ' + (edit.action === 'priority' ? 'priority' : 'to-do')) +
       '<p class="preserve">' + escape([edit.values.title,edit.values.blocker,edit.values.status].filter(Boolean).join('\n') || 'Completion changed') + '</p>' +
-      button('Dismiss','data-action="dismiss-sync" data-id="' + escape(edit.id) + '"','text') + '</article>').join('') : caption('No failed edits to recover.'));
+      button('Dismiss','data-action="dismiss-sync" data-id="' + escape(edit.id) + '"','text') + '</article>').join('') : emptyState('No failed edits to recover.','Your saved changes are in good shape.'));
 }
 
 function goalDecisionCard(state) {

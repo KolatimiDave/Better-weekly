@@ -1,5 +1,5 @@
 const shellPrefix = 'better-weekly-shell-';
-const shellName = shellPrefix + 'v10';
+const shellName = shellPrefix + '__BUILD_VERSION__';
 const documents = ['/', '/manifest.webmanifest', '/app-icon-192.png', '/app-icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -31,7 +31,7 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const cache = await caches.open(shellName);
       try {
-        const response = await fetch(request);
+        const response = await fetch(request,{cache:'no-store'});
         if (response.ok) {
           const html = await response.clone().text();
           const assets = [...html.matchAll(/["'](\/assets\/[^"']+)["']/g)].map(match => match[1]);
