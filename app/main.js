@@ -317,7 +317,12 @@ root.addEventListener('click', async event => {
   busy = true;
   button.disabled = true;
   try {
-    if (action === 'signout') {
+    if (action === 'plan-priority') {
+      state.weekScope='own';
+      draw();
+      const editor=root.querySelector('#add-priority');
+      if(editor){editor.open=true;editor.querySelector('input')?.focus();}
+    } else if (action === 'signout') {
       const userId = state.user.id;
       if (queuedEdits(userId).length && !window.confirm('Sign out and remove unsynced edits from this device?')) return;
       try { await setPush(supabase,state,false); } catch {}

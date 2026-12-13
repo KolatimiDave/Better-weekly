@@ -26,3 +26,19 @@ test('The proposer rotates by calendar week even when weeks are skipped', () => 
   assert.equal(proposerPosition('2026-12-28'),2);
   assert.equal(proposerPosition('2026-11-30'),2);
 });
+
+test('weekly focus follows Lagos time, overrides, own check-ins and unresolved priorities', async () => {
+  const {weeklyAgenda,weekFocus}=await import('../app/week.js');
+  const week='2026-12-07', user='alex', now=new Date('2026-12-13T00:30:00+01:00');
+  const schedule=[{kind:'friday',scheduled_for:'2026-12-12'}];
+  const checkins=[{kind:'wednesday',owner_id:'alex'},{kind:'sunday',owner_id:'sam'}];
+  const tasks=[{owner_id:'alex',status:'blocked',slot:1}];
+  const agenda=weeklyAgenda(week,schedule,checkins,user,now);
+  assert.equal(agenda[1].date,'2026-12-12');
+  assert.equal(agenda[1].status,'Overdue');
+  assert.equal(weekFocus(agenda,tasks,week,user,now).kind,'sunday');
+  assert.equal(weekFocus(agenda.map(x=>({...x,complete:true})),tasks,week,user,now).type,'decisions');
+  assert.equal(weekFocus(agenda.map(x=>({...x,complete:true})),[],week,user,now).type,'complete');
+  const monday=new Date('2026-12-07T09:00:00Z');
+  assert.equal(weekFocus(weeklyAgenda(week,[],[],user,monday),[],week,user,monday).type,'plan');
+});

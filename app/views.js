@@ -3,7 +3,7 @@ import { channelNames, currentPush, emailReady, preferencesFor, pushReady } from
 import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
-import { moveDays, moveWeek, proposerPosition, quarterStart, summarize, weekLabel } from './week.js';
+import { moveDays, moveWeek, proposerPosition, quarterStart, summarize, weekLabel, lagosWeek, weeklyAgenda, weekFocus } from './week.js';
 
 const statusLabels = { on_track: 'On track', blocked: 'Blocked', done: 'Done', carried: 'Carried forward', dropped: 'Dropped', broken_down: 'Broken down' };
 const checkinKinds = { wednesday: 'Wednesday · Midweek', friday: 'Friday · Review', sunday: 'Sunday · Reflection' };
@@ -83,7 +83,7 @@ function taskList(state, tasks) {
         button('Mark done', actionAttrs + 'done"', 'quiet') +
         button(item.status === 'blocked' ? 'Unblock' : 'Mark blocked',
           actionAttrs + (item.status === 'blocked' ? 'on_track' : 'blocked') + '"', 'text')) + '</div>' : '';
-    return '<li><div><a class="priority-title" href="#priority/' + escape(item.id) + '"><strong>' + escape(item.title) + '</strong></a>' +
+    return '<li class="priority-row"><div class="priority-copy"><a class="priority-title" href="#priority/' + escape(item.id) + '"><strong>' + escape(item.title) + '</strong></a>' +
       caption(goal?.title ?? '') + '</div>' + badge(statusLabels[item.status], statusClass[item.status]) + action + '</li>';
   }).join('') + '</ul>';
 }
@@ -95,25 +95,42 @@ export function weekPage(state) {
     [state.week.slice(0, 7), moveDays(state.week, 6).slice(0, 7)].includes(item.month.slice(0, 7)));
   let add = caption('All three priority slots are used.');
   if (own.length < 3) {
-    add = monthly.length ? '<details><summary>Add a priority</summary>' + form('priority',
+    add = monthly.length ? '<details id="add-priority"><summary>Add a priority</summary>' + form('priority',
       field('Priority', titleInput) +
       field('Monthly goal', '<select name="monthly" required>' + monthly.map(item => option(item.id, item.title)).join('') + '</select>'),
       'Add priority') + '</details>' : '<a class="btn quiet" href="#goals">Set a monthly goal</a>';
   }
   const plan = findPlan(state, 'weekly', state.week);
   const tabs = scopeTabs(state,'week-scope',state.weekScope ?? 'own',false);
-  const archived = tasks.filter(item => item.slot == null);
   const showOwn = state.weekScope !== 'partner';
-  return heading('This week', weekLabel(state.week)) + weekControls() +
-    '<div class="week-layout"><section class="panel"><h2>Priorities</h2>' + tabs +
-    (showOwn ? taskList(state, own) + add : taskList(state, tasks.filter(item => item.owner_id !== state.user.id && item.slot != null))) +
-    (archived.length ? '<details><summary>Priority history</summary>' + taskList(state, archived) + '</details>' : '') +
-    '</section><div class="week-side">' + panel('Together', '<a class="schedule-link" href="#activity/' + state.week +
-      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a>') +
-    panel('Your habit', habitCard(state)) + panel('Weekly schedule', Object.entries(checkinKinds).map(([kind, title]) =>
-      '<a class="schedule-link" href="#checkins/' + state.week + '/' + kind + '"><strong>' + escape(title) + '</strong>' +
-      caption(formatDate(checkinDate(state,kind))) + '</a>').join('') +
-      link('Open check-ins','checkins/' + state.week,'text')) + '</div></div>';
+  const visible = tasks.filter(item => (item.owner_id === state.user.id) === showOwn && item.slot != null);
+  const ordered = [...visible].sort((a,b)=>['blocked','on_track','done'].indexOf(a.status)-['blocked','on_track','done'].indexOf(b.status));
+  const archived = tasks.filter(item => item.slot == null && (item.owner_id === state.user.id) === showOwn);
+  const agenda = weeklyAgenda(state.week,state.data.schedule,state.data.checkins,state.user.id);
+  const focus = weekFocus(agenda,tasks,state.week,state.user.id);
+  const labels = {wednesday:'Midweek check-in',friday:'Friday review',sunday:'Sunday reflection'};
+  const openLabel = count => count + (count===1?' priority still open':' priorities still open');
+  const info = focus.type==='plan' ? ['Your priorities','Plan your week','Choose up to three priorities that support your goals.',
+      monthly.length ? button('Plan priorities','data-action="plan-priority"','focus-action') : link('Set a monthly goal','goals','focus-action')] :
+    focus.type==='checkin' ? ['Your next step',labels[focus.kind],focus.status+' · '+formatDate(focus.date)+(focus.kind==='friday'?' · '+openLabel(focus.open):''),
+      link('Open '+labels[focus.kind].toLowerCase(),'checkins/'+state.week+'/'+focus.kind,'focus-action')] :
+    focus.type==='decisions' ? ['Your next step','Review unfinished priorities',openLabel(focus.open),
+      link('Review priorities','checkins/'+state.week+'/friday','focus-action')] :
+      ['Your week','You’re caught up','Your weekly check-ins and priority decisions are complete.',
+        link('See next week','week/'+moveWeek(state.week,1),'focus-action')];
+  const focusCard = '<section class="focus-card" aria-labelledby="week-focus-title"><div><p class="eyebrow">'+escape(info[0])+
+    '</p><h2 id="week-focus-title">'+escape(info[1])+'</h2><p class="focus-detail">'+escape(info[2])+'</p></div>'+info[3]+'</section>';
+  const schedule = '<details class="panel week-disclosure"><summary><span>Weekly schedule</span><span aria-hidden="true" class="disclosure-arrow">›</span></summary>'+
+    '<nav aria-label="Weekly schedule">'+agenda.map(item=>'<a class="agenda-link" href="#checkins/'+state.week+'/'+item.kind+'"><span><strong>'+
+      escape(checkinKinds[item.kind])+'</strong>'+caption(formatDate(item.date))+'</span>'+badge(item.status,item.complete?'green':item.status==='Overdue'?'warm':'')+'</a>').join('')+'</nav></details>';
+  return heading(state.week===lagosWeek()?'This week':'Weekly plan',weekLabel(state.week)) + weekControls() + focusCard +
+    '<div class="week-layout"><section class="panel priority-panel" id="weekly-priorities"><h2>Priorities</h2>' + tabs +
+    (visible.length ? '<p class="caption priority-count">'+visible.filter(item=>item.status==='done').length+' of '+visible.length+' complete'+(showOwn&&own.length===3?' · 3 slots used':'')+'</p>' : '') +
+    taskList(state,ordered) + (showOwn ? add : '') +
+    (archived.length ? '<details class="week-archive"><summary>Priority history · '+archived.length+'</summary>' + taskList(state, archived) + '</details>' : '') +
+    '</section><div class="week-side"><section class="panel soft-card"><h2>Together</h2><a class="schedule-link" href="#activity/' + state.week +
+      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a></section>' +
+    panel('Your habit', habitCard(state)) + schedule + link('Open check-ins','checkins/' + state.week,'text') + '</div></div>';
 }
 
 export function goals(state) {
@@ -198,14 +215,15 @@ export function progress(state) {
       (stats.count ? '<progress aria-label="Priorities completed" max="' + stats.count + '" value="' + stats.complete + '"></progress>' : '<span></span>') +
       '<strong>' + stats.complete + ' / ' + stats.count + '</strong></div>';
   }).join('');
-  return heading('Progress and blockers', weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() + '<div class="split">' +
-    panel('This week', '<p class="metric">' + current.complete + ' of ' + current.count + '</p>' + caption('Priorities completed')) +
-    (state.scope === 'together' ? panel('Shared activities', caption(state.data.plans.filter(item =>
-      item.timeline === 'weekly' && item.period === state.week && item.state === 'completed').length + ' completed this week')) : '') +
-    panel('Open blockers', current.blocked.map(item => '<a class="schedule-link" href="#priority/' + escape(item.id) + '">' +
-      escape(item.title) + caption(item.blocker) + '</a>').join('') || caption('No open blockers in this view.')) +
-    panel('Recurring blockers', blockers(state)) +
-    panel('Weekly follow-through', history) + '</div>';
+  const activityCount = state.data.plans.filter(item=>item.timeline==='weekly' && item.period===state.week && item.state==='completed').length;
+  const metric = '<div class="review-metrics"><div><p class="metric">'+current.complete+' of '+current.count+'</p>'+caption('Priorities completed')+'</div>'+
+    '<div><p class="metric">'+current.blocked.length+'</p>'+caption('Open blockers')+'</div>'+
+    (state.scope==='together'?'<div><p class="metric">'+activityCount+'</p>'+caption('Shared activities completed')+'</div>':'')+'</div>';
+  const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker)+'</a>').join('')||caption('No open blockers in this view.');
+  return heading('Progress and blockers',weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() +
+    '<section class="panel review-overview"><div class="row"><h2>This week</h2>'+badge(labels[state.scope])+'</div>'+metric+'</section>'+
+    '<div class="split review-grid"><section class="panel"><h2>Blockers</h2><h3>Open blockers</h3>'+open+'<h3>Recurring blockers</h3>'+blockers(state)+'</section>'+
+    panel('Weekly follow-through',history)+'</div>';
 }
 
 const completedDate = new Intl.DateTimeFormat('en-GB', {

@@ -53,3 +53,24 @@ export function validDate(value) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value ?? '') &&
     Number.isFinite(Date.parse(value)) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
 }
+
+export function weeklyAgenda(week, schedule, checkins, userId, now = new Date()) {
+  const today = lagos.format(now);
+  return Object.entries({wednesday:2,friday:4,sunday:6}).map(([kind,offset])=>{
+    const date = schedule.find(item=>item.kind===kind)?.scheduled_for ?? moveDays(week,offset);
+    const complete = checkins.some(item=>item.kind===kind && item.owner_id===userId);
+    return {kind,date,complete,status:complete?'Done':date===today?'Today':date<today?'Overdue':'Upcoming'};
+  }).sort((a,b)=>a.date.localeCompare(b.date));
+}
+
+export function weekFocus(agenda, tasks, week, userId, now = new Date()) {
+  const today=lagos.format(now);
+  const open=tasks.filter(item=>item.owner_id===userId && item.slot!=null && ['on_track','blocked'].includes(item.status));
+  const pending=agenda.filter(item=>!item.complete);
+  const due=pending.filter(item=>item.date<=today).at(-1);
+  if(!due && !tasks.some(item=>item.owner_id===userId && item.slot!=null) && week>=lagosWeek(now)) return {type:'plan'};
+  const next=due||pending[0];
+  if(next) return {type:'checkin',...next,open:open.length};
+  if(open.length) return {type:'decisions',open:open.length};
+  return {type:'complete'};
+}
