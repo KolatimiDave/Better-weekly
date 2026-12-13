@@ -11,7 +11,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
 const caption = text => '<p class="caption">' + escape(text) + '</p>';
-const panel = (title, body) => '<section class="panel"><h2>' + escape(title) + '</h2>' + body + '</section>';
+const panel = (title, body, extra = '') => '<section class="panel '+extra+'"><h2>' + escape(title) + '</h2>' + body + '</section>';
 const heading = (title, subtitle) => '<header class="heading"><h1>' + title + '</h1>' + caption(subtitle) + '</header>';
 const brand = '<span class="mark" aria-hidden="true"></span><span>Better Weekly</span>';
 const button = (label, attributes = '', style = '') => '<button type="button" class="btn ' + style + '" ' + attributes + '>' + escape(label) + '</button>';
@@ -451,10 +451,11 @@ export function settings(state) {
   const prefs = state.data.preferences;
   const calendar=state.calendar;
   const calendarLabels={wednesday:'Wednesday check-in',friday:'Friday review',sunday:'Sunday reflection',activities:'Agreed shared activities',quarter:'Quarterly reviews'};
-  const calendarPanel=panel('Google Calendar',calendar?.connected ? caption(calendar.error==='reconnect'?'Connection expired. Reconnect Google Calendar.':calendar.error?'Sync failed temporarily. It will retry automatically.':calendar.lastSync?'Connected · Last synced '+new Date(calendar.lastSync).toLocaleString('en-GB',{timeZone:'Africa/Lagos'}):'Connected · First sync pending')+
+  const connectionStatus=calendar?.connected?(calendar.error==='reconnect'?'Reconnect required':calendar.error?'Sync will retry':calendar.lastSync?'Connected':'First sync pending'):'Not connected';
+  const calendarPanel=panel('Google Calendar','<div class="integration-status"><span class="status-dot '+(calendar?.connected&&!calendar.error?(calendar.lastSync?'ready':'pending'):'')+'" aria-hidden="true"></span><strong>'+escape(connectionStatus)+'</strong></div>'+(calendar?.connected ? caption(calendar.error==='reconnect'?'Reconnect to restore automatic synchronization.':calendar.error?'A temporary sync error occurred. Better Weekly will retry.':calendar.lastSync?'Last synced '+new Date(calendar.lastSync).toLocaleString('en-GB',{timeZone:'Africa/Lagos'}):'Your authorization is complete. The first calendar sync is queued.')+
     (calendar.error==='reconnect'?button('Reconnect Google Calendar','data-action="calendar-connect"','quiet'):'')+
     form('calendar-preferences','<fieldset><legend>Events to synchronize</legend>'+Object.entries(calendarLabels).map(([id,label])=>'<label class="checkbox"><input type="checkbox" name="event_types" value="'+id+'"'+(calendar.eventTypes.includes(id)?' checked':'')+'> '+label+'</label>').join('')+'</fieldset>'+field('Reminder before events (minutes; 0 = none)','<input type="number" name="reminder_minutes" min="0" max="1440" required value="'+escape(calendar.reminderMinutes)+'">'),'Save calendar preferences')+
-    '<div class="actions">'+button('Sync now','data-action="calendar-sync"','quiet')+button('Disconnect','data-action="calendar-disconnect"','text')+'</div>' : caption(calendar?.ready?'Connect once to automatically sync your schedule to a dedicated Better Weekly calendar.':'Calendar connection requires an online connection and configured Google credentials.')+(calendar?.ready?button('Connect Google Calendar','data-action="calendar-connect"','quiet'):''));
+    '<div class="integration-actions actions">'+button('Sync now','data-action="calendar-sync"','quiet')+button('Disconnect','data-action="calendar-disconnect"','text danger')+'</div>' : caption(calendar?.ready?'Connect once to automatically sync your schedule to a dedicated Better Weekly calendar.':'Calendar connection requires an online connection and configured Google credentials.')+(calendar?.ready?button('Connect Google Calendar','data-action="calendar-connect"',''):'')),'settings-calendar');
   const channelInputs = enabled => '<fieldset><legend>Channels</legend>' +
     Object.entries(channelNames).filter(([id])=>id!=='calendar'&&(id!=='email'||emailReady)).map(([id,label]) => '<label class="checkbox"><input type="checkbox" name="channels" value="' +
       id + '"' + (enabled.includes(id) ? ' checked' : '') + '> ' + label + '</label>').join('') + '</fieldset>';
@@ -464,17 +465,17 @@ export function settings(state) {
       field('Time in Lagos','<input type="time" name="reminder_time" required value="' + escape(schedule.time) + '">') +
       channelInputs(schedule.channels),'Save this schedule') + '</details>';
   }).join('');
-  return heading('Settings','Your reminder preferences') + '<div class="split">' +
+  return heading('Settings','Manage your schedule, connected services and notifications') + '<div class="settings-layout"><div class="settings-column">' +
     panel('Default reminders',form('preferences',field('Time in Lagos','<input type="time" name="reminder_time" required value="' +
       escape(prefs?.reminder_time?.slice(0,5) ?? '19:00') + '">') + channelInputs(prefs?.channels ?? ['in_app']) +
       field('Partner’s WhatsApp number','<input name="whatsapp" type="tel" inputmode="tel" placeholder="+234…" value="' +
-        escape(prefs?.whatsapp ?? '') + '">'),'Save preferences')) +
-    panel('Individual check-in schedules',events) + calendarPanel +
+        escape(prefs?.whatsapp ?? '') + '">'),'Save preferences'),'settings-default') +
+    panel('Individual check-in schedules',caption('Set a different reminder time for each check-in.')+events,'settings-schedules') +
+    panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner'),'settings-nudge') + '</div><div class="settings-column">'+calendarPanel +
     panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) +
       button('Enable on this device','data-action="push-on"','quiet') +
-      (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Phone push needs an online connection to check availability.')) +
-    (!emailReady ? panel('Email',caption('Email delivery needs a verified sender. In-app reminders are available.')) : '') +
-    panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner')) + '</div>';
+      (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Phone push needs an online connection to check availability.'),'settings-phone') +
+    (!emailReady ? panel('Email',caption('Email delivery is not configured yet.'),'settings-email') : '') + '</div></div>';
 }
 
 export function priority(state) {

@@ -610,3 +610,44 @@ test('Google Calendar settings offer a connection and never request credentials 
  assert.equal(await page.locator('input[name="client_secret"]').count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test('Settings feedback stays beside the saved form and preserves the open disclosure',async()=>{
+ const page=await signIn('alex@example.com',{width:375,height:812});
+ await page.locator('.profile summary').click();
+ await page.getByRole('link',{name:'Settings',exact:true}).click();
+ const schedules=section(page,'Individual check-in schedules');
+ await schedules.getByText('Wednesday · Midweek',{exact:true}).click();
+ const detail=schedules.locator('details').first();
+ await detail.getByLabel('Time in Lagos',{exact:true}).fill('18:30');
+ await detail.getByRole('button',{name:'Save this schedule',exact:true}).click();
+ await detail.getByRole('status').getByText('Check-in schedule saved.',{exact:true}).waitFor();
+ assert.equal(await detail.evaluate(el=>el.open),true);
+ assert.equal(await detail.getByLabel('Time in Lagos',{exact:true}).inputValue(),'18:30');
+ assert.equal(await detail.locator('#announcement').evaluate(el=>getComputedStyle(el).position),'static');
+ await detail.getByRole('button',{name:'Dismiss message'}).click();
+ assert.equal(await page.locator('#announcement').textContent(),'');
+ await page.setViewportSize({width:820,height:900});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.setViewportSize({width:320,height:740});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+test('Calendar settings controls use full-width fieldsets and remain responsive',async()=>{
+ const context=await browser.newContext({viewport:{width:320,height:740}});
+ await context.route(api+'/**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname==='/functions/v1/google-calendar'&&route.request().method()==='POST'){
+    return route.fulfill({json:{ready:true,connected:true,lastSync:null,eventTypes:['wednesday','friday','sunday','activities','quarter'],reminderMinutes:10},headers:{'access-control-allow-origin':'*'}});
+  }
+  return fixture(route);
+ });
+ const page=await context.newPage();page.setDefaultTimeout(5000);
+ await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/#settings');
+ await page.getByLabel('Email').fill('alex@example.com');await page.getByLabel('Password').fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ const calendar=section(page,'Google Calendar');await calendar.getByText('First sync pending',{exact:true}).waitFor();
+ const widths=await calendar.locator('fieldset').evaluate(el=>({field:el.getBoundingClientRect().width,form:el.parentElement.getBoundingClientRect().width}));
+ assert.ok(Math.abs(widths.field-widths.form)<2);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.setViewportSize({width:1440,height:900});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await context.close();
+});

@@ -1,4 +1,5 @@
 import './install.js';
+import {createFeedback,captureDisclosures,restoreDisclosures} from './feedback.js';
 import {calendarAction,readCalendarCallback} from './google-calendar.js';
 let calendarCallback=readCalendarCallback();
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
@@ -11,6 +12,8 @@ import { activity, checkins, goals, inbox, priority, progress, quarter, settings
 
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
+const feedback=createFeedback(root,announcement);
+let renderedRoute=null,renderedOwner=null;
 const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings, sync };
 const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false };
 let requestVersion = 0;
@@ -22,8 +25,7 @@ const launchReady = installedLaunch
 
 
 function message(text, error = false) {
-  announcement.textContent = text;
-  announcement.classList.toggle('error', error);
+  feedback.show(text,error);
 }
 
 function page() {
@@ -32,6 +34,10 @@ function page() {
 }
 
 function draw() {
+  const sameView=renderedRoute===location.hash&&renderedOwner===state.user?.id;
+  const open=sameView?captureDisclosures(root):new Set();
+  const previousScroll=window.scrollY;
+  feedback.detach();
   if (!supabase) {
     root.innerHTML = signIn('The private workspace hasn’t been connected yet.', false);
   } else if (!state.user) {
@@ -46,6 +52,10 @@ function draw() {
       '</p>' : '';
     root.innerHTML = shell(state, current, status + pages[current](state), weekLabel);
   }
+  renderedRoute=location.hash;renderedOwner=state.user?.id;
+  restoreDisclosures(root,open);
+  feedback.place();
+  if(sameView)window.scrollTo(0,previousScroll);
 }
 
 function routeContext() {
@@ -132,6 +142,7 @@ async function route(event) {
     draw();
   }
   root.querySelector('main')?.focus({ preventScroll: true });
+  if(event?.oldURL&&new URL(event.oldURL).hash!==location.hash)window.scrollTo(0,0);
 }
 
 function nextSlot() {
@@ -270,7 +281,8 @@ async function handleForm(form) {
     message('Saved on this device. It will sync after reconnecting.');
   } else {
     await refresh();
-    message(mode === 'response' ? 'Response sent.' : mode === 'todo-remove' ? 'To-do removed.' : 'Saved.');
+    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Goal adjustment recorded.'};
+    message(success[mode]??'Changes saved.');
   }
   if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });
 }
@@ -289,8 +301,9 @@ root.addEventListener('submit', async event => {
   }
   busy = true;
   const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
-  message('');
+  feedback.begin(form);
+  const originalLabel=button.textContent;
+  button.disabled = true;button.textContent='Saving…';form.setAttribute('aria-busy','true');
   try {
     await handleForm(form);
   } catch (error) {
@@ -310,7 +323,7 @@ root.addEventListener('submit', async event => {
       'Couldn’t save. Your form is still here. Please try again.', true);
   } finally {
     busy = false;
-    button.disabled = false;
+    button.disabled = false;button.textContent=originalLabel;form.removeAttribute('aria-busy');
   }
 });
 
@@ -326,6 +339,7 @@ root.addEventListener('click', async event => {
     return;
   }
   busy = true;
+  feedback.begin(button);
   button.disabled = true;
   try {
     if (action === 'plan-priority') {
@@ -366,8 +380,8 @@ root.addEventListener('click', async event => {
       if(target.origin!=='https://accounts.google.com')throw new Error('Invalid authorization destination.');
       location.assign(target.href);
     } else if(action==='calendar-sync'){
-      await calendarAction(supabase,'sync');message('Calendar synchronization queued.');
-      await refresh();
+      await calendarAction(supabase,'sync');
+      await refresh();message('Calendar sync requested. Changes will appear after the next sync.');
     } else if(action==='calendar-disconnect'){
       if(!window.confirm('Disconnect Google Calendar? Existing calendar events will stay in Google Calendar.'))return;
       await calendarAction(supabase,'disconnect');await refresh();message('Google Calendar disconnected.');
@@ -429,6 +443,7 @@ root.addEventListener('change', async event => {
     const { checked } = target;
     if (busy) { target.checked = !checked; return; }
     busy = true;
+    feedback.begin(target);
     target.disabled = true;
     try {
       await saveOrQueue('todo-complete','daily_todos',{completed_at:checked ? new Date().toISOString() : null},
@@ -488,6 +503,7 @@ if (supabase) {
       const user = session?.user ?? (event === 'INITIAL_SESSION' && !navigator.onLine ? offlineUser() : null);
       if (event !== 'INITIAL_SESSION' && user?.id === state.user?.id) return;
       if (state.user && state.user.id !== user?.id) {
+        message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);
         state.data = null;
