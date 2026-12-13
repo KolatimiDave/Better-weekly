@@ -96,6 +96,7 @@ async function fixture(route) {
     Object.assign(item,mutation.values);
     return send(true);
   }
+  if (url.pathname === '/rest/v1/rpc/push_application_key') return send(null);
   if (url.pathname === '/rest/v1/rpc/workspace_action') {
     const { action, payload } = request.postDataJSON();
     if (action === 'partner') {
@@ -562,7 +563,7 @@ test('Account dropdown shows a chevron and closes outside, on Escape and after a
   assert.equal(await trigger.locator('.profile-chevron').isVisible(),true);
   await trigger.click();
   assert.equal(await profile.evaluate(el=>el.open),true);
-  await page.getByRole('heading',{name:'This week',exact:true}).click();
+  await page.getByRole('heading',{name:'This week',exact:true}).click({position:{x:5,y:10}});
   assert.equal(await profile.evaluate(el=>el.open),false);
   await trigger.click();
   await page.keyboard.press('Escape');
@@ -573,6 +574,7 @@ test('Account dropdown shows a chevron and closes outside, on Escape and after a
   await page.getByRole('dialog',{name:'Install Better Weekly'}).waitFor();
   assert.equal(await profile.evaluate(el=>el.open),false);
   await page.getByRole('button',{name:'Close',exact:true}).click();
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('.profile summary'));
   assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
   await trigger.click();
   await profile.getByRole('link',{name:'Settings',exact:true}).click();
