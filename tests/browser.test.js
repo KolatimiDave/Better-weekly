@@ -307,9 +307,10 @@ test('Chromium accepts Better Weekly’s install manifest', async () => {
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
 });
 
-test('The installed app launches with a wordmark, then reveals sign-in', async () => {
+test('The installed app animates the wordmark, then reveals sign-in', async () => {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     const nativeMatch = window.matchMedia.bind(window);
     window.matchMedia = query => query === '(display-mode: standalone)'
@@ -319,6 +320,10 @@ test('The installed app launches with a wordmark, then reveals sign-in', async (
   const splash = page.locator('.launch-screen');
   await splash.getByText('Better Weekly', { exact: true }).waitFor();
   assert.equal(await splash.locator('img, .mark').count(), 0);
+  await page.waitForFunction(() => {
+    const word = document.querySelector('.launch-wordmark span');
+    return word && getComputedStyle(word).animationName === 'launch-type';
+  });
   await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   assert.equal(await splash.count(), 0);
 });

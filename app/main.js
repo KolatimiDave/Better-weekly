@@ -1,4 +1,3 @@
-import './style.css';
 import './install.js';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
 import { loadWeek, redeemInvite, removeTodo, saveRecord, supabase } from './data.js';
@@ -12,10 +11,9 @@ const pages = { week: weekPage, todos, goals, checkins, progress };
 const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '' };
 let requestVersion = 0;
 let busy = false;
-const animateLaunch = (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) &&
-  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const launchReady = animateLaunch
-  ? new Promise(resolve => setTimeout(resolve, 780))
+const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const launchReady = installedLaunch
+  ? new Promise(resolve => setTimeout(resolve, 950))
   : Promise.resolve();
 
 
