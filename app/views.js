@@ -28,7 +28,20 @@ export function signIn(text = 'A private workspace for you and your partner.', e
     field('Password', '<input name="password" type="password" autocomplete="current-password" required>');
   return '<main class="start"><section class="panel"><div class="brand">' + brand + '</div>' +
     heading(enabled ? 'Sign in' : 'Workspace setup', text) +
-    (enabled ? form('signin', fields, 'Sign in') : '') + '</section></main>';
+    (enabled ? form('signin', fields, 'Sign in') +
+      '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' : '') + '</section></main>';
+}
+
+export function signUp() {
+  const fields = field('Your name', '<input name="name" autocomplete="given-name" required maxlength="60">') +
+    field('Email', '<input name="email" type="email" autocomplete="username" required maxlength="254">') +
+    field('Password', '<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-help">') +
+    '<p id="password-help" class="caption">Use at least 12 characters.</p>' +
+    field('Invite code', '<input name="code" required autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[a-fA-F0-9]{48}" maxlength="48">');
+  return '<main class="start" tabindex="-1"><section class="panel"><div class="brand">' + brand + '</div>' +
+    heading('Create an account', 'Use the invite code and email assigned to you.') +
+    form('signup', fields, 'Create account') +
+    '<p class="account-switch">Already have an account? <a href="#week">Sign in</a></p></section></main>';
 }
 
 export function shell(state, current, content, dateLabel = weekLabel) {

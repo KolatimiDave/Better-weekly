@@ -1,8 +1,8 @@
 import './style.css';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
-import { loadWeek, saveRecord, supabase } from './data.js';
+import { loadWeek, redeemInvite, saveRecord, supabase } from './data.js';
 import { lagosWeek, moveWeek, weekLabel } from './week.js';
-import { checkins, goals, progress, shell, signIn, weekPage } from './views.js';
+import { checkins, goals, progress, shell, signIn, signUp, weekPage } from './views.js';
 
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
@@ -25,7 +25,7 @@ function draw() {
   if (!supabase) {
     root.innerHTML = signIn('The private workspace hasn’t been connected yet.', false);
   } else if (!state.user) {
-    root.innerHTML = signIn();
+    root.innerHTML = location.hash === '#signup' ? signUp() : signIn();
   } else if (!state.data) {
     root.innerHTML = shell(state, page(), '<section class="panel"><h1>Workspace setup</h1><p>Your account needs to be paired before you can open Better Weekly.</p></section>', weekLabel);
   } else {
@@ -50,6 +50,7 @@ async function refresh() {
 }
 
 function route() {
+  message('');
   draw();
   root.querySelector('main')?.focus({ preventScroll: true });
 }
@@ -65,13 +66,23 @@ async function handleForm(form) {
   const mode = form.dataset.form;
   const field = (name) => String(fields.get(name) ?? '').trim();
 
-  if (mode === 'signin') {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: field('email'), password: String(fields.get('password')),
-    });
-    if (error) throw error;
+  if (mode === 'signin' || mode === 'signup') {
+    const credentials = { email: field('email'), password: String(fields.get('password')) };
+    if (mode === 'signup') {
+      await redeemInvite(supabase, { ...credentials, name: field('name'), code: field('code') });
+    }
+    const { data, error } = await supabase.auth.signInWithPassword(credentials);
+    if (error) {
+      if (mode === 'signup') {
+        location.hash = '#week';
+        setTimeout(() => message('Your account is ready. Sign in with the password you just chose.'), 0);
+        return;
+      }
+      throw error;
+    }
     state.user = data.user;
     await refresh();
+    if (mode === 'signup') location.hash = '#week';
     message('');
     return;
   }
@@ -127,6 +138,15 @@ root.addEventListener('submit', async event => {
   try {
     await handleForm(form);
   } catch (error) {
+    if (form.dataset.form === 'signup') {
+      const detail = {
+        invalid_invite: 'Check the invite code and the email it was issued for.',
+        invalid_input: 'Check your email and use a password of at least 12 characters.',
+        account_exists: 'An account is already set up for this email. Try signing in.',
+      }[error.code];
+      message(detail ?? 'Couldn’t create your account. Please try again.', true);
+      return;
+    }
     const signInError = form.dataset.form === 'signin';
     message(signInError ? 'Couldn’t sign in. Check your credentials and connection.' :
       error.code === '23505' ? 'This week changed in another view. Refresh the week and try again.' :

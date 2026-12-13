@@ -16,7 +16,9 @@ The test suite runs the database policies against a disposable PostgreSQL instan
 
 Copy `.env.example` to `.env.local` to point development at an authorized Supabase project. Only use its project URL and publishable key. Supply matching variables in Vercel before deploying. The source repository does not hold workspace content, personal account identifiers, or server credentials.
 
-Apply `db/001_weekly_loop.sql` to the dedicated database. Create the two accounts in Supabase Auth and create a workspace and membership rows for their exact user IDs as an administrator. The browser can only read its own membership and cannot create or alter memberships. The workspace registry itself is administrator-only, which accounts for its intentional absence of a client-side access policy.
+Apply the SQL migrations in `db/` in order, then deploy the `redeem-invite` Supabase function. Its entry point accepts sign-up requests before sign-in and authorizes them with an expiring 192-bit invitation bound to one email and workspace seat. The function uses the platform-provided service role server-side. Never put that key in Vercel or browser config.
+
+For a new pair, an administrator creates the workspace and two invite rows. Generate a separate cryptographically random 24-byte hex code for each person, store its SHA-256 hex digest with its normalized email and position, and share the original code privately with that person. Never record raw codes in this repository or logs. Supabase Auth creates the account and the database redeems its invite and pairs the account in the same transaction. The browser only reads its own membership. The workspace and invitation registries have no client-side access policy.
 
 ## Deployments
 

@@ -13,14 +13,19 @@ before(async () => {
   await db.exec(`
     create role anon;
     create role authenticated;
+    create role service_role bypassrls;
     create schema auth;
-    create table auth.users (id uuid primary key);
+    create table auth.users (
+      id uuid primary key, email text, raw_app_meta_data jsonb, raw_user_meta_data jsonb
+    );
     create function auth.uid() returns uuid language sql stable
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth to authenticated;
-    insert into auth.users values ('${alex}'), ('${sam}'), ('${stranger}');
+    insert into auth.users (id) values ('${alex}'), ('${sam}'), ('${stranger}');
   `);
   await db.exec(await readFile(new URL('../db/001_weekly_loop.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/002_invite_signup.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/003_auth_metadata_signup.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -82,4 +87,55 @@ test('Application accounts cannot join a workspace or switch role', async () => 
   await assert.rejects(asUser(stranger, 'insert into workspace_members (workspace_id,user_id,position,display_name) values ($1,$2,2,$3)', [space, stranger, 'Outside']), { code: '42501' });
   await assert.rejects(asUser(sam, 'update workspace_members set position=1'), { code: '42501' });
   assert.deepEqual(await asUser(sam, 'select display_name from workspace_members'), [{ display_name: 'Sam' }]);
+});
+
+test('Only an invited email can redeem its slot and a code cannot be reused', async () => {
+  const id = '30000000-0000-4000-8000-000000000001';
+  const newMember = '30000000-0000-4000-8000-000000000002';
+  const secondAttempt = '30000000-0000-4000-8000-000000000003';
+  const invite = "insert into workspace_invites (id,workspace_id,position,email,code_hash,expires_at) values ($1,$2,2,'invited@example.com',repeat('a',64),$3)";
+  const authInsert = "insert into auth.users values ($1,$2,$3,$4)";
+  await db.query(invite, [id, other, '2100-01-01']);
+  await assert.rejects(asUser(null, 'select id from workspace_invites'), { code: '42501' });
+  await assert.rejects(asUser(alex, 'select id from workspace_invites'), { code: '42501' });
+  const metadata = { better_weekly_invite_id: id };
+  const profile = { display_name: 'Invitee' };
+  await assert.rejects(db.query(authInsert, [newMember, 'wrong@example.com', metadata, profile]), /invitation is unavailable/);
+  await db.query(authInsert, [secondAttempt, 'invited@example.com', {}, { ...profile, ...metadata }]);
+  assert.equal((await asUser(secondAttempt, 'select * from workspace_members')).length, 0);
+  await db.query(authInsert, [newMember, 'invited@example.com', metadata, profile]);
+  assert.deepEqual(await asUser(newMember, 'select display_name, position from workspace_members'), [
+    { display_name: 'Invitee', position: 2 },
+  ]);
+  const retry = '30000000-0000-4000-8000-000000000004';
+  await assert.rejects(db.query(authInsert, [retry, 'invited@example.com', metadata, profile]), /invitation is unavailable/);
+});
+
+test('An expired code leaves no new account or membership', async () => {
+  const id = '30000000-0000-4000-8000-000000000005';
+  const ownSpace = '30000000-0000-4000-8000-000000000006';
+  const newMember = '30000000-0000-4000-8000-000000000007';
+  await db.query('insert into workspaces (id) values ($1)', [ownSpace]);
+  await db.query("insert into workspace_invites (id,workspace_id,position,email,code_hash,expires_at) values ($1,$2,1,'expired@example.com',repeat('b',64),'2000-01-01')", [id, ownSpace]);
+  await assert.rejects(db.query('insert into auth.users values ($1,$2,$3,$4)', [
+    newMember, 'expired@example.com', { better_weekly_invite_id: id }, { display_name: 'Expired' },
+  ]), /invitation is unavailable/);
+  assert.equal((await db.query('select id from auth.users where id=$1', [newMember])).rows.length, 0);
+  assert.equal((await asUser(newMember, 'select * from workspace_members')).length, 0);
+});
+
+test('Hosted Auth can attach invite metadata after inserting the user', async () => {
+  const id = '30000000-0000-4000-8000-000000000008';
+  const ownSpace = '30000000-0000-4000-8000-000000000009';
+  const newMember = '30000000-0000-4000-8000-000000000010';
+  await db.query('insert into workspaces (id) values ($1)', [ownSpace]);
+  await db.query("insert into workspace_invites (id,workspace_id,position,email,code_hash,expires_at) values ($1,$2,1,'hosted@example.com',repeat('c',64),'2100-01-01')", [id, ownSpace]);
+  await db.query('insert into auth.users (id,email) values ($1,$2)', [newMember, 'hosted@example.com']);
+  const appMetadata = { better_weekly_invite_id: id, better_weekly_display_name: 'Hosted signup' };
+  await db.query('update auth.users set raw_app_meta_data=$2 where id=$1', [newMember, appMetadata]);
+  assert.deepEqual(await asUser(newMember, 'select display_name, position from workspace_members'), [
+    { display_name: 'Hosted signup', position: 1 },
+  ]);
+  await db.query('update auth.users set raw_app_meta_data=$2 where id=$1', [newMember, { ...appMetadata, unrelated: true }]);
+  assert.equal((await asUser(newMember, 'select * from workspace_members')).length, 1);
 });

@@ -34,3 +34,10 @@ export async function saveRecord(client, table, values, id) {
     : client.from(table).insert(values);
   return requireData(await query.select('id').single());
 }
+
+export async function redeemInvite(client, signup) {
+  const { data, error } = await client.functions.invoke('redeem-invite', { body: signup });
+  if (data?.created) return;
+  const response = await error?.context?.json?.().catch(() => null);
+  throw Object.assign(new Error('Invite signup failed'), { code: response?.code });
+}

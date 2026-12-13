@@ -57,10 +57,20 @@ async function fixture(route) {
     'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS' };
   const send = (json, status = 200) => route.fulfill({ json, status, headers });
   if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+  if (url.pathname === '/functions/v1/redeem-invite') {
+    const input = request.postDataJSON();
+    if (input.code !== 'a'.repeat(48) || input.email !== 'invitee@example.com') {
+      return send({ code: 'invalid_invite' }, 400);
+    }
+    const user = { id: randomUUID(), name: input.name, password: input.password };
+    users.set(input.email, user);
+    tables.workspace_members.push({ workspace_id: workspace, user_id: user.id, display_name: user.name });
+    return send({ created: true }, 201);
+  }
   if (url.pathname === '/auth/v1/token') {
     const credentials = request.postDataJSON();
     const user = users.get(credentials.email);
-    if (!user || credentials.password !== 'fixture-password') return send({ message: 'Invalid login' }, 400);
+    if (!user || credentials.password !== (user.password ?? 'fixture-password')) return send({ message: 'Invalid login' }, 400);
     return send({
       access_token: token(user.id), refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600,
       user: { id: user.id, email: credentials.email, aud: 'authenticated', role: 'authenticated' },
@@ -166,4 +176,24 @@ test('A private Sunday draft survives navigation and stays invisible to the part
   await sam.getByRole('button', { name: 'Refresh' }).click();
   await section(sam, 'Saved check-ins').waitFor();
   assert.equal(await sam.getByText('A private note about the week.', { exact: true }).count(), 0);
+});
+
+test('Invite signup rejects the wrong code, keeps the form, then signs the invited user in', async () => {
+  const context = await browser.newContext({ viewport: mobile });
+  await context.route(api + '/**', fixture);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByLabel('Your name').fill('Fixture partner');
+  await page.getByLabel('Email').fill('invitee@example.com');
+  await page.getByLabel('Password').fill('fixture-password-for-invite');
+  await page.getByLabel('Invite code').fill('b'.repeat(48));
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('status').getByText('Check the invite code and the email it was issued for.').waitFor();
+  assert.equal(await page.getByLabel('Email').inputValue(), 'invitee@example.com');
+  await page.getByLabel('Invite code').fill('a'.repeat(48));
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('heading', { name: 'This week' }).waitFor();
+  assert.match(await page.locator('.account').innerText(), /Fixture partner/);
 });
