@@ -508,7 +508,12 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   await sam.getByRole('heading',{name:'Outline the first article',exact:true}).waitFor();
   assert.equal(await sam.getByLabel('Priority title',{exact:true}).count(),0);
   await alex.getByRole('link',{name:'Back to week',exact:true}).click();
-  const dated = await alex.getByRole('link',{name:/Wednesday · Midweek/}).getAttribute('href');
+  await alex.locator('.focus-card').getByRole('heading').waitFor();
+  const schedule=alex.locator('.week-disclosure');
+  assert.equal(await schedule.evaluate(el=>el.open),false);
+  await schedule.getByText('Weekly schedule',{exact:true}).click();
+  assert.equal(await schedule.evaluate(el=>el.open),true);
+  const dated = await schedule.getByRole('link',{name:/Wednesday · Midweek/}).getAttribute('href');
   await alex.getByRole('button',{name:'Next week',exact:true}).click();
   await alex.goto(new URL(dated,alex.url()).href);
   await alex.getByRole('heading',{name:'Check-ins',exact:true}).waitFor();

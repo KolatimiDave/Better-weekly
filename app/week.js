@@ -68,7 +68,7 @@ export function weekFocus(agenda, tasks, week, userId, now = new Date()) {
   const open=tasks.filter(item=>item.owner_id===userId && item.slot!=null && ['on_track','blocked'].includes(item.status));
   const pending=agenda.filter(item=>!item.complete);
   const due=pending.filter(item=>item.date<=today).at(-1);
-  if(!due && !tasks.some(item=>item.owner_id===userId && item.slot!=null) && week>=lagosWeek(now)) return {type:'plan'};
+  if(pending.length && !due && !tasks.some(item=>item.owner_id===userId && item.slot!=null) && week>=lagosWeek(now)) return {type:'plan'};
   const next=due||pending[0];
   if(next) return {type:'checkin',...next,open:open.length};
   if(open.length) return {type:'decisions',open:open.length};
