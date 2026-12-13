@@ -207,13 +207,13 @@ async function handleForm(form) {
       break;
     }
     case 'goal-decision':
-      await commitGoalDecision(supabase,{goal:field('goal'),quarter:state.reviewPeriod ?? quarterStart(state.week),
+      await commitGoalDecision(supabase,{goal:field('goal'),quarter:quarterStart(state.week),
         revised_title:field('title'),reason:field('note')});
       break;
     case 'quarter-review': {
       const period = state.reviewPeriod ?? quarterStart(state.week);
       const existing = state.data.reviews.find(item => item.owner_id === state.user.id && item.period === period);
-      const values = {progress:field('progress'),lessons:field('lessons'),adjustment:field('adjustment')};
+      const values = {progress:field('progress'),lessons:field('lessons')};
       await saveRecord(supabase,'quarter_reviews',existing ? values : {...shared,...values,period},existing?.id);
       break;
     }
@@ -288,7 +288,7 @@ async function handleForm(form) {
     message('Saved on this device. It will sync after reconnecting.');
   } else {
     await refresh({settingsForce:mode==='calendar-preferences'});
-    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Goal adjustment recorded.'};
+    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
     message(success[mode]??'Changes saved.');
   }
   if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });

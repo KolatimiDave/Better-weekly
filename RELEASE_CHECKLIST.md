@@ -22,7 +22,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [x] **011. Annual goal creation.** Save an annual goal with a valid year and verify it appears under that year on both accounts after refresh.
 - [x] **012. Monthly goal requires an annual parent.** Save a monthly goal under a valid annual goal. Verify a blank, stale, or unauthorized parent cannot be used.
 - [ ] **013. Priority requires a monthly parent.** Add a priority only after selecting a valid monthly goal. Verify the priority, monthly goal, and annual goal are linked on its detail screen.
-- [x] **014. Goal scoping.** Switch between your goals, your partner’s, and the combined view. Check that names, owners, months, and counts stay consistent.
+- [x] **014. Goal scoping.** Switch between your goals and your partner’s read-only view. Check that names, owners, months, and counts stay consistent.
 - [x] **015. Priority limit.** Add one, two, then three priorities for each person. A fourth is rejected even when the third slot is claimed concurrently.
 - [ ] **016. Boundary weeks.** Review a week spanning two months or a year boundary. Available monthly parents and date labels follow the dates in that week.
 - [x] **017. Inline editing.** Open a priority and find its status, blocker, title, and goal link without opening a generic update dialog. Only owners see editable controls.
@@ -90,7 +90,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [ ] **064. Recurring blockers.** Use the same blocker across multiple weeks and multiple tasks in one week. Verify recurring counts use distinct weeks and the active person filter.
 - [ ] **065. Progress to priority.** Open a blocker or historical priority from Progress. Verify its details show the right item and returning retains the selected scope and week.
 - [ ] **066. Quarterly reflection.** Record progress and lessons for a specific quarter and verify the review can be revisited with the correct dates and contributions.
-- [x] **067. Quarterly goal adjustments.** Propose an adjustment and commit it through the review. The changed goal and the review decision retain their history.
+- [x] **067. Annual goal editing.** Edit an annual goal from your own Goals view, not from Reviews. The goal retains its identity and earlier title in the decision history.
 - [ ] **068. Next-quarter activity.** Propose and agree a shared activity for the next quarter. A subsequent amendment requires review of the new version.
 - [ ] **069. Wrapped source history.** Verify dated plan, completion, carry-over, blocker-resolution, and activity events can rebuild their history after a rename, retry, or restore without counting an event twice.
 - [x] **070. Wrapped boundaries.** Where a concept preview is present, label sample material clearly. Verify any real recap inputs exclude private reflections and another workspace’s data.

@@ -139,6 +139,12 @@ async function fixture(route) {
     if(input.action==='start')return send({url:'https://accounts.google.com/o/oauth2/v2/auth?state=test'});
     return send({saved:true});
   }
+  if(url.pathname==='/rest/v1/rpc/commit_goal_decision'){
+    const input=request.postDataJSON();const goal=tables.annual_goals.find(x=>x.id===input.goal&&x.owner_id===id);
+    if(!goal)return send({message:'Choose one of your own goals'},400);
+    const entry={id:randomUUID(),owner_id:id,workspace_id:workspace,goal_id:goal.id,period:input.quarter,earlier_title:goal.title,new_title:input.revised_title,note:input.reason};
+    tables.goal_decisions.push(entry);goal.title=input.revised_title;return send(entry.id);
+  }
   if (url.pathname === '/rest/v1/rpc/workspace_action') {
     const { action, payload } = request.postDataJSON();
     if (action === 'partner') {
@@ -603,12 +609,15 @@ test('Quarter review has real period navigation, shared reflection, and full-qua
     await recap.getByText('See priorities and blockers').click();
     await recap.getByText('Earlier quarter evidence',{exact:true}).waitFor();
     await alex.getByRole('button',{name:'Open reflection',exact:true}).click();
+    assert.equal(await alex.getByLabel('Goal adjustments',{exact:true}).count(),0);
+    assert.equal(await alex.getByRole('heading',{name:'Goal decisions',exact:true}).count(),0);
     await alex.getByLabel('Progress',{exact:true}).fill('Published quarterly fixture');
     await alex.getByRole('button',{name:'Save review',exact:true}).click();
     await alex.getByRole('button',{name:'Open shared plan',exact:true}).waitFor();
     await sam.goto(new URL('#quarter/'+quarter,sam.url()).href);
     await sam.getByRole('heading',{name:'Your recorded progress',exact:true}).waitFor();
     await sam.getByText('Published quarterly fixture',{exact:true}).waitFor();
+    assert.equal(await sam.getByText('Goal adjustments',{exact:true}).count(),0);
     assert.equal(await sam.getByLabel('Progress',{exact:true}).inputValue(),'');
     const next=await alex.getByRole('link',{name:'Next quarter ›',exact:true}).getAttribute('href');
     await alex.getByRole('link',{name:'Next quarter ›',exact:true}).click();
@@ -746,4 +755,20 @@ test('A partner update arrives automatically without refresh and waits for unsav
   await sam.getByRole('button',{name:'Alex',exact:true}).click();
   await section(sam,'Goal path').getByText(label+' second',{exact:true}).waitFor();
  }finally{await alex.context().close();await sam.context().close();}
+});
+
+test('Annual goal editing belongs to Goals and is available only to the owner',async()=>{
+ const alex=await signIn('alex@example.com',mobile),sam=await signIn('sam@example.com',mobile);
+ await nav(alex,'Goals').click();
+ const panel=section(alex,'Manage annual goals');
+ await panel.getByText('Edit an annual goal',{exact:true}).click();
+ const goal=tables.annual_goals.find(x=>x.owner_id===users.get('alex@example.com').id);
+ const old=goal.title;
+ await panel.getByLabel('Annual goal',{exact:true}).selectOption(goal.id);
+ await panel.getByLabel('Revised goal',{exact:true}).fill(old+' revised');
+ await panel.getByRole('button',{name:'Save goal changes'}).click();
+ await section(alex,'Goal path').getByText(old+' revised',{exact:true}).waitFor();
+ assert.ok(tables.goal_decisions.some(x=>x.goal_id===goal.id&&x.earlier_title===old));
+ await nav(sam,'Goals').click();await sam.getByRole('button',{name:'Alex',exact:true}).click();
+ assert.equal(await sam.getByRole('heading',{name:'Manage annual goals',exact:true}).count(),0);
 });

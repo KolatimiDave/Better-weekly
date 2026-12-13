@@ -157,7 +157,7 @@ export function goals(state) {
     panel('Add a monthly goal', annual.length ? form('monthly',
       field('Goal', titleInput) + field('Month', '<input type="month" name="month" required value="' + escape(state.week.slice(0, 7)) + '">') +
       field('Annual goal', '<select name="annual" required>' + annual.map(item => option(item.id, item.title)).join('') + '</select>'),
-      'Add monthly goal') : caption('Add an annual goal first.')) : '') + '</div>';
+      'Add monthly goal') : caption('Add an annual goal first.')) + (annual.length ? panel('Manage annual goals',goalDecisionCard(state)) : '') : '') + '</div>';
 }
 
 function listCheckins(state) {
@@ -403,7 +403,7 @@ export function quarter(state) {
     button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
   const spot='<section class="focus-card" aria-labelledby="quarter-focus-title"><div><p class="eyebrow">Your next step</p><h2 id="quarter-focus-title">'+
     (own?'Plan next quarter together':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
-    (own?'Agree on a shared activity and record any goal adjustments.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
+    (own?'Agree on a shared activity for the next quarter.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
     button(own?'Open shared plan':'Open reflection','data-action="'+(own?'open-quarter-plan':'open-quarter-review')+'"','focus-action')+'</section>';
   const count='<div class="review-metrics">'+[[done.length,'Completed'],[open.length,'Open'],[blocked.length,'Of those, blocked']].map(([n,l])=>
     '<div><p class="metric">'+n+'</p>'+caption(l)+'</div>').join('')+'</div>';
@@ -414,13 +414,11 @@ export function quarter(state) {
   const reflection='<details id="quarter-draft" class="panel week-disclosure"><summary><span>Your reflection'+caption(own?'Published · Shared with partner':'Shared with partner when saved')+
     '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary>'+
     caption('Your partner can read your reflection after you save it.')+form('quarter-review',field('Progress',textArea('progress',own?.progress,2000))+
-      field('Lessons',textArea('lessons',own?.lessons,2000))+
-      field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')+'</details>';
+      field('Lessons',textArea('lessons',own?.lessons,2000)),'Save review')+'</details>';
   const partnerReview=state.data.reviews.find(item=>item.owner_id!==state.user.id && item.period===period);
-  const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons','adjustment'].map((key,index)=>'<h3>'+['Progress','Lessons','Goal adjustments'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):emptyState('No reflection published yet.','Your partner’s published reflection will appear here automatically.'))+'</section>';
+  const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons'].map((key,index)=>'<h3>'+['Progress','Lessons'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):emptyState('No reflection published yet.','Your partner’s published reflection will appear here automatically.'))+'</section>';
   const shared='<details id="quarter-plan" class="panel week-disclosure"><summary><span>Shared plan'+caption(plan?planStatus(state,plan):'No proposal yet')+
-    '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary><h3>Goal decisions</h3>'+goalDecisionCard(state)+
-    '<h3 class="quarter-subhead">Next quarter’s shared activity</h3>'+planCard(state,'quarterly',next)+'</details>';
+    '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary><h3>Next quarter’s shared activity</h3>'+planCard(state,'quarterly',next)+'</details>';
   return heading('Quarterly review',label)+reviewNav(state,'quarter')+pager+spot+
     '<section class="panel review-overview"><h2>Your recorded progress</h2>'+count+
     (state.data.quarterPriorities==null?caption('Full quarter history is not available in this cached view. Reconnect to refresh.'):'')+evidence+
@@ -543,12 +541,12 @@ export function sync(state) {
 
 function goalDecisionCard(state) {
   const owned = state.data.annual.filter(goal => goal.owner_id === state.user.id);
-  const decisions = state.data.decisions.map(item => '<div class="inbox-row"><strong>' +
+  const decisions = state.data.decisions.filter(item=>item.owner_id===state.user.id).map(item => '<div class="inbox-row"><strong>' +
     escape(item.new_title) + '</strong>' + caption('Previously: ' + item.earlier_title) +
     (item.note ? '<p class="preserve">' + escape(item.note) + '</p>' : '') + '</div>').join('');
-  return decisions + (owned.length ? '<details><summary>Adjust an annual goal</summary>' +
+  return decisions + (owned.length ? '<details><summary>Edit an annual goal</summary>' +
     form('goal-decision',field('Annual goal','<select name="goal">' +
       owned.map(goal => option(goal.id,goal.title)).join('') + '</select>') +
       field('Revised goal','<input name="title" maxlength="160" required>') +
-      field('Reason',textArea('note','')),'Apply adjustment') + '</details>' : caption('Add an annual goal first.'));
+      field('Reason',textArea('note','')),'Save goal changes') + '</details>' : caption('Add an annual goal first.'));
 }
