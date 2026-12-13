@@ -288,5 +288,21 @@ test('Chromium accepts Better Weekly’s install manifest', async () => {
   const { errors, parsed } = await cdp.send('Page.getAppManifest');
   assert.deepEqual(errors, []);
   assert.equal(parsed.scope, new URL('/', page.url()).href);
+  const icons = await page.evaluate(async () => {
+    const manifest = await fetch('/manifest.webmanifest').then(response => response.json());
+    const assets = await Promise.all(manifest.icons.map(async ({ src, sizes }) => {
+      const asset = await fetch(src).then(response => response.blob());
+      const bitmap = await createImageBitmap(asset);
+      return { src, sizes, actual: bitmap.width + 'x' + bitmap.height, type: asset.type };
+    }));
+    return { assets, favicon: document.querySelector('link[rel="icon"]').getAttribute('href'),
+      apple: document.querySelector('link[rel="apple-touch-icon"]').getAttribute('href') };
+  });
+  assert.deepEqual(icons.assets, [192, 512].map(size => ({
+    src: '/app-icon-' + size + '.png', sizes: size + 'x' + size,
+    actual: size + 'x' + size, type: 'image/png',
+  })));
+  assert.equal(icons.favicon, icons.assets[0].src);
+  assert.equal(icons.apple, icons.assets[0].src);
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
 });
