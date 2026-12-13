@@ -613,7 +613,9 @@ test('Quarter review has real period navigation, shared reflection, and full-qua
     assert.equal(await alex.getByRole('heading',{name:'Goal decisions',exact:true}).count(),0);
     await alex.getByLabel('Progress',{exact:true}).fill('Published quarterly fixture');
     await alex.getByRole('button',{name:'Save review',exact:true}).click();
-    await alex.getByRole('button',{name:'Open shared plan',exact:true}).waitFor();
+    await alex.getByRole('button',{name:'Edit reflection',exact:true}).waitFor();
+    assert.equal(await alex.locator('#quarter-plan').count(),0);
+    assert.equal(await alex.getByText('Next quarter’s shared activity',{exact:true}).count(),0);
     await sam.goto(new URL('#quarter/'+quarter,sam.url()).href);
     await sam.getByRole('heading',{name:'Your recorded progress',exact:true}).waitFor();
     await sam.getByText('Published quarterly fixture',{exact:true}).waitFor();

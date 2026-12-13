@@ -34,11 +34,12 @@ export function desiredEvents({ownerId,preferences,overrides=[],plans=[],eventTy
     }
   }
   if(eventTypes.includes('activities'))for(const plan of plans){
+    if(plan.timeline!=='weekly')continue;
     if(!['agreed','completed'].includes(plan.state)&&!plan.last_agreed)continue;
     const agreed=['agreed','completed'].includes(plan.state)?{title:plan.title,date:plan.scheduled_for,time:plan.scheduled_time}:plan.last_agreed;
     if(!agreed?.date)continue;
     // A date-only plan is all-day; no invented start time.
-    const route=(plan.timeline==='weekly'?'activity/':'quarter/')+plan.period;
+    const route='activity/'+plan.period;
     const key='activity:'+plan.id;
     if(!agreed.time){
       if(agreed.date<today||agreed.date>until)continue;

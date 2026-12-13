@@ -67,7 +67,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [x] **047. Keep the last agreement visible.** Revise an already agreed activity. The newly proposed plan shows its pending state and the last agreement remains available.
 - [x] **048. Reject stale approval.** Leave an old proposal open on one device while revising it on another. Approval from the old screen cannot approve the replacement.
 - [ ] **049. Completion and undo.** Complete an agreed activity, verify its recorded completion in the shared activity view, then undo and verify the activity state reverts.
-- [ ] **050. Week and quarter separation.** Open a new week and quarterly planning. A weekly proposal or completion appears only in its relevant week and appropriate historical summaries.
+- [ ] **050. Week and quarter separation.** Open a new week and quarterly review. A weekly proposal or completion appears only in its relevant week and appropriate historical summaries.
 
 ## Daily to-do
 
@@ -91,7 +91,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [ ] **065. Progress to priority.** Open a blocker or historical priority from Progress. Verify its details show the right item and returning retains the selected scope and week.
 - [ ] **066. Quarterly reflection.** Record progress and lessons for a specific quarter and verify the review can be revisited with the correct dates and contributions.
 - [x] **067. Annual goal editing.** Edit an annual goal from your own Goals view, not from Reviews. The goal retains its identity and earlier title in the decision history.
-- [ ] **068. Next-quarter activity.** Propose and agree a shared activity for the next quarter. A subsequent amendment requires review of the new version.
+- [x] **068. Quarterly review scope.** Quarterly reviews contain progress and both published reflections, without shared-plan controls. Shared activities remain weekly.
 - [ ] **069. Wrapped source history.** Verify dated plan, completion, carry-over, blocker-resolution, and activity events can rebuild their history after a rename, retry, or restore without counting an event twice.
 - [x] **070. Wrapped boundaries.** Where a concept preview is present, label sample material clearly. Verify any real recap inputs exclude private reflections and another workspace’s data.
 

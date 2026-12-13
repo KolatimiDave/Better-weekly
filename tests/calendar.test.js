@@ -17,7 +17,8 @@ test('Only agreed plans sync, unscheduled plans are omitted, pending revision ke
  const events=desiredEvents({ownerId,now,eventTypes:['activities'],plans:[
  {id:'one',timeline:'weekly',period:'2026-12-14',state:'pending',title:'Unagreed',scheduled_for:'2026-12-19'},
  {id:'two',timeline:'weekly',period:'2026-12-14',state:'agreed',title:'Walk',scheduled_for:'2026-12-19'},
- {id:'three',timeline:'quarterly',period:'2027-01-01',state:'pending',title:'New',last_agreed:{title:'Original',date:'2027-01-09',time:'15:00:00'}},
+ {id:'three',timeline:'weekly',period:'2027-01-04',state:'pending',title:'New',last_agreed:{title:'Original',date:'2027-01-09',time:'15:00:00'}},
+ {id:'legacy-quarter',timeline:'quarterly',period:'2027-01-01',state:'agreed',title:'Legacy quarter',scheduled_for:'2027-01-09'},
  {id:'four',timeline:'weekly',period:'2026-12-21',state:'agreed',title:'Not dated'}
  ]});
  assert.equal(events.size,2);assert.equal(events.get('activity:two').start.date,'2026-12-19');

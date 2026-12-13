@@ -393,7 +393,6 @@ export function quarter(state) {
   const next = nextQuarter(period);
   const label = 'Q' + Math.ceil(Number(period.slice(5,7)) / 3) + ' ' + period.slice(0,4);
   const own = state.data.reviews.find(item => item.owner_id === state.user.id && item.period === period);
-  const plan = findPlan(state,'quarterly',next);
   const items = (state.data.quarterPriorities ?? state.data.priorities).filter(item=>item.owner_id===state.user.id && item.week_start>=period && item.week_start<next);
   const done=items.filter(item=>item.status==='done');
   const open=items.filter(item=>['on_track','blocked'].includes(item.status));
@@ -402,9 +401,9 @@ export function quarter(state) {
     link('‹ Previous quarter','quarter/'+quarterStart(moveDays(period,-1)),'text')+
     button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
   const spot='<section class="focus-card" aria-labelledby="quarter-focus-title"><div><p class="eyebrow">Your next step</p><h2 id="quarter-focus-title">'+
-    (own?'Plan next quarter together':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
-    (own?'Agree on a shared activity for the next quarter.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
-    button(own?'Open shared plan':'Open reflection','data-action="'+(own?'open-quarter-plan':'open-quarter-review')+'"','focus-action')+'</section>';
+    (own?'Your reflection is published':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
+    (own?'Your partner can read your reflection. You can revisit it whenever you need to.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
+    button(own?'Edit reflection':'Open reflection','data-action="open-quarter-review"','focus-action')+'</section>';
   const count='<div class="review-metrics">'+[[done.length,'Completed'],[open.length,'Open'],[blocked.length,'Of those, blocked']].map(([n,l])=>
     '<div><p class="metric">'+n+'</p>'+caption(l)+'</div>').join('')+'</div>';
   const evidence=done.length||open.length?'<details><summary>See priorities and blockers</summary>'+
@@ -417,12 +416,10 @@ export function quarter(state) {
       field('Lessons',textArea('lessons',own?.lessons,2000)),'Save review')+'</details>';
   const partnerReview=state.data.reviews.find(item=>item.owner_id!==state.user.id && item.period===period);
   const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons'].map((key,index)=>'<h3>'+['Progress','Lessons'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):emptyState('No reflection published yet.','Your partner’s published reflection will appear here automatically.'))+'</section>';
-  const shared='<details id="quarter-plan" class="panel week-disclosure"><summary><span>Shared plan'+caption(plan?planStatus(state,plan):'No proposal yet')+
-    '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary><h3>Next quarter’s shared activity</h3>'+planCard(state,'quarterly',next)+'</details>';
   return heading('Quarterly review',label)+reviewNav(state,'quarter')+pager+spot+
     '<section class="panel review-overview"><h2>Your recorded progress</h2>'+count+
     (state.data.quarterPriorities==null?caption('Full quarter history is not available in this cached view. Reconnect to refresh.'):'')+evidence+
-    '</section><div class="quarter-stack">'+reflection+partnerReflection+shared+'</div>';
+    '</section><div class="quarter-stack">'+reflection+partnerReflection+'</div>';
 }
 
 export function wrapped(state) {

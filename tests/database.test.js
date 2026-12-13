@@ -39,6 +39,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/016_shared_reflections.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/017_google_calendar.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/019_workspace_live_snapshot.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/021_weekly_shared_activity_only.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -391,4 +392,9 @@ test('One consistent workspace snapshot keeps partner content and owner-only dat
  assert.ok(!outside.annual.some(x=>x.title==='Live shared goal'));
  assert.ok(a.membership&&a.partner&&Number.isFinite(Number(a.revision)));
  await assert.rejects(asUser(null,"select public.workspace_snapshot('2026-12-07')"),{code:'42501'});
+});
+
+test('Quarterly shared activity creation is retired while weekly planning remains supported',async()=>{
+ await assert.rejects(asUser(alex,"select public.workspace_action('propose',$1::jsonb)",[JSON.stringify({timeline:'quarterly',period:'2027-01-01',title:'Retired plan',revision:0,note:''})]));
+ assert.equal((await asUser(alex,"select id from shared_plans where timeline='quarterly'")).length,0);
 });

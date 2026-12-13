@@ -362,8 +362,8 @@ root.addEventListener('click', async event => {
       draw();
       const editor=root.querySelector('#add-priority');
       if(editor){editor.open=true;editor.querySelector('input')?.focus();}
-    } else if (action === 'open-quarter-review' || action === 'open-quarter-plan') {
-      const target=root.querySelector(action==='open-quarter-review'?'#quarter-draft':'#quarter-plan');
+    } else if (action === 'open-quarter-review') {
+      const target=root.querySelector('#quarter-draft');
       if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
     } else if (action === 'signout') {
       const userId = state.user.id;
