@@ -1,6 +1,6 @@
 # Better Weekly
 
-A private planning and accountability PWA for two partners. This repository contains the first working slice of the product: annual and monthly goals, weekly priorities, check-ins and responses, individual or combined progress, and private daily to-dos with searchable completion history. See [the release checklist](RELEASE_CHECKLIST.md) for the full v1 criteria.
+A private planning and accountability PWA for two partners. The app covers goals, weekly priorities and rollover, check-ins, habits, shared activities, reviews, inbox, reminder settings and private daily to-dos. Previously opened weeks, priority edits and to-do capture remain available offline. The release checklist records device and delivery evidence still required. See [the release checklist](RELEASE_CHECKLIST.md) for the full v1 criteria.
 
 ## Local development
 
@@ -16,10 +16,16 @@ The test suite runs the database policies against a disposable PostgreSQL instan
 
 Copy `.env.example` to `.env.local` to point development at an authorized Supabase project. Only use its project URL and publishable key. Supply matching variables in Vercel before deploying. The source repository does not hold workspace content, personal account identifiers, or server credentials.
 
-Apply the SQL migrations in `db/` in order, then deploy the `redeem-invite` Supabase function. Its entry point accepts sign-up requests before sign-in and authorizes them with an expiring seven-character invitation bound to one email and workspace seat. The function uses the platform-provided service role server-side. Never put that key in Vercel or browser config.
+Apply the SQL migrations in `db/` in order, then deploy the `redeem-invite` Supabase function. Migration 009 schedules in-app reminders on hosted Supabase. Local tests omit that hosting-only migration and verify reminder rules directly. Its entry point accepts sign-up requests before sign-in and authorizes them with an expiring seven-character invitation bound to one email and workspace seat. The function uses the platform-provided service role server-side. Never put that key in Vercel or browser config.
 
 For a new pair, an administrator creates the workspace and two invite rows. Generate two cryptographically random uppercase letters and four digits for each person, separated by one hyphen. Store the SHA-256 hex digest of the normalized email, a colon, and the uppercase code. Share the original code privately with the intended recipient. The service allows five guesses per invitation in an hour. Never record raw codes in this repository or logs. Supabase Auth creates the account and the database redeems its invite and pairs the account in the same transaction. The browser only reads its own membership. The workspace and invitation registries have no client-side access policy.
 
 ## Deployments
 
 Git-triggered Vercel deployments are disabled in `vercel.json`. Deploy a tested milestone deliberately from its identified commit. Run the live checks in the checklist before marking the release complete.
+
+## Reminder delivery
+
+In-app reminders run on the hosted Postgres scheduler. Check-ins can also be downloaded as individual calendar events. Push and email delivery are separate from the in-app scheduler. Their worker remains disabled until its exact destination is approved and the required provider settings are configured. Enable `VITE_PHONE_PUSH_ENABLED` and `VITE_EMAIL_REMINDERS_ENABLED` only after their respective live delivery tests pass.
+
+The service worker caches public app assets. Account-scoped copies of opened weeks and queued priority or to-do edits are stored on the device and removed on sign-out. Reconnection submits each queued edit with an idempotency key. Earlier conflicting priority versions can be restored from commitment history.

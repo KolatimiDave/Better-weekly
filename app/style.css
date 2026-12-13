@@ -100,3 +100,8 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .habit-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:10px 0}.habit-days .btn,.habit-days span{min-width:0;padding:4px 0;font-size:.75rem;text-align:center}.habit-days [aria-pressed=true],.habit-days .ticked{background:var(--accent);color:white;border-radius:9px}
 .plan-title,.previous-plan{margin-top:12px}.previous-plan{background:var(--page);padding:10px;border-radius:10px}
 @media(max-width:760px){.sidebar{padding:5px 7px calc(5px + env(safe-area-inset-bottom))}.sidebar nav a{display:grid;place-content:center;justify-items:center;gap:4px;min-height:57px;font-size:.73rem}.sidebar nav a[aria-current]{background:var(--tint);color:var(--deep)}.week-layout{grid-template-columns:1fr}.profile .account-name{max-width:95px}.profile .install-app{font-size:.82rem}#announcement:not(:empty){bottom:calc(75px + env(safe-area-inset-bottom))}}
+
+.connection-state{margin:0 0 13px;padding:8px 11px;background:#fff0e6;color:#804627;border-radius:8px;font-size:.83rem}
+
+.week-controls{justify-content:space-between;gap:3px}.week-controls .btn{padding-inline:8px}
+.schedule-link{position:relative;padding-inline-end:18px}.feature-arrow{position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--accent);font-size:1.4rem}

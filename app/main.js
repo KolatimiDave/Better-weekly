@@ -1,14 +1,16 @@
 import './install.js';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
-import { loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
+import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
+import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
+import { calendarFile, preferencesFor, setPush } from './reminders.js';
 import { saveTodoSort } from './todo.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel } from './week.js';
-import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, todoHistory, todos, weekPage, wrapped } from './views.js';
+import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, todoHistory, todos, weekPage, wrapped } from './views.js';
 
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
-const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings };
-const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '' };
+const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings, sync };
+const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false };
 let requestVersion = 0;
 let busy = false;
 const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -36,7 +38,11 @@ function draw() {
     root.innerHTML = shell(state, page(), '<section class="panel"><h1>Workspace setup</h1><p>Your account needs to be paired before you can open Better Weekly.</p></section>', weekLabel);
   } else {
     const current = page();
-    root.innerHTML = shell(state, current, pages[current](state), weekLabel);
+    const pending = queuedEdits(state.user.id).length;
+    const status = state.offline || pending ? '<p class="connection-state" role="status">' +
+      (state.offline ? 'Offline' : 'Sync pending') + (pending ? ' · ' + pending + (pending === 1 ? ' edit queued' : ' edits queued') : '') +
+      '</p>' : '';
+    root.innerHTML = shell(state, current, status + pages[current](state), weekLabel);
   }
 }
 
@@ -54,26 +60,50 @@ function routeContext() {
 async function refresh() {
   const priorityId = routeContext();
   const version = ++requestVersion;
-  state.data = null;
   if (!state.user) {
+    state.data = null;
     await launchReady;
     if (version === requestVersion) draw();
     return;
   }
+  const account = state.user;
   try {
-    const [data] = await Promise.all([loadWeek(supabase, state.user.id, state.week, priorityId), launchReady]);
+    if (!navigator.onLine) throw new Error('Offline');
+    const rejected = queuedEdits(account.id).length ? await flushEdits(supabase,account.id) : 0;
+    const [data] = await Promise.all([loadWeek(supabase, account.id, state.week, priorityId,page() === 'quarter' ? state.reviewPeriod : undefined), launchReady]);
     if (version !== requestVersion) return;
+    state.offline = false;
     state.data = data;
+    if (data) rememberWorkspace(account,state.week,data);
     draw();
-  } catch {
+    if (rejected) message('Some edits need attention. Open Sync and recovery to retrieve them.',true);
+  } catch (error) {
     if (version !== requestVersion) return;
-    root.innerHTML = shell(state, page(), '<section class="panel"><h1>Couldn’t load this week</h1><button data-action="refresh" class="btn">Try again</button></section>', weekLabel);
+    const authorized = ![401,403,'PGRST301','42501'].includes(error.status ?? error.code);
+    state.data = authorized ? cachedWorkspace(account.id,state.week,priorityId) : null;
+    if (state.data) {
+      state.offline = true;
+      draw();
+      return;
+    }
+    root.innerHTML = shell(state, page(), '<section class="panel"><h1>Couldn’t load this week</h1><p>Connect to the internet to load a week you haven’t opened before.</p><button data-action="refresh" class="btn">Try again</button></section>', weekLabel);
   }
 }
 
-async function route() {
+async function saveOrQueue(action,table,values,id) {
+  if (state.offline || !navigator.onLine) {
+    const edit = queueEdit(state.user.id,action,id,values);
+    state.offline = true;
+    state.data = projectEdits(state.data,[edit]);
+    return;
+  }
+  await saveRecord(supabase,table,values,id);
+}
+
+async function route(event) {
   message('');
   const oldWeek = state.week;
+  if (event?.oldURL && new URL(event.oldURL).hash.startsWith('#progress')) state.lastReviewWeek = oldWeek;
   const priorityId = routeContext();
   if (state.user && (oldWeek !== state.week || ['activity','quarter','inbox'].includes(page()) ||
       (page() === 'priority' && priorityId !== state.data?.detail?.id))) {
@@ -116,6 +146,9 @@ async function handleForm(form) {
     return;
   }
 
+  if ((state.offline || !navigator.onLine) && !['priority-edit','todo-add','todo-edit'].includes(mode)) {
+    throw new Error('Reconnect to make this change.');
+  }
   const shared = { workspace_id: state.data.membership.workspace_id, owner_id: state.user.id };
   switch (mode) {
     case 'workspace-action': {
@@ -124,7 +157,7 @@ async function handleForm(form) {
       break;
     }
     case 'priority-edit':
-      await saveRecord(supabase,'weekly_priorities',{
+      await saveOrQueue('priority','weekly_priorities',{
         title:field('title'),monthly_goal_id:field('monthly'),status:field('status'),blocker:field('blocker'),
       },field('id'));
       break;
@@ -136,6 +169,10 @@ async function handleForm(form) {
       },existing?.id);
       break;
     }
+    case 'goal-decision':
+      await commitGoalDecision(supabase,{goal:field('goal'),quarter:state.reviewPeriod ?? quarterStart(state.week),
+        revised_title:field('title'),reason:field('note')});
+      break;
     case 'quarter-review': {
       const period = state.reviewPeriod ?? quarterStart(state.week);
       const existing = state.data.reviews.find(item => item.owner_id === state.user.id && item.period === period);
@@ -151,18 +188,21 @@ async function handleForm(form) {
       },existing?.id);
       break;
     }
+    case 'event-preferences':
     case 'preferences': {
       const existing = state.data.preferences;
-      const values = {reminder_time:field('reminder_time'),channels:fields.getAll('channels'),
+      const values = mode === 'event-preferences' ? {event_reminders:{...existing?.event_reminders,
+        [field('kind')]:{time:field('reminder_time'),channels:fields.getAll('channels')},
+      }} : {reminder_time:field('reminder_time'),channels:fields.getAll('channels'),
         whatsapp:field('whatsapp').replace(/[+ ()-]/g,'')};
       await saveRecord(supabase,'workspace_preferences',existing ? values : {...shared,...values},existing?.id);
       break;
     }
     case 'todo-add':
-      await saveRecord(supabase, 'daily_todos', { ...shared, title: field('title') });
+      await saveOrQueue('todo-add','daily_todos',{ ...shared,title:field('title') });
       break;
     case 'todo-edit':
-      await saveRecord(supabase, 'daily_todos', { title: field('title') }, field('id'));
+      await saveOrQueue('todo-edit','daily_todos',{title:field('title')},field('id'));
       break;
     case 'todo-remove':
       await removeTodo(supabase, field('id'));
@@ -186,7 +226,8 @@ async function handleForm(form) {
       break;
     }
     case 'checkin': {
-      const values = { body: field('body'), shared: fields.has('shared'), priority_id: field('priority_id') || null };
+      const values = { body: field('body'), shared: fields.has('shared'), priority_id: field('priority_id') || null,
+        tracking_status:field('tracking_status') || 'on_track',help_needed:field('help_needed') };
       const existing = state.data.checkins.find(item => item.owner_id === state.user.id && item.kind === field('kind'));
       await saveRecord(supabase, 'checkins', existing ? values : {
         ...shared, ...values, week_start: state.week, kind: field('kind'),
@@ -200,8 +241,13 @@ async function handleForm(form) {
       });
       break;
   }
-  await refresh();
-  message(mode === 'response' ? 'Response sent.' : mode === 'todo-remove' ? 'To-do removed.' : 'Saved.');
+  if (state.offline && ['priority-edit','todo-add','todo-edit'].includes(mode)) {
+    draw();
+    message('Saved on this device. It will sync after reconnecting.');
+  } else {
+    await refresh();
+    message(mode === 'response' ? 'Response sent.' : mode === 'todo-remove' ? 'To-do removed.' : 'Saved.');
+  }
   if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });
 }
 
@@ -227,7 +273,7 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
-    const domainError = /^(Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
+    const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
     message(signInError ? 'Couldn’t sign in. Check your credentials and connection.' :
       domainError ? error.message : error.code === '23505' ? 'This week changed in another view. Refresh the week and try again.' :
       'Couldn’t save. Your form is still here. Please try again.', true);
@@ -252,15 +298,35 @@ root.addEventListener('click', async event => {
   button.disabled = true;
   try {
     if (action === 'signout') {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      clearAccountDrafts(state.user.id);
+      const userId = state.user.id;
+      if (queuedEdits(userId).length && !window.confirm('Sign out and remove unsynced edits from this device?')) return;
+      try { await setPush(supabase,state,false); } catch {}
+      const { error } = await supabase.auth.signOut({scope:'local'});
+      if (error && navigator.onLine) throw error;
+      if (error && authStorageKey) localStorage.removeItem(authStorageKey);
+      clearAccountDrafts(userId);
+      clearWorkspace(userId);
       state.user = null;
       state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
       state.reviewPeriod = null;
       location.hash = '#' + page() + '/' + moveWeek(state.week, Number(value));
+    } else if (action === 'push-on' || action === 'push-off') {
+      await setPush(supabase,state,action === 'push-on');
+      state.pushConnected = action === 'push-on';
+      draw();
+      message(action === 'push-on' ? 'Phone push is enabled on this device.' : 'Phone push is off on this device.');
+    } else if (action === 'calendar') {
+      const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
+      const time = preferencesFor(state.data.preferences,value).time;
+      const calendar = calendarFile(state.week,value,day,time,state.data.membership.workspace_id,location.origin);
+      const url = URL.createObjectURL(new Blob([calendar],{type:'text/calendar'}));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'better-weekly-' + value + '-' + state.week + '.ics';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url),10000);
     } else if (action === 'habit-tick') {
       const habit = state.data.habits.find(row => row.id === id);
       if (!habit) return;
@@ -276,13 +342,22 @@ root.addEventListener('click', async event => {
       } else await refresh();
     } else if (action === 'refresh') {
       await refresh();
-    } else if (action === 'status') {
-      await saveRecord(supabase, 'weekly_priorities', { status: value }, id);
+    } else if (action === 'dismiss-sync') {
+      clearFailedEdit(state.user.id,id);
+      draw();
+    } else if (action === 'restore-version') {
+      if (state.offline) throw new Error('Reconnect to restore a version.');
+      await restoreVersion(supabase,state.data.detail.id,id);
       await refresh();
-      message('Priority updated.');
+      message('Version restored.');
+    } else if (action === 'status') {
+      await saveOrQueue('priority','weekly_priorities',{status:value},id);
+      if (state.offline) draw();
+      else await refresh();
+      message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
-  } catch {
-    message('Couldn’t complete that action. Please try again.', true);
+  } catch (error) {
+    message(['push-on','push-off'].includes(action) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
     button.disabled = false;
@@ -302,9 +377,10 @@ root.addEventListener('change', async event => {
     busy = true;
     target.disabled = true;
     try {
-      await saveRecord(supabase, 'daily_todos', { completed_at: checked ? new Date().toISOString() : null },
+      await saveOrQueue('todo-complete','daily_todos',{completed_at:checked ? new Date().toISOString() : null},
         target.dataset.todoId);
-      await refresh();
+      if (state.offline) draw();
+      else await refresh();
       message(checked ? 'Moved to history.' : 'To-do reopened.');
       root.querySelector('[data-todo-id="' + target.dataset.todoId + '"]')?.focus({ preventScroll: true });
     } catch {
@@ -331,19 +407,36 @@ root.addEventListener('input', event => {
     return;
   }
   const form = event.target.form;
-  if (form?.dataset.form !== 'checkin' || !['body', 'shared', 'priority_id'].includes(event.target.name)) return;
+  if (form?.dataset.form !== 'checkin' || !['body', 'shared', 'priority_id', 'tracking_status', 'help_needed'].includes(event.target.name)) return;
   saveCheckinDraft(state, form.elements.kind.value, {
     body: form.elements.body.value, shared: form.elements.shared.checked, priorityId:form.elements.priority_id.value,
+    tracking:form.elements.tracking_status?.value,help:form.elements.help_needed?.value,
   });
 });
 
 window.addEventListener('hashchange', route);
+window.addEventListener('online', () => { if (state.user) refresh(); });
+window.addEventListener('offline', () => {
+  if (state.user && state.data) { state.offline = true; draw(); }
+});
+window.addEventListener('storage',event => {
+  if (event.key !== activeOfflineKey || !state.user || offlineUser()?.id === state.user.id) return;
+  clearAccountDrafts(state.user.id);
+  state.user = null;
+  refresh();
+});
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 if (supabase) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) return;
     setTimeout(() => {
-      const user = session?.user ?? null;
+      const user = session?.user ?? (event === 'INITIAL_SESSION' && !navigator.onLine ? offlineUser() : null);
       if (event !== 'INITIAL_SESSION' && user?.id === state.user?.id) return;
+      if (state.user && state.user.id !== user?.id) {
+        clearAccountDrafts(state.user.id);
+        clearWorkspace(state.user.id);
+        state.data = null;
+      }
       state.user = user;
       refresh();
     }, 0);

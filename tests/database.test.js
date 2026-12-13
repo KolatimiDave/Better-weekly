@@ -29,6 +29,12 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/004_daily_todos.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/005_short_invites.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/006_workspace_flows.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/007_offline_actions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/008_reminders.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/010_review_decisions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/011_review_events.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/012_default_reminders.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/013_link_requests.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -227,4 +233,85 @@ test('Priority edits preserve identity and a prior version', async () => {
   const [row] = await asUser(alex,"select id,title from weekly_priorities where status='done' limit 1");
   await asUser(alex,"update weekly_priorities set title='Renamed commitment' where id=$1",[row.id]);
   assert.ok((await asUser(sam,'select title from priority_history where priority_id=$1',[row.id])).some(item=>item.title===row.title));
+});
+
+test('The latest offline edit wins and an older edit can be recovered without duplication', async () => {
+  const [task] = await asUser(alex,"select id from weekly_priorities where status='done' limit 1");
+  const run = (user, id, action, values, editedAt) => asUser(user,'select public.sync_workspace_edit($1) as result',[
+    {id,action,target:task.id,values,editedAt},
+  ]);
+  const [newer,older,restore,other] = Array.from({length:4},(_,i)=>'50000000-0000-4000-8000-00000000000'+(i+1));
+  await assert.rejects(run(sam,other,'priority',{title:'Unauthorized'},'2099-01-01'),{code:'23514'});
+  await run(alex,newer,'priority',{title:'Latest edit'},'2099-01-01');
+  await run(alex,older,'priority',{title:'Earlier offline edit'},'2000-01-01');
+  await run(alex,older,'priority',{title:'Earlier offline edit'},'2000-01-01');
+  assert.equal((await asUser(sam,'select title from weekly_priorities where id=$1',[task.id]))[0].title,'Latest edit');
+  const versions = await asUser(alex,"select id from priority_history where title='Earlier offline edit' and priority_id=$1",[task.id]);
+  assert.equal(versions.length,1);
+  await run(alex,restore,'restore',{version:versions[0].id},'2000-01-01');
+  assert.equal((await asUser(alex,'select title from weekly_priorities where id=$1',[task.id]))[0].title,'Earlier offline edit');
+});
+
+test('Per-person reminders honor Lagos time and a moved date, with one inbox item after retry', async () => {
+  await asUser(alex,`insert into workspace_preferences (workspace_id,owner_id,event_reminders)
+    values ($1,$2,'{"friday":{"time":"18:30","channels":["in_app"]}}')`,[space,alex]);
+  await asUser(alex,`insert into schedule_overrides(workspace_id,owner_id,week_start,kind,scheduled_for)
+    values($1,$2,'2026-12-07','friday','2026-12-12')`,[space,alex]);
+  const run = async at => (await db.query('select private.plan_reminders($1) as created',[at])).rows[0].created;
+  await run('2026-12-11T20:00:00Z');
+  assert.deepEqual(await asUser(alex,"select id from workspace_notices where destination='checkins/2026-12-07/friday'"),[]);
+  assert.equal(await run('2026-12-12T17:29:59Z'),0);
+  assert.equal(await run('2026-12-12T17:30:00Z'),1);
+  assert.equal(await run('2026-12-12T18:00:00Z'),1);
+  assert.equal(await run('2026-12-12T18:30:00Z'),0);
+  const q = "select title from workspace_notices where destination='checkins/2026-12-07/friday'";
+  assert.deepEqual(await asUser(alex,q),[{title:'Friday review'}]);
+  assert.deepEqual(await asUser(sam,q),[{title:'Friday review'}]);
+  await assert.rejects(asUser(alex,'select public.claim_delivery_jobs()'),{code:'42501'});
+});
+
+test('A quarterly goal decision changes the title and keeps the old title visible in history', async () => {
+  const change = 'select public.commit_goal_decision($1,$2,$3,$4) as id';
+  const values = [annual,'2026-10-01','Publish steadily','Choose a sustainable pace'];
+  await assert.rejects(asUser(sam,change,values),/own goals/);
+  await asUser(alex,change,values);
+  assert.equal((await asUser(sam,'select title from annual_goals where id=$1',[annual]))[0].title,'Publish steadily');
+  assert.deepEqual(await asUser(sam,'select earlier_title,new_title from goal_decisions'),[
+    {earlier_title:'Write regularly',new_title:'Publish steadily'},
+  ]);
+});
+
+test('The review event history excludes other workspaces and replay does not add a completion', async () => {
+  const [entry] = await asUser(alex,"select id from weekly_priorities where status='done' limit 1");
+  const query = "select * from workspace_events where entity_id=$1 and event_type='completed'";
+  const before = await asUser(alex,query,[entry.id]);
+  assert.ok(before.length >= 1);
+  await asUser(alex,"update weekly_priorities set status='done' where id=$1",[entry.id]);
+  assert.equal((await asUser(alex,query,[entry.id])).length,before.length);
+  assert.equal((await asUser(sam,query,[entry.id])).length,before.length);
+  assert.deepEqual(await asUser(stranger,query,[entry.id]),[]);
+});
+
+test('Resolving one link request removes only its actionable inbox entry', async () => {
+  const items = await asUser(alex,"select id from weekly_priorities where week_start='2026-12-07' order by id");
+  const action = (user, name, payload) => asUser(user,'select public.workspace_action($1,$2)',[name,payload]);
+  await action(alex,'flag_link',{id:items[0].id,target:items[1].id});
+  await action(alex,'flag_link',{id:items[0].id,target:items[2].id});
+  const active = () => asUser(sam,"select request_id from workspace_notices where request_id is not null and show_in_app");
+  const first = await active();
+  assert.equal(first.length,2);
+  await action(sam,'confirm_link',{id:first[0].request_id});
+  assert.deepEqual(await active(),[first[1]]);
+  await action(sam,'decline_link',{id:first[1].request_id});
+  assert.deepEqual(await active(),[]);
+});
+
+test('Carrying into a full week preserves the original', async () => {
+  const [{id:parent}] = await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Long-term goal',2027) returning id",[space,alex]);
+  const [{id:monthly}] = await asUser(alex,"insert into monthly_goals(workspace_id,owner_id,annual_goal_id,title,month) values($1,$2,$3,'Monthly step','2027-02-01') returning id",[space,alex,parent]);
+  const add = "insert into weekly_priorities(workspace_id,owner_id,monthly_goal_id,title,week_start,slot) values($1,$2,$3,'Open priority',$4,$5) returning id";
+  const [source] = await asUser(alex,add,[space,alex,monthly,'2027-02-01',1]);
+  for (const slot of [1,2,3]) await asUser(alex,add,[space,alex,monthly,'2027-02-08',slot]);
+  await assert.rejects(asUser(alex,"select public.workspace_action('carry',jsonb_build_object('id',$1::text))",[source.id]),/Next week is full/);
+  assert.equal((await asUser(alex,'select status from weekly_priorities where id=$1',[source.id]))[0].status,'on_track');
 });

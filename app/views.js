@@ -1,3 +1,5 @@
+import { failedEdits, queuedEdits } from './offline.js';
+import { channelNames, currentPush, emailReady, preferencesFor, pushReady } from './reminders.js';
 import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
@@ -60,15 +62,15 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     '</span><details class="profile"><summary><span class="avatar" aria-hidden="true">' +
     escape(state.data?.membership.display_name?.[0] ?? 'A') + '</span><span class="account-name">' +
     escape(state.data?.membership.display_name ?? 'Account') + '</span></summary><div class="profile-menu">' +
-    link('Settings', 'settings', 'text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
+    link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
     '</div></details></header><main id="content" tabindex="-1">' + content + '</main></div></div>';
 }
 
 function weekControls() {
   return '<div class="week-controls">' +
-    button('‹ Previous week', 'data-action="week" data-value="-1"', 'quiet') +
+    button('‹ Previous', 'data-action="week" data-value="-1" aria-label="Previous week"', 'text') +
     button('Refresh', 'data-action="refresh"', 'text') +
-    button('Next week ›', 'data-action="week" data-value="1"', 'quiet') + '</div>';
+    button('Next ›', 'data-action="week" data-value="1" aria-label="Next week"', 'text') + '</div>';
 }
 
 function taskList(state, tasks) {
@@ -107,7 +109,7 @@ export function weekPage(state) {
     (showOwn ? taskList(state, own) + add : taskList(state, tasks.filter(item => item.owner_id !== state.user.id && item.slot != null))) +
     (archived.length ? '<details><summary>Priority history</summary>' + taskList(state, archived) + '</details>' : '') +
     '</section><div class="week-side">' + panel('Together', '<a class="schedule-link" href="#activity/' + state.week +
-      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '</a>') +
+      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a>') +
     panel('Your habit', habitCard(state)) + panel('Weekly schedule', Object.entries(checkinKinds).map(([kind, title]) =>
       '<a class="schedule-link" href="#checkins/' + state.week + '/' + kind + '"><strong>' + escape(title) + '</strong>' +
       caption(formatDate(checkinDate(state,kind))) + '</a>').join('') +
@@ -141,6 +143,8 @@ function listCheckins(state) {
     return '<article class="saved-checkin"><div class="row"><h3>' + escape(checkinKinds[entry.kind]) + '</h3>' +
       badge(who(state, entry) + (entry.shared ? '' : ' · Private')) + '</div>' +
       '<p class="preserve">' + escape(entry.body) + '</p>' +
+      (entry.tracking_status === 'blocked' ? badge('Blocked','warm') : '') +
+      (entry.help_needed ? caption('Help needed · ' + entry.help_needed) : '') +
       (entry.priority_id ? link('Open linked priority','priority/' + entry.priority_id,'text') : '') +
       replies.map(reply => '<div class="reply">' + caption(reply.author_id === state.user.id ? 'Your response' : 'Partner response') +
         '<p class="preserve">' + escape(reply.body) + '</p></div>').join('') +
@@ -154,6 +158,9 @@ export function checkins(state) {
   const draft = readCheckinForm(state);
   const fields = field('Check-in', '<select id="checkin-kind" name="kind">' +
     Object.entries(checkinKinds).map(([id, label]) => option(id, label, id === draft.kind)).join('') + '</select>') +
+    (draft.kind === 'wednesday' ? field('How are you tracking?','<select name="tracking_status">' +
+      option('on_track','On track',draft.tracking === 'on_track') + option('blocked','Blocked',draft.tracking === 'blocked') + '</select>') +
+      field('Help needed',textArea('help_needed',draft.help)) : '') +
     field('Related priority','<select name="priority_id">' + option('','None') +
       thisWeek(state).map(item=>option(item.id,item.title,item.id===draft.priorityId)).join('') + '</select>') +
     field('How did it go?', '<textarea name="body" required maxlength="2000">' + escape(draft.body) + '</textarea>') +
@@ -168,7 +175,14 @@ export function checkins(state) {
     '" value="' + checkinDate(state,kind) + '" required>'),'Save date');
   return heading('Check-ins', weekLabel(state.week)) + weekControls() + '<div class="split">' +
     panel('Your check-in', form('checkin', fields, 'Save check-in')) +
-    panel('Saved check-ins', listCheckins(state)) + panel('Weekly discussion',handoff) +
+    panel('Saved check-ins', listCheckins(state)) + panel('Weekly discussion',handoff +
+      (kind === 'sunday' ? link('Plan the next week','week/' + moveWeek(state.week,1),'text') : '') +
+      (kind === 'friday' && thisWeek(state).some(item => item.owner_id === state.user.id && ['on_track','blocked'].includes(item.status))
+        ? '<div class="inbox-row">' + caption('Choose what to do with your unfinished priorities.') +
+          thisWeek(state).filter(item => item.owner_id === state.user.id && ['on_track','blocked'].includes(item.status))
+            .map(item => link(item.title,'priority/' + item.id,'text')).join('') + '</div>' : '')) +
+    panel('Calendar',button('Add to calendar','data-action="calendar" data-value="' + kind +
+      '" data-date="' + checkinDate(state,kind) + '"','quiet')) +
     panel('One-off schedule change',dates) + '</div>';
 }
 
@@ -360,12 +374,25 @@ export function quarter(state) {
       field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')) +
     panel(partnerName(state) + '’s review',partner ? [partner.progress,partner.lessons,partner.adjustment].filter(Boolean)
       .map(entry => '<p class="preserve">' + escape(entry) + '</p>').join('') : caption('No review yet.')) +
+    panel('Goal decisions',goalDecisionCard(state)) +
     panel('Next quarter’s shared activity',planCard(state,'quarterly',next)) + '</div>';
 }
 
 export function wrapped(state) {
-  return heading('Review Wrapped','Future feature preview') + reviewNav(state,'wrapped') +
-    panel('A look back together',caption('A future recap will pull from your completed priorities, recurring blockers, and shared activities. Your private reflections stay private.'));
+  const resolved = new Set(state.data.eventRows.filter(row => row.event_type === 'blocker_resolved').map(row => row.entity_id)).size;
+  const completed = subject => {
+    const status = new Map();
+    for (const row of state.data.eventRows) {
+      if (row.subject === subject && !status.has(row.entity_id) && ['completed','reopened','dropped'].includes(row.event_type)) {
+        status.set(row.entity_id,row.event_type);
+      }
+    }
+    return [...status.values()].filter(value => value === 'completed').length;
+  };
+  return heading('Review Wrapped','Preview · This quarter so far') + reviewNav(state,'wrapped') +
+    '<div class="split">' + panel('Priorities completed', '<p class="metric">'+completed('priority')+'</p>') +
+    panel('Blockers resolved','<p class="metric">'+resolved+'</p>') +
+    panel('Shared activities completed','<p class="metric">'+completed('weekly_activity')+'</p>') + '</div>';
 }
 
 export function inbox(state) {
@@ -380,16 +407,25 @@ export function inbox(state) {
 
 export function settings(state) {
   const prefs = state.data.preferences;
-  const channels = [['in_app','In-app'],['calendar','Calendar'],['push','Phone push'],['email','Email']];
+  const channelInputs = enabled => '<fieldset><legend>Channels</legend>' +
+    Object.entries(channelNames).map(([id,label]) => '<label class="checkbox"><input type="checkbox" name="channels" value="' +
+      id + '"' + (enabled.includes(id) ? ' checked' : '') + '> ' + label + '</label>').join('') + '</fieldset>';
+  const events = Object.entries(checkinKinds).map(([kind,title]) => {
+    const schedule = preferencesFor(prefs,kind);
+    return '<details><summary>' + escape(title) + '</summary>' + form('event-preferences',hidden('kind',kind) +
+      field('Time in Lagos','<input type="time" name="reminder_time" required value="' + escape(schedule.time) + '">') +
+      channelInputs(schedule.channels),'Save this schedule') + '</details>';
+  }).join('');
   return heading('Settings','Your reminder preferences') + '<div class="split">' +
-    panel('Reminders',form('preferences',field('Time in Lagos','<input type="time" name="reminder_time" required value="' +
-      escape(prefs?.reminder_time?.slice(0,5) ?? '19:00') + '">') +
-      '<fieldset><legend>Channels</legend>' + channels.map(([id,label]) =>
-        '<label class="checkbox"><input type="checkbox" name="channels" value="' + id + '"' +
-        ((prefs?.channels ?? ['in_app']).includes(id) ? ' checked' : '') + '> ' + label + '</label>').join('') + '</fieldset>' +
-      caption('Phone and email preferences are saved. Delivery is pending setup.') +
+    panel('Default reminders',form('preferences',field('Time in Lagos','<input type="time" name="reminder_time" required value="' +
+      escape(prefs?.reminder_time?.slice(0,5) ?? '19:00') + '">') + channelInputs(prefs?.channels ?? ['in_app']) +
       field('Partner’s WhatsApp number','<input name="whatsapp" type="tel" inputmode="tel" placeholder="+234…" value="' +
         escape(prefs?.whatsapp ?? '') + '">'),'Save preferences')) +
+    panel('Individual check-in schedules',events) +
+    panel('Phone notifications',pushReady ? caption(currentPush(state.pushConnected)) +
+      button('Enable on this device','data-action="push-on"','quiet') +
+      button('Turn off on this device','data-action="push-off"','text') : caption('Automatic phone delivery is pending setup.')) +
+    (!emailReady ? panel('Email',caption('Email delivery needs a verified sender. In-app and calendar reminders are available.')) : '') +
     panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner')) + '</div>';
 }
 
@@ -427,11 +463,36 @@ export function priority(state) {
   }).join('');
   return heading(escape(item.title),[who(state,item),monthly?.title,annual?.title].filter(Boolean).join(' · ')) +
     '<div class="actions">' + link('Back to week','week/' + item.week_start,'text') +
-    link('Back to Reviews','progress/' + item.week_start,'text') + '</div><div class="split">' +
+    link('Back to Reviews','progress/' + (state.lastReviewWeek ?? item.week_start),'text') + '</div><div class="split">' +
     panel('Priority details',badge(statusLabels[item.status]) + (item.blocker ? caption(item.blocker) : '') + actions) +
     panel('Commitment history',(item.predecessor_id ? link('Previous commitment','priority/' + item.predecessor_id,'text') : '') +
       (state.data.history.length ? state.data.history.map(entry => '<div class="inbox-row"><strong>' + escape(entry.title) +
-        '</strong>' + caption([statusLabels[entry.status],entry.blocker,completedDate.format(new Date(entry.recorded_at))].filter(Boolean).join(' · ')) +
+        '</strong>' + caption([statusLabels[entry.status],entry.blocker,completedDate.format(new Date(entry.edit_time ?? entry.recorded_at))].filter(Boolean).join(' · ')) +
+        (owner && item.slot != null && !state.offline && ['on_track','blocked','done'].includes(entry.status) ?
+          button('Restore version','data-action="restore-version" data-id="' + escape(entry.id) + '"','text') : '') +
         '</div>').join('') : caption('No earlier version.')) + links + flag) +
     panel('Send a note',actionForm('nudge',id + field('Note',textArea('note','',500,true)),'Send to partner')) + '</div>';
+}
+
+export function sync(state) {
+  const pending = queuedEdits(state.user.id);
+  const failed = failedEdits(state.user.id);
+  return heading('Sync and recovery',state.offline ? 'Offline' : 'Connected') +
+    panel('Pending edits',caption(pending.length + ' queued') + button('Sync now','data-action="refresh"','quiet')) +
+    panel('Recover unsent text',failed.length ? failed.map(edit => '<article class="inbox-row">' +
+      caption('Couldn’t sync ' + (edit.action === 'priority' ? 'priority' : 'to-do')) +
+      '<p class="preserve">' + escape([edit.values.title,edit.values.blocker,edit.values.status].filter(Boolean).join('\n') || 'Completion changed') + '</p>' +
+      button('Dismiss','data-action="dismiss-sync" data-id="' + escape(edit.id) + '"','text') + '</article>').join('') : caption('No failed edits to recover.'));
+}
+
+function goalDecisionCard(state) {
+  const owned = state.data.annual.filter(goal => goal.owner_id === state.user.id);
+  const decisions = state.data.decisions.map(item => '<div class="inbox-row"><strong>' +
+    escape(item.new_title) + '</strong>' + caption('Previously: ' + item.earlier_title) +
+    (item.note ? '<p class="preserve">' + escape(item.note) + '</p>' : '') + '</div>').join('');
+  return decisions + (owned.length ? '<details><summary>Adjust an annual goal</summary>' +
+    form('goal-decision',field('Annual goal','<select name="goal">' +
+      owned.map(goal => option(goal.id,goal.title)).join('') + '</select>') +
+      field('Revised goal','<input name="title" maxlength="160" required>') +
+      field('Reason',textArea('note','')),'Apply adjustment') + '</details>' : caption('Add an annual goal first.'));
 }

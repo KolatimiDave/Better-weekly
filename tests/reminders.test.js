@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { calendarFile } from '../app/reminders.js';
+
+test('Calendar uses the moved Lagos date and the same dated check-in link', () => {
+  const calendar = calendarFile('2026-12-07','friday','2026-12-12','18:30','workspace','https://example.com');
+  assert.match(calendar,/DTSTART:20261212T173000Z/);
+  assert.match(calendar,/DTEND:20261212T174500Z/);
+  assert.match(calendar,/URL:https:\/\/example\.com\/#checkins\/2026-12-07\/friday/);
+  assert.match(calendar,/BEGIN:VALARM/);
+});
+
+import { completedTodos } from '../app/todo.js';
+
+test('Completed to-dos sort chronologically and alphabetically with stable ties', () => {
+  const sample=[
+    {id:'b',title:'Same',completed_at:'2026-12-12T18:30:00Z'},
+    {id:'a',title:'same',completed_at:'2026-12-12T18:30:00Z'},
+    {id:'c',title:'Alpha',completed_at:'2026-12-09T18:30:00Z'},
+  ];
+  assert.deepEqual(completedTodos(sample,'','newest').map(row=>row.id),['a','b','c']);
+  assert.deepEqual(completedTodos(sample,'','oldest').map(row=>row.id),['c','b','a']);
+  assert.deepEqual(completedTodos(sample,'','alphabetical').map(row=>row.id),['c','a','b']);
+  assert.deepEqual(completedTodos(sample,'unknown','newest'),[]);
+});

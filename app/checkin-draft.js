@@ -21,6 +21,8 @@ export function readCheckinForm(state) {
     body: page.edits[kind]?.body ?? saved?.body ?? '',
     shared: page.edits[kind]?.shared ?? saved?.shared ?? true,
     priorityId:page.edits[kind]?.priorityId ?? saved?.priority_id ?? '',
+    tracking:page.edits[kind]?.tracking ?? saved?.tracking_status ?? 'on_track',
+    help:page.edits[kind]?.help ?? saved?.help_needed ?? '',
   };
 }
 

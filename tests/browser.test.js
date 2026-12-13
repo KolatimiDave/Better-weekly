@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium as browserType } from 'playwright-core';
 import chromium from '@sparticuz/chromium';
-import { createServer } from 'vite';
+import { build, createServer, preview } from 'vite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const api = 'https://better-weekly-fixture.supabase.co';
 const users = new Map([
@@ -16,7 +19,7 @@ const tables = {
     workspace_id: workspace, user_id: user.id, display_name: user.name,
   })),
   priority_history: [], weekly_habits: [], schedule_overrides: [], shared_plans: [], quarter_reviews: [],
-  workspace_preferences: [], workspace_notices: [], priority_links: [],
+  workspace_preferences: [], workspace_notices: [], priority_links: [], goal_decisions: [], workspace_events: [],
   annual_goals: [], monthly_goals: [], weekly_priorities: [], checkins: [], checkin_responses: [], daily_todos: [],
 };
 let browser;
@@ -44,7 +47,7 @@ function matches(value, expression) {
   const index = expression.indexOf('.');
   const target = expression.slice(index + 1);
   switch (expression.slice(0, index)) {
-    case 'eq': return value === target;
+    case 'eq': return String(value) === target;
     case 'gte': return value >= target;
     case 'gt': return value > target;
     case 'lte': return value <= target;
@@ -70,6 +73,7 @@ async function fixture(route) {
     tables.workspace_members.push({ workspace_id: workspace, user_id: user.id, display_name: user.name });
     return send({ created: true }, 201);
   }
+  if (url.pathname === '/auth/v1/logout') return route.fulfill({status:204,headers});
   if (url.pathname === '/auth/v1/token') {
     const credentials = request.postDataJSON();
     const user = users.get(credentials.email);
@@ -80,6 +84,18 @@ async function fixture(route) {
     });
   }
   const id = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url')).sub;
+  if (url.pathname === '/rest/v1/rpc/sync_workspace_edit') {
+    const { mutation } = request.postDataJSON();
+    const list = mutation.action === 'priority' ? tables.weekly_priorities : tables.daily_todos;
+    let item = list.find(row => row.id === mutation.target);
+    if (!item && mutation.action === 'todo-add') {
+      item = {id:mutation.target,owner_id:id,workspace_id:workspace,created_at:mutation.editedAt,completed_at:null};
+      list.push(item);
+    }
+    if (!item || item.owner_id !== id) return send({ code:'23514' },400);
+    Object.assign(item,mutation.values);
+    return send(true);
+  }
   if (url.pathname === '/rest/v1/rpc/workspace_action') {
     const { action, payload } = request.postDataJSON();
     if (action === 'partner') {
@@ -379,4 +395,69 @@ test('Mobile restores the five prototype tabs and keeps the dated activity reach
   await sam.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
   await nav(sam,'Inbox').click();
   await sam.getByRole('heading',{name:'Inbox',exact:true}).waitFor();
+});
+
+test('An offline to-do and completion survive reopen and sync exactly once', async () => {
+  const page = await signIn('sam@example.com',mobile);
+  await nav(page,'To-do').click();
+  await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+    window.dispatchEvent(new Event('offline'));
+  });
+  await page.getByLabel('New to-do').fill('Offline travel list');
+  await page.getByLabel('New to-do').press('Enter');
+  await page.getByRole('checkbox',{name:'Complete Offline travel list'}).click();
+  await page.getByText('Offline · 2 edits queued',{exact:true}).waitFor();
+  await page.addInitScript(() => {Object.defineProperty(navigator,'onLine',{value:false,configurable:true});});
+  await page.reload();
+  await section(page,'History').locator('del').filter({hasText:'Offline travel list'}).waitFor();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
+    window.dispatchEvent(new Event('online'));
+  });
+  await page.getByText('Offline · 2 edits queued',{exact:true}).waitFor({state:'hidden'});
+  assert.equal(tables.daily_todos.filter(row=>row.title==='Offline travel list' && row.completed_at).length,1);
+});
+
+test('The production service worker can reopen the app shell without a network', async () => {
+  const outDir = await mkdtemp(join(tmpdir(),'better-weekly-build-'));
+  let app;
+  let context;
+  const nodeEnv = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    await build({build:{outDir},logLevel:'error'});
+    app = await preview({build:{outDir},preview:{port:0,host:'127.0.0.1'},logLevel:'error'});
+    context = await browser.newContext({viewport:mobile});
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    await page.goto('http://127.0.0.1:' + app.httpServer.address().port);
+    await page.getByRole('heading',{name:'Sign in'}).waitFor();
+    await page.waitForFunction(() => navigator.serviceWorker.controller != null);
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByRole('heading',{name:'Sign in'}).waitFor();
+  } finally {
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+    await context?.close();
+    if (app) await new Promise(resolve => app.httpServer.close(resolve));
+    await rm(outDir,{recursive:true,force:true});
+  }
+});
+
+test('Signing out clears the cached private workspace before another account opens it', async () => {
+  const page = await signIn('sam@example.com',mobile);
+  await nav(page,'To-do').click();
+  await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
+  await page.locator('.profile summary').click();
+  await page.getByRole('button',{name:'Sign out'}).click();
+  await page.getByRole('heading',{name:'Sign in'}).waitFor();
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(k=>k.startsWith('better-weekly-offline:'))),[]);
+  await page.getByLabel('Email').fill('alex@example.com');
+  await page.getByLabel('Password').fill('fixture-password');
+  await page.getByRole('button',{name:'Sign in'}).click();
+  await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
+  assert.equal(await page.getByText('Offline travel list').count(),0);
 });
