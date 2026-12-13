@@ -133,6 +133,8 @@ async function fixture(route) {
     return send(true);
   }
   if (url.pathname === '/rest/v1/rpc/push_application_key') return send(null);
+  if (url.pathname === '/rest/v1/rpc/email_delivery_status') return send({ready:true,test_status:null});
+  if (url.pathname === '/rest/v1/rpc/test_email_delivery') return send(null);
   if (url.pathname === '/functions/v1/google-calendar') {
     const input=request.postDataJSON();
     if(input.action==='status')return send({ready:true,connected:false});
@@ -773,4 +775,17 @@ test('Annual goal editing belongs to Goals and is available only to the owner',a
  assert.ok(tables.goal_decisions.some(x=>x.goal_id===goal.id&&x.earlier_title===old));
  await nav(sam,'Goals').click();await sam.getByRole('button',{name:'Alex',exact:true}).click();
  assert.equal(await sam.getByRole('heading',{name:'Manage annual goals',exact:true}).count(),0);
+});
+
+test('Email reminder options and own-account test action appear in Settings',async()=>{
+ const page=await signIn('alex@example.com',mobile);
+ await page.locator('.profile summary').click();await page.getByRole('link',{name:'Settings',exact:true}).click();
+ const panel=section(page,'Email reminders');
+ await panel.getByRole('button',{name:'Send test email',exact:true}).waitFor();
+ const email=section(page,'Default reminders').getByLabel('Email',{exact:true});
+ await email.check();await section(page,'Default reminders').getByRole('button',{name:'Save preferences',exact:true}).click();
+ await section(page,'Default reminders').getByText('Reminder preferences saved.',{exact:true}).waitFor();
+ assert.equal(await section(page,'Default reminders').getByLabel('Email',{exact:true}).isChecked(),true);
+ await panel.getByRole('button',{name:'Send test email',exact:true}).click();
+ await panel.getByText('Test email queued to your account address. Check your inbox and spam folder.',{exact:true}).waitFor();
 });

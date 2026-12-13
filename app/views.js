@@ -1,5 +1,5 @@
 import { failedEdits, queuedEdits } from './offline.js';
-import { channelNames, currentPush, emailReady, preferencesFor } from './reminders.js';
+import { channelNames, currentPush, preferencesFor } from './reminders.js';
 import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
@@ -452,6 +452,7 @@ export function inbox(state) {
 
 export function settings(state) {
   const prefs = state.data.preferences;
+  const emailReady=state.email?.ready===true;
   const calendar=state.calendar;
   const calendarLabels={wednesday:'Wednesday check-in',friday:'Friday review',sunday:'Sunday reflection',activities:'Agreed shared activities',quarter:'Quarterly reviews'};
   const connectionStatus=calendar?.connected?(calendar.error==='reconnect'?'Reconnect required':calendar.error?'Sync will retry':calendar.lastSync?'Connected':'First sync pending'):'Not connected';
@@ -478,7 +479,7 @@ export function settings(state) {
     panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) +
       button('Enable on this device','data-action="push-on"','quiet') +
       (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Phone push needs an online connection to check availability.'),'settings-phone') +
-    (!emailReady ? panel('Email',caption('Email delivery is not configured yet.'),'settings-email') : '') + '</div></div>';
+    panel('Email reminders',emailReady ? caption('Available · Reminders go to your account email. Select Email in the default or individual check-in schedules to receive them.') + caption(({pending:'Test email queued or retrying.',accepted:'Last test accepted by the email provider. Check your inbox and spam folder.',failed:'Last test failed. Contact the administrator.'})[state.email.test_status]??'Send a test to check delivery.') + '<div class="actions">'+button('Send test email','data-action="email-test"','quiet')+button('Check delivery status','data-action="email-status"','text')+'</div>' : caption(state.email?'Email delivery is not configured yet.':'Email availability could not be checked. Refresh when online.'),'settings-email') + '</div></div>';
 }
 
 export function priority(state) {

@@ -1,5 +1,13 @@
 // Push readiness is read from the hosted VAPID public key, not a build-time flag.
-export const emailReady = import.meta.env?.VITE_EMAIL_REMINDERS_ENABLED === 'true';
+export async function emailStatus(client){
+  const {data,error}=await client.rpc('email_delivery_status');
+  if(error)throw error;
+  return data??{ready:false,test_status:null};
+}
+export async function testEmail(client){
+  const {error}=await client.rpc('test_email_delivery');
+  if(error)throw new Error('Could not queue a test email. Check availability or try again later (maximum five tests per day, one per minute).');
+}
 const dayOffsets = { wednesday:2, friday:4, sunday:6 };
 export const reminderKinds = { wednesday:'Midweek check-in', friday:'Friday review', sunday:'Sunday reflection' };
 export const channelNames = { in_app:'In-app', calendar:'Calendar', push:'Phone push', email:'Email' };

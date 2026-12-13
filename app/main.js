@@ -8,7 +8,7 @@ let calendarCallback=readCalendarCallback();
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
-import { calendarFile, preferencesFor, setPush, pushStatus, testPush } from './reminders.js';
+import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail } from './reminders.js';
 import { saveTodoSort } from './todo.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todos, weekPage, wrapped } from './views.js';
@@ -99,9 +99,9 @@ async function refresh({background=false,settingsForce=false}={}) {
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){livePending=true;return;}
     state.offline=false;state.data=data;
     if(screen==='settings'&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
-      const [status,calendar]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false}))]);
+      const [status,calendar,email]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null)]);
       if(version!==requestVersion||state.user?.id!==account.id)return;
-      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;settingsAt=Date.now();
+      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;state.email=email;settingsAt=Date.now();
     }
     loadedKey=key;loadedAt=Date.now();loading=false;
     if(data){rememberWorkspace(account,week,data);livePending=liveRevision>Number(data.revision??liveRevision);}
@@ -352,7 +352,7 @@ root.addEventListener('click', async event => {
   feedback.begin(button);
   const originalLabel=button.textContent;
   button.disabled = true;
-  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…'}[action];
+  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','refresh':'Refreshing…','restore-version':'Restoring…'}[action];
   if(pendingLabel){button.textContent=pendingLabel;button.setAttribute('aria-busy','true');}
   try {
     if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
@@ -375,7 +375,7 @@ root.addEventListener('click', async event => {
       clearAccountDrafts(userId);
       clearWorkspace(userId);
       state.user = null;dirty.clear();loadedKey=null;settingsAt=0;connectLive();
-      state.pushAvailable=false;state.pushConnected=false;state.calendar=null;
+      state.pushAvailable=false;state.pushConnected=false;state.calendar=null;state.email=null;
       state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
@@ -389,6 +389,12 @@ root.addEventListener('click', async event => {
     } else if(action==='push-test'){
       await testPush(supabase);
       message('Test notification queued. Keep notifications enabled on this device.');
+    } else if(action==='email-test'){
+      await testEmail(supabase);
+      state.email={ready:true,test_status:'pending'};draw();
+      message('Test email queued to your account address. Check your inbox and spam folder.');
+    } else if(action==='email-status'){
+      await refresh({settingsForce:true});
     } else if(action==='calendar-connect'){
       const result=await calendarAction(supabase,'start');
       const target=new URL(result.url);
@@ -443,7 +449,7 @@ root.addEventListener('click', async event => {
       message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
   } catch (error) {
-    message((['push-on','push-off','push-test'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
+    message((['push-on','push-off','push-test','email-test','email-status'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
     button.disabled = false;button.textContent=originalLabel;button.removeAttribute('aria-busy');settle();
@@ -527,7 +533,7 @@ if (supabase) {
         message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);
-        state.data = null;dirty.clear();loadedKey=null;settingsAt=0;
+        state.data = null;state.email=null;dirty.clear();loadedKey=null;settingsAt=0;
       }
       state.user = user;connectLive();
       if(calendarCallback){

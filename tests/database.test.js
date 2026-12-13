@@ -15,6 +15,8 @@ before(async () => {
     create role authenticated;
     create role service_role bypassrls;
     create schema auth;
+    create schema vault;
+    create table vault.secrets(name text primary key);
     create table auth.users (
       id uuid primary key, email text, raw_app_meta_data jsonb, raw_user_meta_data jsonb
     );
@@ -40,6 +42,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/017_google_calendar.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/019_workspace_live_snapshot.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/021_weekly_shared_activity_only.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/022_email_reminders.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -397,4 +400,22 @@ test('One consistent workspace snapshot keeps partner content and owner-only dat
 test('Quarterly shared activity creation is retired while weekly planning remains supported',async()=>{
  await assert.rejects(asUser(alex,"select public.workspace_action('propose',$1::jsonb)",[JSON.stringify({timeline:'quarterly',period:'2027-01-01',title:'Retired plan',revision:0,note:''})]));
  assert.equal((await asUser(alex,"select id from shared_plans where timeline='quarterly'")).length,0);
+});
+
+test('Email self-test is authenticated, account-bound, rate limited, and reports acceptance only after worker success',async()=>{
+ const status=async user=>(await asUser(user,'select public.email_delivery_status() as status'))[0].status;
+ assert.equal((await status(alex)).ready,false);
+ await assert.rejects(asUser(alex,'select public.test_email_delivery()'));
+ await db.exec("insert into vault.secrets(name) values ('better_weekly_email_key'),('better_weekly_email_from')");
+ await db.query("update auth.users set email='alex@example.com' where id=$1",[alex]);
+ assert.equal((await status(alex)).ready,true);
+ await asUser(alex,'select public.test_email_delivery()');
+ const jobs=(await db.query("select d.id,d.email,n.recipient_id,n.show_in_app from private.delivery_jobs d join workspace_notices n on n.id=d.notice_id where n.title='Better Weekly test email'")).rows;
+ assert.equal(jobs.length,1);assert.equal(jobs[0].email,'alex@example.com');assert.equal(jobs[0].recipient_id,alex);assert.equal(jobs[0].show_in_app,false);
+ assert.equal((await status(alex)).test_status,'pending');assert.equal((await status(sam)).test_status,null);
+ await assert.rejects(asUser(alex,'select public.test_email_delivery()'));
+ await assert.rejects(asUser(null,'select public.test_email_delivery()'),{code:'42501'});
+ await assert.rejects(asUser(alex,'select * from vault.secrets'),{code:'42501'});
+ await db.query("select private.finish_delivery($1,'sent')",[jobs[0].id]);
+ assert.equal((await status(alex)).test_status,'accepted');
 });
