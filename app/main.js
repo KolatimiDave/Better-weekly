@@ -1,4 +1,6 @@
 import './install.js';
+import {calendarAction,readCalendarCallback} from './google-calendar.js';
+let calendarCallback=readCalendarCallback();
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
@@ -75,9 +77,9 @@ async function refresh() {
     state.offline = false;
     state.data = data;
     if(page()==='settings' && data){
-      const status=await pushStatus(supabase).catch(()=>({available:false,connected:false}));
+      const [status,calendar]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false}))]);
       if(version!==requestVersion)return;
-      state.pushAvailable=status.available;state.pushConnected=status.connected;
+      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;
     }
     if (data) rememberWorkspace(account,state.week,data);
     draw();
@@ -204,6 +206,10 @@ async function handleForm(form) {
       await saveRecord(supabase,'schedule_overrides',existing ? values : {
         ...shared,...values,kind:field('kind'),week_start:state.week,
       },existing?.id);
+      break;
+    }
+    case 'calendar-preferences': {
+      await calendarAction(supabase,'preferences',{eventTypes:fields.getAll('event_types'),reminderMinutes:Number(field('reminder_minutes'))});
       break;
     }
     case 'event-preferences':
@@ -340,7 +346,7 @@ root.addEventListener('click', async event => {
       clearAccountDrafts(userId);
       clearWorkspace(userId);
       state.user = null;
-      state.pushAvailable=false;state.pushConnected=false;
+      state.pushAvailable=false;state.pushConnected=false;state.calendar=null;
       state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
@@ -354,6 +360,17 @@ root.addEventListener('click', async event => {
     } else if(action==='push-test'){
       await testPush(supabase);
       message('Test notification queued. Keep notifications enabled on this device.');
+    } else if(action==='calendar-connect'){
+      const result=await calendarAction(supabase,'start');
+      const target=new URL(result.url);
+      if(target.origin!=='https://accounts.google.com')throw new Error('Invalid authorization destination.');
+      location.assign(target.href);
+    } else if(action==='calendar-sync'){
+      await calendarAction(supabase,'sync');message('Calendar synchronization queued.');
+      await refresh();
+    } else if(action==='calendar-disconnect'){
+      if(!window.confirm('Disconnect Google Calendar? Existing calendar events will stay in Google Calendar.'))return;
+      await calendarAction(supabase,'disconnect');await refresh();message('Google Calendar disconnected.');
     } else if (action === 'calendar') {
       const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
       const time = preferencesFor(state.data.preferences,value).time;
@@ -394,7 +411,7 @@ root.addEventListener('click', async event => {
       message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
   } catch (error) {
-    message(['push-on','push-off','push-test'].includes(action) ? error.message : 'Couldn’t complete that action. Please try again.', true);
+    message((['push-on','push-off','push-test'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
     button.disabled = false;
@@ -476,7 +493,17 @@ if (supabase) {
         state.data = null;
       }
       state.user = user;
-      refresh();
+      if(calendarCallback){
+        const pending=calendarCallback;calendarCallback=null;
+        (async()=>{
+          let resultMessage='Google Calendar connected. Your schedule will sync automatically.',failed=false;
+          try{
+            if(!user||pending.error||!pending.code||!pending.state)throw new Error('Calendar authorization was not completed. Sign in and connect again.');
+            await calendarAction(supabase,'complete',{code:pending.code,state:pending.state});
+          }catch(error){failed=true;resultMessage=error.message;}
+          await refresh();message(resultMessage,failed);
+        })();
+      }else refresh();
     }, 0);
   });
 } else {

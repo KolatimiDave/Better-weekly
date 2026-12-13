@@ -37,6 +37,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/013_link_requests.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/014_private_quarter_review.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/016_shared_reflections.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/017_google_calendar.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -357,4 +358,14 @@ test('Quarter reflections are shared but only editable by their author', async()
   assert.equal((await asUser(sam,"update quarter_reviews set progress='Changed' where id=$1 returning id",[id])).length,0);
   assert.equal((await asUser(alex,"update quarter_reviews set progress='Updated' where id=$1 returning progress",[id]))[0].progress,'Updated');
   assert.ok((await asUser(sam,'select id from annual_goals')).length>0);
+});
+
+test('OAuth state and encrypted calendar credentials are inaccessible to both browser roles',async()=>{
+  await db.query("insert into google_calendar_links(owner_id,workspace_id,refresh_cipher) values ($1,$2,'encrypted-fixture')",[alex,space]);
+  await db.query("insert into google_calendar_oauth_states(digest,owner_id,workspace_id,verifier,expires_at) values (repeat('a',64),$1,$2,'fixture',now()+interval '10 minutes')",[alex,space]);
+  for(const user of [alex,sam,stranger,null]){
+    await assert.rejects(asUser(user,'select * from google_calendar_links'),{code:'42501'});
+    await assert.rejects(asUser(user,'select * from google_calendar_oauth_states'),{code:'42501'});
+  }
+  await assert.rejects(asUser(alex,"update google_calendar_links set refresh_cipher='tampered'"),{code:'42501'});
 });

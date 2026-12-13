@@ -97,6 +97,12 @@ async function fixture(route) {
     return send(true);
   }
   if (url.pathname === '/rest/v1/rpc/push_application_key') return send(null);
+  if (url.pathname === '/functions/v1/google-calendar') {
+    const input=request.postDataJSON();
+    if(input.action==='status')return send({ready:true,connected:false});
+    if(input.action==='start')return send({url:'https://accounts.google.com/o/oauth2/v2/auth?state=test'});
+    return send({saved:true});
+  }
   if (url.pathname === '/rest/v1/rpc/workspace_action') {
     const { action, payload } = request.postDataJSON();
     if (action === 'partner') {
@@ -592,4 +598,14 @@ test('Account dropdown shows a chevron and closes outside, on Escape and after a
   await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
   assert.equal(await profile.evaluate(el=>el.open),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('Google Calendar settings offer a connection and never request credentials in the browser',async()=>{
+ const page=await signIn('alex@example.com',{width:320,height:720});
+ await page.locator('.profile summary').click();
+ await page.getByRole('link',{name:'Settings',exact:true}).click();
+ await page.getByRole('heading',{name:'Google Calendar',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Connect Google Calendar',exact:true}).waitFor();
+ assert.equal(await page.locator('input[name="client_secret"]').count(),0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
