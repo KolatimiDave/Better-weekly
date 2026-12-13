@@ -250,3 +250,5 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
 @media(max-width:900px){.skeleton-grid{grid-template-columns:1fr}}@media(max-width:520px){.confirm-dialog form .btn{flex:1;min-width:0;width:auto}}@media(prefers-reduced-motion:reduce){.skeleton-line{animation:none}}
 
 .legal-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:18px;font-size:.8rem;color:var(--sub)}.legal-links a{color:var(--deep);text-decoration:underline;text-underline-offset:3px}
+
+@media(max-width:900px){.settings-invite{order:2}}

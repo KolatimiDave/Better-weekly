@@ -99,9 +99,9 @@ async function refresh({background=false,settingsForce=false}={}) {
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){livePending=true;return;}
     state.offline=false;state.data=data;
     if(screen==='settings'&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
-      const [status,calendar,email]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null)]);
+      const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
       if(version!==requestVersion||state.user?.id!==account.id)return;
-      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;state.email=email;settingsAt=Date.now();
+      state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;state.email=email;state.invite=invite;settingsAt=Date.now();
     }
     loadedKey=key;loadedAt=Date.now();loading=false;
     if(data){rememberWorkspace(account,week,data);livePending=liveRevision>Number(data.revision??liveRevision);}
@@ -352,7 +352,7 @@ root.addEventListener('click', async event => {
   feedback.begin(button);
   const originalLabel=button.textContent;
   button.disabled = true;
-  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','refresh':'Refreshing…','restore-version':'Restoring…'}[action];
+  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…'}[action];
   if(pendingLabel){button.textContent=pendingLabel;button.setAttribute('aria-busy','true');}
   try {
     if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
@@ -375,7 +375,7 @@ root.addEventListener('click', async event => {
       clearAccountDrafts(userId);
       clearWorkspace(userId);
       state.user = null;dirty.clear();loadedKey=null;settingsAt=0;connectLive();
-      state.pushAvailable=false;state.pushConnected=false;state.calendar=null;state.email=null;
+      state.pushAvailable=false;state.pushConnected=false;state.calendar=null;state.email=null;state.invite=null;
       state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
@@ -389,6 +389,12 @@ root.addEventListener('click', async event => {
     } else if(action==='push-test'){
       await testPush(supabase);
       message('Test notification queued. Keep notifications enabled on this device.');
+    } else if(action==='invite-send'){
+      if(!await confirmAction({title:'Email a new partner invitation?',description:'A new seven-day code replaces the previous unused code when sending is attempted. It is sent only to the reserved partner email address.',label:'Send invitation',danger:false}))return;
+      const {data,error}=await supabase.functions.invoke('send-partner-invite',{body:{}});
+      await refresh({settingsForce:true});
+      if(error||!data?.accepted){const messages={rate_limited:'Try again later. Invitation emails are limited to one per minute and five per day.',delivery_failed:'The email provider rejected the invitation. Check the sending domain and API key, then retry.',sender_unverified:'Configure a sender on your verified domain first.',email_not_configured:'Email delivery is not configured.',status_unavailable:'Could not confirm delivery status. Check the provider before retrying.'};throw new Error(messages[data?.error]??'Could not send the invitation.');}
+      message('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.');
     } else if(action==='email-test'){
       await testEmail(supabase);
       state.email={ready:true,test_status:'pending'};draw();
@@ -449,7 +455,7 @@ root.addEventListener('click', async event => {
       message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
   } catch (error) {
-    message((['push-on','push-off','push-test','email-test','email-status'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
+    message((['push-on','push-off','push-test','email-test','email-status','invite-send'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
     button.disabled = false;button.textContent=originalLabel;button.removeAttribute('aria-busy');settle();
@@ -533,7 +539,7 @@ if (supabase) {
         message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);
-        state.data = null;state.email=null;dirty.clear();loadedKey=null;settingsAt=0;
+        state.data = null;state.email=null;state.invite=null;dirty.clear();loadedKey=null;settingsAt=0;
       }
       state.user = user;connectLive();
       if(calendarCallback){

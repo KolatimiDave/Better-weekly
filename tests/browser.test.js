@@ -134,6 +134,7 @@ async function fixture(route) {
   }
   if (url.pathname === '/rest/v1/rpc/push_application_key') return send(null);
   if (url.pathname === '/rest/v1/rpc/email_delivery_status') return send({ready:true,test_status:null});
+  if (url.pathname === '/rest/v1/rpc/partner_invite_status') return send(null);
   if (url.pathname === '/rest/v1/rpc/test_email_delivery') return send(null);
   if (url.pathname === '/functions/v1/google-calendar') {
     const input=request.postDataJSON();
@@ -788,4 +789,23 @@ test('Email reminder options and own-account test action appear in Settings',asy
  assert.equal(await section(page,'Default reminders').getByLabel('Email',{exact:true}).isChecked(),true);
  await panel.getByRole('button',{name:'Send test email',exact:true}).click();
  await panel.getByText('Test email queued to your account address. Check your inbox and spam folder.',{exact:true}).waitFor();
+});
+
+test('A pending partner invitation can be sent from Settings after confirmation',async()=>{
+ const page=await signIn('alex@example.com',mobile);
+ let sent=0;
+ await page.route(api+'/rest/v1/rpc/partner_invite_status',route=>route.fulfill({json:{available:true,email_status:sent?'accepted':null},headers:{'access-control-allow-origin':'*'}}));
+ await page.route(api+'/functions/v1/send-partner-invite',route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'}});
+  sent++;return route.fulfill({json:{accepted:true},headers:{'access-control-allow-origin':'*'}});
+ });
+ await page.locator('.profile summary').click();await page.getByRole('link',{name:'Settings',exact:true}).click();
+ const panel=section(page,'Partner invitation');
+ await panel.getByRole('button',{name:'Send invitation email',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Email a new partner invitation?'});
+ await dialog.getByRole('button',{name:'Cancel'}).click();assert.equal(sent,0);
+ await panel.getByRole('button',{name:'Send invitation email',exact:true}).click();
+ await dialog.getByRole('button',{name:'Send invitation',exact:true}).click();
+ await panel.getByText('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.',{exact:true}).waitFor();
+ assert.equal(sent,1);
 });

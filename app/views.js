@@ -475,6 +475,7 @@ export function settings(state) {
       field('Partner’s WhatsApp number','<input name="whatsapp" type="tel" inputmode="tel" placeholder="+234…" value="' +
         escape(prefs?.whatsapp ?? '') + '">'),'Save preferences'),'settings-default') +
     panel('Individual check-in schedules',caption('Set a different reminder time for each check-in.')+events,'settings-schedules') +
+    (state.invite?.available?panel('Partner invitation',caption('Your partner has not joined. Send a new single-use code to their reserved email address.')+caption(({accepted:'Last invitation accepted by the email provider.',failed:'Last invitation email failed. Check your sender configuration.',sending:'Invitation email is being processed.'})[state.invite.email_status]??'No invitation email status yet.')+button('Send invitation email','data-action="invite-send"','quiet'),'settings-invite'):'') +
     panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner'),'settings-nudge') + '</div><div class="settings-column">'+calendarPanel +
     panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) +
       button('Enable on this device','data-action="push-on"','quiet') +

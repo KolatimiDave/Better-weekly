@@ -43,6 +43,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/019_workspace_live_snapshot.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/021_weekly_shared_activity_only.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/022_email_reminders.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/023_partner_invite_email.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -418,4 +419,27 @@ test('Email self-test is authenticated, account-bound, rate limited, and reports
  await assert.rejects(asUser(alex,'select * from vault.secrets'),{code:'42501'});
  await db.query("select private.finish_delivery($1,'sent')",[jobs[0].id]);
  assert.equal((await status(alex)).test_status,'accepted');
+});
+
+test('Invitation email reservation is scoped to an unoccupied partner seat and rate limited',async()=>{
+ const ws='50000000-0000-4000-8000-000000000001',owner='50000000-0000-4000-8000-000000000002';
+ await db.query("insert into auth.users(id) values($1)",[owner]);
+ await db.query("insert into public.workspaces(id) values($1)",[ws]);
+ await db.query("insert into public.workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Invite owner')",[ws,owner]);
+ await db.query("insert into public.workspace_invites(workspace_id,position,email,code_hash,expires_at) values($1,2,'pending@example.com',repeat('f',64),now()+interval '1 day')",[ws]);
+ const status=async user=>(await asUser(user,'select public.partner_invite_status() as result'))[0].result;
+ assert.equal(await status(alex),null);
+ assert.equal(await status(sam),null);
+ assert.equal((await status(owner)).available,true);
+ await assert.rejects(asUser(owner,"select public.reserve_partner_invite_email($1,'AB-1234')",[owner]),{code:'42501'});
+ const reserve=async actor=>(await db.query("select public.reserve_partner_invite_email($1,'AB-1234') as result",[actor])).rows[0].result;
+ assert.equal((await reserve(alex)).error,'unavailable');
+ const invite=await reserve(owner);assert.equal(invite.email,'pending@example.com');
+ assert.match(invite.hash,/^[0-9a-f]{64}$/);
+ assert.equal((await status(owner)).email_status,'sending');
+ assert.equal((await reserve(owner)).error,'rate_limited');
+ await db.query('select public.finish_partner_invite_email($1,$2,true)',[invite.id,invite.hash]);
+ assert.equal((await status(owner)).email_status,'accepted');
+ assert.equal((await db.query('select code_hash from public.workspace_invites where id=$1',[invite.id])).rows[0].code_hash,invite.hash);
+ await assert.rejects(asUser(null,'select public.partner_invite_status()'),{code:'42501'});
 });
