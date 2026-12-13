@@ -29,3 +29,13 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .todo-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,auto);gap:10px;margin-bottom:10px}
 .todo-controls label{display:grid;gap:5px;font-weight:650;font-size:.84rem}
 .todo-list,.todo-empty{margin-top:12px}
+
+.install-entry{margin-top:16px}
+[data-installed] [data-install-app],[data-installed] .install-entry{display:none}
+.account-name{max-width:clamp(56px,14vw,160px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.install-app{white-space:nowrap}
+#install-help{width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:22px}
+#install-help::backdrop{background:#211b3466}
+#install-help dl{margin:16px 0}#install-help dt{font-weight:740;margin-top:12px}#install-help dd{margin:3px 0 0}
+@media(max-width:760px){.account .install-app{padding-inline:8px;font-size:.77rem}}
+@media(max-width:350px){.topbar{padding-inline:10px}.mobile-brand{gap:6px;font-size:.86rem}.mobile-brand .mark{width:27px;height:27px}.account-name{max-width:48px}}

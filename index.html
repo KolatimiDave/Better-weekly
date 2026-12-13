@@ -10,6 +10,19 @@
 </head>
 <body>
   <div id="app"><p class="caption loading">Opening Better Weekly…</p></div>
+  <dialog id="install-help" aria-labelledby="install-title">
+    <h2 id="install-title">Install Better Weekly</h2>
+    <dl>
+      <dt>On Android</dt>
+      <dd>Open Better Weekly in Chrome. Tap the three-dot menu, then choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</dd>
+      <dt>On iPhone or iPad</dt>
+      <dd>Open Better Weekly in Safari. Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</dd>
+      <dt>On a computer</dt>
+      <dd>Look for the install icon in the address bar or check your browser menu.</dd>
+    </dl>
+    <p class="caption">If you opened this link inside another app, open it in your phone’s browser first.</p>
+    <form method="dialog"><button type="submit" class="btn" autofocus>Close</button></form>
+  </dialog>
   <div id="announcement" role="status" aria-live="polite"></div>
   <noscript>Turn on JavaScript to use Better Weekly.</noscript>
   <script type="module" src="/app/main.js"></script>

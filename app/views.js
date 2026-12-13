@@ -13,6 +13,7 @@ const panel = (title, body) => '<section class="panel"><h2>' + escape(title) + '
 const heading = (title, subtitle) => '<header class="heading"><h1>' + title + '</h1>' + caption(subtitle) + '</header>';
 const brand = '<span class="mark" aria-hidden="true"></span><span>Better Weekly</span>';
 const button = (label, attributes = '', style = '') => '<button type="button" class="btn ' + style + '" ' + attributes + '>' + escape(label) + '</button>';
+const installButton = button('Install app', 'data-install-app', 'quiet install-app');
 const submit = label => '<button type="submit" class="btn">' + escape(label) + '</button>';
 const option = (value, label, selected = false) => '<option value="' + escape(value) + '"' +
   (selected ? ' selected' : '') + '>' + escape(label) + '</option>';
@@ -30,7 +31,8 @@ export function signIn(text = 'A private workspace for you and your partner.', e
   return '<main class="start"><section class="panel"><div class="brand">' + brand + '</div>' +
     heading(enabled ? 'Sign in' : 'Workspace setup', text) +
     (enabled ? form('signin', fields, 'Sign in') +
-      '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' : '') + '</section></main>';
+      '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' +
+      '<div class="install-entry">' + installButton + '</div>' : '') + '</section></main>';
 }
 
 export function signUp() {
@@ -42,7 +44,8 @@ export function signUp() {
   return '<main class="start" tabindex="-1"><section class="panel"><div class="brand">' + brand + '</div>' +
     heading('Create an account', 'Use the invite code and email assigned to you.') +
     form('signup', fields, 'Create account') +
-    '<p class="account-switch">Already have an account? <a href="#week">Sign in</a></p></section></main>';
+    '<p class="account-switch">Already have an account? <a href="#week">Sign in</a></p>' +
+    '<div class="install-entry">' + installButton + '</div></section></main>';
 }
 
 export function shell(state, current, content, dateLabel = weekLabel) {
@@ -51,8 +54,8 @@ export function shell(state, current, content, dateLabel = weekLabel) {
   return '<div class="layout"><aside class="sidebar"><a class="brand" href="#week">' + brand +
     '</a><nav aria-label="Main navigation">' + nav + '</nav></aside><div class="workspace"><header class="topbar">' +
     '<a class="brand mobile-brand" href="#week">' + brand + '</a><span class="desktop-date">' + escape(dateLabel(state.week)) +
-    '</span><div class="account">' + escape(state.data?.membership.display_name ?? 'Your account') +
-    button('Sign out', 'data-action="signout"', 'text') + '</div></header><main id="content" tabindex="-1">' +
+    '</span><div class="account">' + installButton + '<span class="account-name">' +
+    escape(state.data?.membership.display_name ?? 'Your account') + '</span>' + button('Sign out', 'data-action="signout"', 'text') + '</div></header><main id="content" tabindex="-1">' +
     content + '</main></div></div>';
 }
 

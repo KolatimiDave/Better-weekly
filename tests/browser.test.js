@@ -240,3 +240,53 @@ test('Daily to-dos move to private history, can be sorted, found, reopened and r
   await history.locator('del').filter({ hasText: 'Zebra errands' }).waitFor();
   assert.equal(await alex.getByLabel('Sort history').inputValue(), 'alphabetical');
 });
+
+test('Install app is discoverable before sign-in and offers instructions when no prompt is available', async () => {
+  const context = await browser.newContext({ viewport: mobile });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await page.getByRole('button', { name: 'Install app' }).click();
+  const help = page.getByRole('dialog', { name: 'Install Better Weekly' });
+  await help.getByText('On Android', { exact: true }).waitFor();
+  await help.getByText('On iPhone or iPad', { exact: true }).waitFor();
+  await help.getByRole('button', { name: 'Close' }).click();
+  assert.equal(await help.isVisible(), false);
+  assert.equal(await page.getByRole('button', { name: 'Install app' }).evaluate(button => button === document.activeElement), true);
+  const signedIn = await signIn('alex@example.com', { width: 320, height: 720 });
+  await signedIn.getByRole('button', { name: 'Install app' }).waitFor();
+  assert.equal(await signedIn.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test('Install app uses the native prompt when offered and hides after installation', async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  const install = page.getByRole('button', { name: 'Install app' });
+  await install.waitFor();
+  await page.evaluate(() => {
+    const offer = new Event('beforeinstallprompt', { cancelable: true });
+    offer.prompt = () => {
+      document.body.dataset.prompted = 'true';
+      return Promise.resolve({ outcome: 'accepted' });
+    };
+    window.dispatchEvent(offer);
+  });
+  await install.click();
+  assert.equal(await page.locator('body').getAttribute('data-prompted'), 'true');
+  assert.equal(await page.getByRole('dialog', { name: 'Install Better Weekly' }).isVisible(), false);
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await install.waitFor({ state: 'hidden' });
+});
+
+test('Chromium accepts Better Weekly’s install manifest', async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+  await page.getByRole('button', { name: 'Install app' }).waitFor();
+  const cdp = await page.context().newCDPSession(page);
+  const { errors, parsed } = await cdp.send('Page.getAppManifest');
+  assert.deepEqual(errors, []);
+  assert.equal(parsed.scope, new URL('/', page.url()).href);
+  assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+});

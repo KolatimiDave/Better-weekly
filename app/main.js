@@ -1,4 +1,5 @@
 import './style.css';
+import './install.js';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
 import { loadWeek, redeemInvite, removeTodo, saveRecord, supabase } from './data.js';
 import { saveTodoSort } from './todo.js';
