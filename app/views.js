@@ -135,22 +135,22 @@ export function weekPage(state) {
 
 export function goals(state) {
   const annual = state.data.annual.filter(item => item.owner_id === state.user.id);
-  const scope = state.goalScope ?? 'together';
-  const scoped = state.data.annual.filter(item => scope === 'together' || (scope === 'own') === (item.owner_id === state.user.id));
-  return heading('Goals', 'Annual goals and the monthly steps toward them') + scopeTabs(state,'goal-scope',scope,true) +
-    '<p class="goal-scope-note caption">' + escape(scope==='together'?'Both partners’ individual goals, not jointly owned goals.':scope==='partner'?'Your partner’s goals are visible to you but belong to them.':'Your own annual and monthly goals.') + ' New goals are always added to your own list.</p>' +
+  const scope = state.goalScope === 'partner' ? 'partner' : 'own';
+  const scoped = state.data.annual.filter(item => (scope === 'own') === (item.owner_id === state.user.id));
+  return heading('Goals', 'Annual goals and the monthly steps toward them') + scopeTabs(state,'goal-scope',scope,false) +
+    '<p class="goal-scope-note caption">' + escape(scope==='partner'?'View your partner’s annual and monthly goals. Only they can make changes.':'Manage your annual goals and the monthly steps toward them.') + '</p>' +
     '<div class="split">' +
     panel('Goal path', scoped.map(item => '<div class="goal"><strong>' + escape(item.title) +
       '</strong> ' + badge(who(state, item)) + caption(item.year) + '<ul>' +
       state.data.monthly.filter(goal => goal.annual_goal_id === item.id)
         .map(goal => '<li>' + escape(goal.title) + ' <span class="caption">' + escape(goal.month.slice(0, 7)) + '</span></li>').join('') +
-      '</ul></div>').join('') || caption(scope==='partner'?'Your partner hasn’t added an annual goal yet.':scope==='together'?'Neither partner has added an annual goal yet.':'Add your first annual goal to get started.')) +
-    panel('Add an annual goal', form('annual', field('Goal', titleInput) +
+      '</ul></div>').join('') || caption(scope==='partner'?'Your partner hasn’t added an annual goal yet.':'Add your first annual goal to get started.')) +
+    (scope === 'own' ? panel('Add an annual goal', form('annual', field('Goal', titleInput) +
       field('Year', '<input type="number" name="year" required min="2000" max="2200" value="' + escape(state.week.slice(0, 4)) + '">'), 'Add annual goal')) +
     panel('Add a monthly goal', annual.length ? form('monthly',
       field('Goal', titleInput) + field('Month', '<input type="month" name="month" required value="' + escape(state.week.slice(0, 7)) + '">') +
       field('Annual goal', '<select name="annual" required>' + annual.map(item => option(item.id, item.title)).join('') + '</select>'),
-      'Add monthly goal') : caption('Add an annual goal first.')) + '</div>';
+      'Add monthly goal') : caption('Add an annual goal first.')) : '') + '</div>';
 }
 
 function listCheckins(state) {
@@ -281,7 +281,7 @@ export function todos(state) {
 }
 
 function scopeTabs(state, action, scope, combined) {
-  const choices = [['own','You'],['partner',partnerName(state)],['together',action==='goal-scope'?'Both goals':'Together']];
+  const choices = [['own','You'],['partner',partnerName(state)],['together','Together']];
   return '<div class="segment" role="group" aria-label="Whose items">' + choices.slice(0,combined ? 3 : 2)
     .map(([id,label]) => button(label,'data-action="' + action + '" data-value="' + id + '" aria-pressed="' +
       (scope === id) + '"','quiet')).join('') + '</div>';

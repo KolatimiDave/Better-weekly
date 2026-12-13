@@ -147,3 +147,6 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .profile-menu{min-width:180px;max-width:calc(100vw - 24px)}
 .goal-scope-note{margin:8px 0 15px;max-width:65ch}
 @media(max-width:350px){.profile summary{padding-inline:3px;gap:4px}.profile-chevron{width:13px;height:13px}.profile .account-name{max-width:48px}}
+
+/* Goal ownership selector: two equally sized views, not a combined scope. */
+.segment:has([data-action="goal-scope"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,360px)}
