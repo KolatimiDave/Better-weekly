@@ -30,7 +30,6 @@ function banners(){const host=root.querySelector('#live-banners');if(!host)retur
 function scheduleLive(){clearTimeout(liveTimer);if(!state.user||!livePending)return;liveTimer=setTimeout(async()=>{if(!canAutoRefresh()||!navigator.onLine){banners();return;}await refresh({background:true});},250);}
 function connectLive(){const owner=state.user?.id??null;if(owner===liveOwner)return;stopLive?.();clearTimeout(liveTimer);liveOwner=owner;liveRevision=-1;livePending=false;stopLive=null;if(owner&&supabase)stopLive=subscribeWorkspace(supabase,owner,revision=>{if(!Number.isFinite(revision)||owner!==state.user?.id)return;liveRevision=Math.max(liveRevision,revision);if(revision>Number(state.data?.revision??-1)){livePending=true;scheduleLive();banners();}});}
 function settle(){scheduleLive();applyUpdate();}
-function clearDirty(){dirty.clear();settle();}
 const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const launchReady = installedLaunch
   ? new Promise(resolve => setTimeout(resolve, 950))
@@ -488,7 +487,7 @@ root.addEventListener('change', async event => {
   root.querySelector('#checkin-kind')?.focus();
 });
 
-function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&state.user&&!['signin','signup'].includes(form.dataset.form)&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
+function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
 root.addEventListener('change',markDirty,true);
 root.addEventListener('input',markDirty,true);
 root.addEventListener('focusout',()=>setTimeout(settle,50));

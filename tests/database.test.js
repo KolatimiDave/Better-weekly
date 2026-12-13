@@ -38,6 +38,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/014_private_quarter_review.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/016_shared_reflections.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/017_google_calendar.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/019_workspace_live_snapshot.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -368,4 +369,26 @@ test('OAuth state and encrypted calendar credentials are inaccessible to both br
     await assert.rejects(asUser(user,'select * from google_calendar_oauth_states'),{code:'42501'});
   }
   await assert.rejects(asUser(alex,"update google_calendar_links set refresh_cipher='tampered'"),{code:'42501'});
+});
+
+test('Live revisions are account scoped; shared writes notify both members, private writes do not',async()=>{
+ const revision=async user=>Number((await asUser(user,'select revision from workspace_change_signals'))[0].revision);
+ const before=[await revision(alex),await revision(sam),await revision(stranger)];
+ await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Live shared goal',2027)",[space,alex]);
+ const after=[await revision(alex),await revision(sam),await revision(stranger)];
+ assert.ok(after[0]>before[0]&&after[1]>before[1]);assert.equal(after[2],before[2]);
+ await asUser(alex,"insert into daily_todos(workspace_id,owner_id,title) values($1,$2,'Private live task')",[space,alex]);
+ assert.ok(await revision(alex)>after[0]);assert.equal(await revision(sam),after[1]);
+ assert.equal((await asUser(sam,'select owner_id from workspace_change_signals where owner_id=$1',[alex])).length,0);
+ await assert.rejects(asUser(alex,'update workspace_change_signals set revision=0'),{code:'42501'});
+ await assert.rejects(asUser(null,'select * from workspace_change_signals'),{code:'42501'});
+});
+test('One consistent workspace snapshot keeps partner content and owner-only data separate',async()=>{
+ const snapshot=async user=>(await asUser(user,"select public.workspace_snapshot('2026-12-07') as snapshot"))[0].snapshot;
+ const a=await snapshot(alex),s=await snapshot(sam),outside=await snapshot(stranger);
+ assert.ok(a.annual.some(x=>x.title==='Live shared goal'));assert.ok(s.annual.some(x=>x.title==='Live shared goal'));
+ assert.ok(a.todos.some(x=>x.title==='Private live task'));assert.ok(!s.todos.some(x=>x.title==='Private live task'));
+ assert.ok(!outside.annual.some(x=>x.title==='Live shared goal'));
+ assert.ok(a.membership&&a.partner&&Number.isFinite(Number(a.revision)));
+ await assert.rejects(asUser(null,"select public.workspace_snapshot('2026-12-07')"),{code:'42501'});
 });

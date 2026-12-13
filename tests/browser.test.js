@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chromium as browserType } from 'playwright-core';
 import chromium from '@sparticuz/chromium';
 import { build, createServer, preview } from 'vite';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,6 +24,37 @@ const tables = {
 };
 let browser;
 let server;
+const revisions=new Map();
+const shift=(date,n)=>{const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+const ownRows=(name,id)=>tables[name].filter(row=>row.owner_id===id);
+function fixtureRevision(id){
+  const data=Object.entries(tables).map(([name,rows])=>[name,
+    name==='daily_todos'||name==='workspace_preferences'?rows.filter(x=>x.owner_id===id):
+    name==='workspace_notices'?rows.filter(x=>x.recipient_id===id):rows]);
+  const hash=JSON.stringify(data),old=revisions.get(id);
+  if(old?.hash===hash)return old.revision;
+  const revision=(old?.revision??0)+1;revisions.set(id,{revision,hash});return revision;
+}
+function fixtureSnapshot(id,{p_week:week,p_priority:priority,p_quarter:quarter,p_full_quarter:full}){
+  quarter??=week.slice(0,4)+'-'+String(1+3*Math.floor((Number(week.slice(5,7))-1)/3)).padStart(2,'0')+'-01';
+  const date=new Date(quarter+'T00:00:00Z');date.setUTCMonth(date.getUTCMonth()+3);const end=date.toISOString().slice(0,10);
+  const member=tables.workspace_members.find(x=>x.user_id===id);if(!member)return null;
+  const paired=[...users.values()].filter(x=>['Alex','Sam'].includes(x.name));
+  const inWeek=name=>tables[name].filter(x=>x.week_start===week);
+  const checkins=inWeek('checkins').filter(x=>x.owner_id===id||x.shared);
+  return {membership:member,revision:fixtureRevision(id),annual:tables.annual_goals,monthly:tables.monthly_goals,
+    priorities:tables.weekly_priorities.filter(x=>x.week_start>=shift(week,-21)&&x.week_start<=week).sort((a,b)=>(a.slot??99)-(b.slot??99)),
+    checkins,responses:tables.checkin_responses.filter(x=>checkins.some(c=>c.id===x.checkin_id)),
+    todos:ownRows('daily_todos',id),partner:{name:paired.find(x=>x.id!==id)?.name,position:paired[0].id===id?1:2},
+    habits:inWeek('weekly_habits'),schedule:inWeek('schedule_overrides'),
+    plans:tables.shared_plans.filter(x=>x.period>=[shift(week,-21),quarter].sort()[0]&&x.period<=[week,end].sort().at(-1)),
+    reviews:tables.quarter_reviews.filter(x=>x.period===quarter),preferences:ownRows('workspace_preferences',id)[0]??null,
+    notices:tables.workspace_notices.filter(x=>x.recipient_id===id&&x.show_in_app!==false),links:tables.priority_links,
+    detail:tables.weekly_priorities.find(x=>x.id===priority)??null,history:tables.priority_history.filter(x=>x.priority_id===priority),
+    decisions:tables.goal_decisions.filter(x=>x.period===quarter),eventRows:tables.workspace_events.filter(x=>x.period>=quarter&&x.period<=week),
+    quarterPriorities:full?tables.weekly_priorities.filter(x=>x.week_start>=quarter&&x.week_start<end):null};
+}
+
 
 const base64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const token = id => base64({ alg: 'HS256', typ: 'JWT' }) + '.' +
@@ -84,6 +115,8 @@ async function fixture(route) {
     });
   }
   const id = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url')).sub;
+  if(url.pathname==='/rest/v1/rpc/workspace_snapshot')return send(fixtureSnapshot(id,request.postDataJSON()));
+  if(url.pathname==='/rest/v1/workspace_change_signals')return send([{revision:fixtureRevision(id)}]);
   if (url.pathname === '/rest/v1/rpc/sync_workspace_edit') {
     const { mutation } = request.postDataJSON();
     const list = mutation.action === 'priority' ? tables.weekly_priorities : tables.daily_todos;
@@ -296,7 +329,12 @@ test('Daily to-dos move to private history, can be sorted, found, reopened and r
   await renamed.locator('.todo-editor[open]').waitFor();
   await renamed.getByRole('status').getByText('To-do updated.',{exact:true}).waitFor();
   await renamed.getByText('Remove to-do', { exact: true }).click();
-  await renamed.getByRole('button', { name: 'Confirm removal' }).click();
+  await renamed.getByRole('button',{name:'Remove to-do permanently'}).click();
+  const confirmation=alex.getByRole('dialog',{name:'Remove this to-do?'});
+  await confirmation.getByRole('button',{name:'Cancel'}).click();
+  assert.equal(await renamed.count(),1);
+  await renamed.getByRole('button',{name:'Remove to-do permanently'}).click();
+  await confirmation.getByRole('button',{name:'Remove to-do',exact:true}).click();
   await section(alex, 'Open').getByText('No open to-dos.').waitFor();
   await alex.reload();
   await history.locator('del').filter({ hasText: 'Zebra errands' }).waitFor();
@@ -448,6 +486,7 @@ test('The production service worker can reopen the app shell without a network',
   try {
     process.env.NODE_ENV = 'production';
     await build({build:{outDir},logLevel:'error'});
+    assert.match(await readFile(join(outDir,'sw.js'),'utf8'),/shellPrefix \+ 'build-[a-f0-9]{16}'/);
     app = await preview({build:{outDir},preview:{port:0,host:'127.0.0.1'},logLevel:'error'});
     context = await browser.newContext({viewport:mobile});
     const page = await context.newPage();
@@ -487,7 +526,7 @@ test('Signing out clears the cached private workspace before another account ope
 
 test('An expired hosted session returns to sign-in and removes private cached copies', async () => {
   const page = await signIn('alex@example.com',mobile);
-  await page.route(api + '/rest/v1/workspace_members*', route => {
+  await page.route(api + '/rest/v1/rpc/workspace_snapshot*', route => {
     const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
     return route.request().method() === 'OPTIONS' ? route.fulfill({status:204,headers}) :
       route.fulfill({status:401,json:{code:'PGRST301',message:'JWT expired'},headers});
@@ -652,4 +691,56 @@ test('Calendar settings controls use full-width fieldsets and remain responsive'
  await page.setViewportSize({width:1440,height:900});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await context.close();
+});
+
+test('Loading skeletons resolve to one snapshot and same-week navigation reuses it',async()=>{
+ const context=await browser.newContext({viewport:mobile});await context.route(api+'/**',fixture);
+ const page=await context.newPage();page.setDefaultTimeout(6000);
+ let calls=0,release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ await page.route(api+'/rest/v1/rpc/workspace_snapshot',async route=>{
+   if(route.request().method()==='POST'){calls++;if(calls===1)await gate;}
+   return fixture(route);
+ });
+ await page.goto('http://127.0.0.1:'+server.httpServer.address().port);
+ await page.getByLabel('Email').fill('sam@example.com');
+ await page.getByLabel('Password').fill('fixture-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'Loading your workspace'}).waitFor();
+ assert.ok(await page.locator('.skeleton-card').count()>0);
+ release();
+ await page.getByRole('heading',{name:'This week',exact:true}).waitFor();
+ const loaded=calls;
+ await nav(page,'Goals').click();await page.getByRole('heading',{name:'Goal path'}).waitFor();
+ await nav(page,'To-do').click();await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
+ await nav(page,'Week').click();await page.getByRole('heading',{name:'This week',exact:true}).waitFor();
+ assert.equal(calls,loaded);
+ await context.close();
+});
+test('A partner update arrives automatically without refresh and waits for unsaved input',async()=>{
+ const alex=await signIn('alex@example.com',desktop),sam=await signIn('sam@example.com',mobile);
+ try{
+  await nav(alex,'Goals').click();await nav(sam,'Goals').click();
+  await sam.getByRole('button',{name:'Alex',exact:true}).click();
+  const label='Automatic live goal '+randomUUID().slice(0,6);
+  await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).fill(label);
+  await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
+  await section(alex,'Goal path').getByText(label,{exact:true}).waitFor();
+  // Focus recovery is automatic, without a user pressing the refresh button.
+  await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await section(sam,'Goal path').getByText(label,{exact:true}).waitFor({timeout:18000});
+  await sam.getByRole('button',{name:'You',exact:true}).click();
+  const input=section(sam,'Add an annual goal').getByLabel('Goal',{exact:true});
+  await input.fill('Unsaved goal draft');
+  await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).fill(label+' second');
+  await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
+  await section(alex,'Goal path').getByText(label+' second',{exact:true}).waitFor();
+  await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await sam.getByText('New updates received. Finish your current edits to see them.',{exact:true}).waitFor({timeout:18000});
+  assert.equal(await input.inputValue(),'Unsaved goal draft');
+  await sam.getByRole('button',{name:'Add annual goal',exact:true}).click();
+  await section(sam,'Goal path').getByText('Unsaved goal draft',{exact:true}).waitFor();
+  await sam.getByRole('button',{name:'Alex',exact:true}).click();
+  await section(sam,'Goal path').getByText(label+' second',{exact:true}).waitFor();
+ }finally{await alex.context().close();await sam.context().close();}
 });
