@@ -50,7 +50,7 @@ async function linkFor(owner:string){return data(await admin.from("google_calend
 async function acquire(owner:string){
   const id=crypto.randomUUID(),now=new Date().toISOString();
   return data(await admin.from("google_calendar_links").update({lease_id:id,lease_until:new Date(Date.now()+180000).toISOString()})
-    .eq("owner_id",owner).or("lease_until.is.null,lease_until.lt."+now).select("*").maybeSingle());
+    .eq("owner_id",owner).not("refresh_cipher","is",null).or("lease_until.is.null,lease_until.lt."+now).select("*").maybeSingle());
 }
 async function release(link:any,values:Record<string,unknown>){
   data(await admin.from("google_calendar_links").update({...values,lease_id:null,lease_until:null})
@@ -120,7 +120,7 @@ Deno.serve(async request=>{
       const config=data(await admin.rpc("reminder_delivery_config"));
       if(!config?.runner||request.headers.get("Authorization")!=="Bearer "+config.runner)return json({error:"forbidden"},403);
       if(!clientId||!clientSecret)return json({ready:false},503);
-      const links=data(await admin.from("google_calendar_links").select("owner_id").lte("next_sync_at",new Date().toISOString()).limit(10));
+      const links=data(await admin.from("google_calendar_links").select("owner_id").not("refresh_cipher","is",null).lte("next_sync_at",new Date().toISOString()).limit(10));
       await Promise.all(links.map((x:any)=>synchronize(x.owner_id)));
       await admin.from("google_calendar_oauth_states").delete().lt("expires_at",new Date().toISOString());
       return json({processed:links.length});
@@ -134,7 +134,7 @@ Deno.serve(async request=>{
     const member=data(await admin.from("workspace_members").select("workspace_id").eq("user_id",owner).maybeSingle());
     if(!member)return json({error:"forbidden"},403);
     const link=await linkFor(owner);
-    if(input.action==="status")return json({ready:!!clientId&&!!clientSecret,connected:!!link,
+    if(input.action==="status")return json({ready:!!clientId&&!!clientSecret,connected:!!link?.refresh_cipher,
       calendarReady:!!link?.calendar_id,lastSync:link?.last_sync_at??null,error:link?.sync_error??null,
       eventTypes:link?.event_types??types,reminderMinutes:link?.reminder_minutes??10});
     if(!clientId||!clientSecret)return json({error:"not_configured"},503);
@@ -164,7 +164,7 @@ Deno.serve(async request=>{
         refresh_cipher:await seal(token.refresh_token,owner),calendar_id:calendarId,sync_error:null,next_sync_at:new Date().toISOString(),lease_id:null,lease_until:null},{onConflict:"owner_id"}));
       return json({connected:true});
     }
-    if(!link)return json({error:"not_connected"},409);
+    if(!link?.refresh_cipher)return json({error:"not_connected"},409);
     if(input.action==="preferences"){
       if(!Array.isArray(input.eventTypes)||input.eventTypes.some((x:any)=>!types.includes(x))||!Number.isInteger(input.reminderMinutes)||input.reminderMinutes<0||input.reminderMinutes>1440)return json({error:"invalid_preferences"},400);
       data(await admin.from("google_calendar_links").update({event_types:[...new Set(input.eventTypes)],reminder_minutes:input.reminderMinutes,next_sync_at:new Date().toISOString()}).eq("owner_id",owner));
@@ -183,7 +183,7 @@ Deno.serve(async request=>{
           body:new URLSearchParams({token}),signal:AbortSignal.timeout(12000)});
         if(!response.ok&&response.status!==400)throw new Error("google_unavailable");
       }catch(error){if((error as Error).message!=="reconnect"){await release(locked,{});throw error;}}
-      data(await admin.from("google_calendar_links").delete().eq("owner_id",owner).eq("lease_id",locked.lease_id));
+      await release(locked,{refresh_cipher:null,last_sync_at:null,sync_error:null});
       return json({disconnected:true});
     }
     return json({error:"invalid_action"},400);

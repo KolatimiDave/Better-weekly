@@ -214,6 +214,7 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   await alex.getByText('Let’s talk through the first section.', { exact: true }).waitFor();
   await nav(sam, 'Reviews').click();
   const progressTabs = sam.getByRole('group', { name: 'Whose progress' });
+  await progressTabs.waitFor();
   assert.equal(await progressTabs.getByRole('button').count(), 2);
   assert.equal(await progressTabs.getByRole('button',{name:'Together',exact:true}).count(),0);
   await section(sam,'This week').getByText('0 of 0',{exact:true}).waitFor();
