@@ -1,5 +1,5 @@
 const shellPrefix = 'better-weekly-shell-';
-const shellName = shellPrefix + 'v2';
+const shellName = shellPrefix + 'v3';
 const documents = ['/', '/manifest.webmanifest', '/app-icon-192.png', '/app-icon-512.png'];
 
 self.addEventListener('install', event => {

@@ -134,3 +134,8 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .review-metrics .metric{font-size:clamp(1.6rem,4vw,2.2rem);line-height:1.15}
 .review-grid h3{margin-top:16px}
 @media(max-width:520px){.focus-card{align-items:flex-start;flex-direction:column;padding:19px;gap:13px}.focus-card .focus-action{align-self:flex-start;max-width:100%;white-space:normal}.review-metrics{gap:8px}}
+
+.review-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.review-breakdown>div{display:grid;gap:4px;overflow-wrap:anywhere}
+.review-breakdown span{color:var(--sub);font-size:.82rem}
+.quarter-stack{display:grid;gap:12px}.quarter-stack summary .caption{font-weight:500}.quarter-subhead{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}

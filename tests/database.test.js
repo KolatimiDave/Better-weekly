@@ -35,6 +35,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/011_review_events.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/012_default_reminders.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/013_link_requests.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/014_private_quarter_review.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -342,4 +343,16 @@ test('A failed delivery can be retried once without duplicating the job or its i
   await db.query("select private.finish_delivery($1,'sent')",[job.id]);
   assert.equal((await claim()).some(candidate=>candidate.id===job.id),false);
   assert.equal((await asUser(sam,"select id from workspace_notices where body='One retry'")).length,1);
+});
+
+test('Quarter reflection content is restricted to its owner and shared goals remain visible', async()=>{
+  const insert="insert into quarter_reviews(workspace_id,owner_id,period,progress,lessons) values ($1,$2,'2026-10-01','Private progress','Private lesson') returning id";
+  const [{id}]=await asUser(alex,insert,[space,alex]);
+  assert.equal((await asUser(alex,'select progress from quarter_reviews where id=$1',[id]))[0].progress,'Private progress');
+  assert.equal((await asUser(sam,'select id from quarter_reviews where id=$1',[id])).length,0);
+  assert.equal((await asUser(stranger,'select id from quarter_reviews where id=$1',[id])).length,0);
+  await assert.rejects(asUser(null,'select id from quarter_reviews'),{code:'42501'});
+  assert.equal((await asUser(sam,"update quarter_reviews set progress='Changed' where id=$1 returning id",[id])).length,0);
+  assert.equal((await asUser(alex,"update quarter_reviews set progress='Updated' where id=$1 returning progress",[id]))[0].progress,'Updated');
+  assert.ok((await asUser(sam,'select id from annual_goals')).length>0);
 });

@@ -70,7 +70,7 @@ async function refresh() {
   try {
     if (!navigator.onLine) throw new Error('Offline');
     const rejected = queuedEdits(account.id).length ? await flushEdits(supabase,account.id) : 0;
-    const [data] = await Promise.all([loadWeek(supabase, account.id, state.week, priorityId,page() === 'quarter' ? state.reviewPeriod : undefined), launchReady]);
+    const [data] = await Promise.all([loadWeek(supabase, account.id, state.week, priorityId,page() === 'quarter' ? (state.reviewPeriod ?? quarterStart(state.week)) : undefined), launchReady]);
     if (version !== requestVersion) return;
     state.offline = false;
     state.data = data;
@@ -322,6 +322,9 @@ root.addEventListener('click', async event => {
       draw();
       const editor=root.querySelector('#add-priority');
       if(editor){editor.open=true;editor.querySelector('input')?.focus();}
+    } else if (action === 'open-quarter-review' || action === 'open-quarter-plan') {
+      const target=root.querySelector(action==='open-quarter-review'?'#quarter-draft':'#quarter-plan');
+      if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
     } else if (action === 'signout') {
       const userId = state.user.id;
       if (queuedEdits(userId).length && !window.confirm('Sign out and remove unsynced edits from this device?')) return;

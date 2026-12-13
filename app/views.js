@@ -216,14 +216,20 @@ export function progress(state) {
       '<strong>' + stats.complete + ' / ' + stats.count + '</strong></div>';
   }).join('');
   const activityCount = state.data.plans.filter(item=>item.timeline==='weekly' && item.period===state.week && item.state==='completed').length;
+  const scoped = thisWeek(state).filter(item=>item.status!=='dropped'&&(state.scope==='together'||(state.scope==='own')===(item.owner_id===state.user.id)));
+  const moved = scoped.filter(item=>item.status==='carried').length;
+  const breakdown = state.scope==='together'?'<div class="review-breakdown">'+['own','partner'].map(scope=>{
+    const stats=summarize(thisWeek(state),state.user.id,scope);
+    return '<div><span>'+escape(labels[scope])+'</span><strong>'+stats.complete+' of '+stats.count+' complete</strong></div>';
+  }).join('')+'</div>':'';
   const metric = '<div class="review-metrics"><div><p class="metric">'+current.complete+' of '+current.count+'</p>'+caption('Priorities completed')+'</div>'+
-    '<div><p class="metric">'+current.blocked.length+'</p>'+caption('Open blockers')+'</div>'+
+    '<div><p class="metric">'+moved+'</p>'+caption('Moved to next week')+'</div>'+
     (state.scope==='together'?'<div><p class="metric">'+activityCount+'</p>'+caption('Shared activities completed')+'</div>':'')+'</div>';
-  const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker)+'</a>').join('')||caption('No open blockers in this view.');
+  const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption([state.scope==='together'?who(state,item):'',item.blocker||'No details added'].filter(Boolean).join(' · '))+'</a>').join('')||caption('No open blockers in this view.');
   return heading('Progress and blockers',weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() +
-    '<section class="panel review-overview"><div class="row"><h2>This week</h2>'+badge(labels[state.scope])+'</div>'+metric+'</section>'+
+    '<section class="panel review-overview"><div class="row"><h2>This week</h2>'+badge(labels[state.scope])+'</div>'+metric+breakdown+'</section>'+
     '<div class="split review-grid"><section class="panel"><h2>Blockers</h2><h3>Open blockers</h3>'+open+'<h3>Recurring blockers</h3>'+blockers(state)+'</section>'+
-    panel('Weekly follow-through',history)+'</div>';
+    panel('Weekly follow-through',caption('Up to four weeks of recorded priorities. Dropped priorities are excluded.')+history)+'</div>';
 }
 
 const completedDate = new Intl.DateTimeFormat('en-GB', {
@@ -359,7 +365,7 @@ function habitCard(state) {
 function reviewNav(state, current) {
   return '<nav class="review-nav" aria-label="Review sections">' +
     [['progress','Progress'],['quarter','Quarterly review'],['wrapped','Review Wrapped']]
-      .map(([id,label]) => '<a href="#' + id + '/' + state.week + '"' + (current === id ? ' aria-current="page"' : '') + '>' +
+       .map(([id,label]) => '<a href="#' + id + '/' + (id==='quarter'&&current==='quarter'?(state.reviewPeriod??quarterStart(state.week)):state.week) + '"' + (current === id ? ' aria-current="page"' : '') + '>' +
         escape(label) + '</a>').join('') + '</nav>';
 }
 
@@ -385,15 +391,36 @@ export function quarter(state) {
   const next = nextQuarter(period);
   const label = 'Q' + Math.ceil(Number(period.slice(5,7)) / 3) + ' ' + period.slice(0,4);
   const own = state.data.reviews.find(item => item.owner_id === state.user.id && item.period === period);
-  const partner = state.data.reviews.find(item => item.owner_id !== state.user.id && item.period === period);
-  return heading('Quarterly review',label) + reviewNav(state,'quarter') + weekControls() + '<div class="split">' +
-    panel('Your review',form('quarter-review',field('Progress',textArea('progress',own?.progress,2000)) +
-      field('Lessons',textArea('lessons',own?.lessons,2000)) +
-      field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')) +
-    panel(partnerName(state) + '’s review',partner ? [partner.progress,partner.lessons,partner.adjustment].filter(Boolean)
-      .map(entry => '<p class="preserve">' + escape(entry) + '</p>').join('') : caption('No review yet.')) +
-    panel('Goal decisions',goalDecisionCard(state)) +
-    panel('Next quarter’s shared activity',planCard(state,'quarterly',next)) + '</div>';
+  const plan = findPlan(state,'quarterly',next);
+  const items = (state.data.quarterPriorities ?? state.data.priorities).filter(item=>item.owner_id===state.user.id && item.week_start>=period && item.week_start<next);
+  const done=items.filter(item=>item.status==='done');
+  const open=items.filter(item=>['on_track','blocked'].includes(item.status));
+  const blocked=open.filter(item=>item.status==='blocked');
+  const pager='<nav class="week-controls" aria-label="Choose a quarter">'+
+    link('‹ Previous quarter','quarter/'+quarterStart(moveDays(period,-1)),'text')+
+    button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
+  const spot='<section class="focus-card" aria-labelledby="quarter-focus-title"><div><p class="eyebrow">Your next step</p><h2 id="quarter-focus-title">'+
+    (own?'Plan next quarter together':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
+    (own?'Agree on a shared activity and record any goal adjustments.':'Review your recorded progress and write a reflection that only you can see.')+'</p></div>'+
+    button(own?'Open shared plan':'Open reflection','data-action="'+(own?'open-quarter-plan':'open-quarter-review')+'"','focus-action')+'</section>';
+  const count='<div class="review-metrics">'+[[done.length,'Completed'],[open.length,'Open'],[blocked.length,'Of those, blocked']].map(([n,l])=>
+    '<div><p class="metric">'+n+'</p>'+caption(l)+'</div>').join('')+'</div>';
+  const evidence=done.length||open.length?'<details><summary>See priorities and blockers</summary>'+
+    (done.length?'<h3>Completed</h3>'+done.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+'</a>').join(''):'')+
+    (open.length?'<h3>Still open</h3>'+open.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker||statusLabels[item.status])+'</a>').join(''):'')+'</details>':
+    caption('No priorities recorded for your account in this quarter.');
+  const reflection='<details id="quarter-draft" class="panel week-disclosure"><summary><span>Private reflection'+caption(own?'Saved · Only you':'Only you')+
+    '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary>'+
+    form('quarter-review',field('Progress',textArea('progress',own?.progress,2000))+
+      field('Lessons',textArea('lessons',own?.lessons,2000))+
+      field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')+'</details>';
+  const shared='<details id="quarter-plan" class="panel week-disclosure"><summary><span>Shared plan'+caption(plan?planStatus(state,plan):'No proposal yet')+
+    '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary><h3>Goal decisions</h3>'+goalDecisionCard(state)+
+    '<h3 class="quarter-subhead">Next quarter’s shared activity</h3>'+planCard(state,'quarterly',next)+'</details>';
+  return heading('Quarterly review',label)+reviewNav(state,'quarter')+pager+spot+
+    '<section class="panel review-overview"><h2>Your recorded progress</h2>'+count+
+    (state.data.quarterPriorities==null?caption('Full quarter history is not available in this cached view. Reconnect to refresh.'):'')+evidence+
+    '</section><div class="quarter-stack">'+reflection+shared+'</div>';
 }
 
 export function wrapped(state) {

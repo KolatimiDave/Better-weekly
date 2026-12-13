@@ -14,7 +14,9 @@ function requireData(response) {
   return response.data;
 }
 
-export async function loadWeek(client, userId, start, priorityId, reviewPeriod = quarterStart(start)) {
+export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null) {
+  const quarterView=Boolean(reviewPeriod);
+  reviewPeriod ??= quarterStart(start);
   const membership = requireData(await client.from('workspace_members')
     .select('workspace_id, display_name').eq('user_id', userId).maybeSingle());
   if (!membership) return null;
@@ -41,13 +43,14 @@ export async function loadWeek(client, userId, start, priorityId, reviewPeriod =
     priorityId ? records('priority_history').eq('priority_id', priorityId).order('recorded_at', { ascending: false }).then(requireData) : [],
     records('goal_decisions').eq('period',reviewPeriod).order('created_at',{ascending:false}).then(requireData),
     records('workspace_events').gte('period',reviewPeriod).lte('period',start).order('happened_at',{ascending:false}).limit(400).then(requireData),
+    quarterView ? records('weekly_priorities').gte('week_start',reviewPeriod).lte('week_start',moveDays(quarterStart(moveDays(reviewPeriod,100)),-1)).order('week_start',{ascending:false}).then(requireData) : null,
   ]);
   const [[annual, monthly, priorities, checkins, todos], extra] = await Promise.all([primary,secondary]);
   const responses = checkins.length ? requireData(await records('checkin_responses')
     .in('checkin_id', checkins.map(item => item.id)).order('created_at')) : [];
-  const [partner, habits, schedule, plans, reviews, preferences, notices, links, detail, history, decisions, eventRows] = extra;
+  const [partner, habits, schedule, plans, reviews, preferences, notices, links, detail, history, decisions, eventRows, quarterPriorities] = extra;
   return { membership, annual, monthly, priorities, checkins, responses, todos, partner, habits, schedule,
-    plans, reviews, preferences, notices, links, detail, history, decisions, eventRows };
+    plans, reviews, preferences, notices, links, detail, history, decisions, eventRows, quarterPriorities };
 }
 
 async function loadTodos(client, workspace, owner) {

@@ -141,7 +141,7 @@ async function fixture(route) {
     return send({ id: row.id });
   }
   return send(filtered.filter(row => {
-    if (table === 'daily_todos' || table === 'workspace_preferences') return own(row);
+    if (table === 'daily_todos' || table === 'workspace_preferences' || table === 'quarter_reviews') return own(row);
     if (table === 'workspace_notices') return row.recipient_id === id;
     if (table === 'checkins') return visibleCheckin(row);
     if (table === 'checkin_responses') return tables.checkins.some(checkin =>
@@ -521,4 +521,35 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   await alex.getByLabel('How did it go?').fill(' ');
   await alex.getByRole('button',{name:'Save check-in'}).click();
   assert.equal(await alex.getByLabel('How did it go?').evaluate(input=>input.validationMessage),'Enter a value before saving.');
+});
+
+test('Quarter review has real period navigation, private reflection, and full-quarter progress', async()=>{
+  const alex=await signIn('alex@example.com',{width:320,height:740});
+  const sam=await signIn('sam@example.com',{width:320,height:740});
+  const {quarterStart,lagosWeek,moveDays}=await import('../app/week.js');
+  const quarter=quarterStart(lagosWeek());
+  const old=moveDays(quarter,7);
+  const id=users.get('alex@example.com').id;
+  const olderPriority={id:randomUUID(),workspace_id:workspace,owner_id:id,week_start:old,slot:2,title:'Earlier quarter evidence',status:'done'};
+  tables.weekly_priorities.push(olderPriority);
+  try {
+    await alex.goto(new URL('#quarter/'+quarter,alex.url()).href);
+    await alex.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
+    const recap=section(alex,'Your recorded progress');
+    await recap.getByText('See priorities and blockers').click();
+    await recap.getByText('Earlier quarter evidence',{exact:true}).waitFor();
+    await alex.getByRole('button',{name:'Open reflection',exact:true}).click();
+    await alex.getByLabel('Progress',{exact:true}).fill('Quarterly private fixture');
+    await alex.getByRole('button',{name:'Save review',exact:true}).click();
+    await alex.getByRole('button',{name:'Open shared plan',exact:true}).waitFor();
+    await sam.goto(new URL('#quarter/'+quarter,sam.url()).href);
+    await sam.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
+    assert.equal(await sam.getByText('Quarterly private fixture',{exact:true}).count(),0);
+    assert.equal(await sam.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('better-weekly-offline:week:')).some(k=>localStorage.getItem(k).includes('Quarterly private fixture'))),false);
+    const next=await alex.getByRole('link',{name:'Next quarter ›',exact:true}).getAttribute('href');
+    await alex.getByRole('link',{name:'Next quarter ›',exact:true}).click();
+    await alex.waitForURL('**/'+next.split('/').at(-1));
+    await alex.getByRole('button',{name:'Open reflection',exact:true}).waitFor();
+    assert.equal(await alex.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  } finally { tables.weekly_priorities.splice(tables.weekly_priorities.indexOf(olderPriority),1); }
 });
