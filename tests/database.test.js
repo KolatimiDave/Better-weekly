@@ -36,6 +36,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/012_default_reminders.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/013_link_requests.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/014_private_quarter_review.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/016_shared_reflections.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -77,20 +78,21 @@ test('Every priority links to a monthly goal and only three slots can be used', 
   assert.equal((await asUser(sam, "select id from weekly_priorities where status='done'")).length, 1);
 });
 
-test('Private check-ins stay private and responses are limited to a shared partner check-in', async () => {
+test('Published check-ins are shared, and only the other partner can respond', async () => {
   const add = "insert into checkins (id,workspace_id,owner_id,week_start,kind,body,shared) values ($1,$2,$3,'2026-12-07',$4,'My update',$5)";
   await asUser(alex, add, [publicCheckin, space, alex, 'wednesday', true]);
-  await asUser(alex, add, [privateCheckin, space, alex, 'sunday', false]);
-  assert.deepEqual(await asUser(sam, 'select id from checkins'), [{ id: publicCheckin }]);
-  assert.equal((await asUser(alex, 'select id from checkins')).length, 2);
+  await assert.rejects(asUser(alex, add, [privateCheckin, space, alex, 'sunday', false]), {code:'23514'});
+  await asUser(alex, add, [privateCheckin, space, alex, 'sunday', true]);
+  assert.equal((await asUser(sam, 'select id from checkins')).length, 2);
+  assert.equal((await asUser(stranger, 'select id from checkins')).length, 0);
+  assert.equal((await asUser(sam, "update checkins set body='Not mine' where id=$1 returning id",[publicCheckin])).length,0);
   const reply = "insert into checkin_responses (workspace_id,author_id,checkin_id,body) values ($1,$2,$3,'How can I help?')";
-  await assert.rejects(asUser(sam, reply, [space, sam, privateCheckin]), { code: '42501' });
   await assert.rejects(asUser(alex, reply, [space, alex, publicCheckin]), { code: '42501' });
   await asUser(sam, reply, [space, sam, publicCheckin]);
   assert.equal((await asUser(alex, 'select body from checkin_responses')).length, 1);
   assert.equal((await asUser(stranger, 'select body from checkin_responses')).length, 0);
-  await asUser(alex, 'update checkins set shared=false where id=$1', [publicCheckin]);
-  assert.equal((await asUser(sam, 'select body from checkin_responses')).length, 0);
+  await assert.rejects(asUser(alex, 'update checkins set shared=false where id=$1', [publicCheckin]),{code:'23514'});
+  assert.equal((await asUser(sam, 'select body from checkin_responses')).length, 1);
 });
 
 test('Application accounts cannot join a workspace or switch role', async () => {
@@ -345,11 +347,11 @@ test('A failed delivery can be retried once without duplicating the job or its i
   assert.equal((await asUser(sam,"select id from workspace_notices where body='One retry'")).length,1);
 });
 
-test('Quarter reflection content is restricted to its owner and shared goals remain visible', async()=>{
+test('Quarter reflections are shared but only editable by their author', async()=>{
   const insert="insert into quarter_reviews(workspace_id,owner_id,period,progress,lessons) values ($1,$2,'2026-10-01','Private progress','Private lesson') returning id";
   const [{id}]=await asUser(alex,insert,[space,alex]);
   assert.equal((await asUser(alex,'select progress from quarter_reviews where id=$1',[id]))[0].progress,'Private progress');
-  assert.equal((await asUser(sam,'select id from quarter_reviews where id=$1',[id])).length,0);
+  assert.equal((await asUser(sam,'select id from quarter_reviews where id=$1',[id])).length,1);
   assert.equal((await asUser(stranger,'select id from quarter_reviews where id=$1',[id])).length,0);
   await assert.rejects(asUser(null,'select id from quarter_reviews'),{code:'42501'});
   assert.equal((await asUser(sam,"update quarter_reviews set progress='Changed' where id=$1 returning id",[id])).length,0);

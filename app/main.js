@@ -244,7 +244,7 @@ async function handleForm(form) {
       break;
     }
     case 'checkin': {
-      const values = { body: field('body'), shared: fields.has('shared'), priority_id: field('priority_id') || null,
+      const values = { body: field('body'), shared: true, priority_id: field('priority_id') || null,
         tracking_status:field('tracking_status') || 'on_track',help_needed:field('help_needed') };
       const existing = state.data.checkins.find(item => item.owner_id === state.user.id && item.kind === field('kind'));
       await saveRecord(supabase, 'checkins', existing ? values : {
@@ -445,9 +445,9 @@ root.addEventListener('input', event => {
     return;
   }
   const form = event.target.form;
-  if (form?.dataset.form !== 'checkin' || !['body', 'shared', 'priority_id', 'tracking_status', 'help_needed'].includes(event.target.name)) return;
+  if (form?.dataset.form !== 'checkin' || !['body', 'priority_id', 'tracking_status', 'help_needed'].includes(event.target.name)) return;
   saveCheckinDraft(state, form.elements.kind.value, {
-    body: form.elements.body.value, shared: form.elements.shared.checked, priorityId:form.elements.priority_id.value,
+    body: form.elements.body.value, priorityId:form.elements.priority_id.value,
     tracking:form.elements.tracking_status?.value,help:form.elements.help_needed?.value,
   });
 });

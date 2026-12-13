@@ -142,7 +142,7 @@ async function fixture(route) {
     return send({ id: row.id });
   }
   return send(filtered.filter(row => {
-    if (table === 'daily_todos' || table === 'workspace_preferences' || table === 'quarter_reviews') return own(row);
+    if (table === 'daily_todos' || table === 'workspace_preferences') return own(row);
     if (table === 'workspace_notices') return row.recipient_id === id;
     if (table === 'checkins') return visibleCheckin(row);
     if (table === 'checkin_responses') return tables.checkins.some(checkin =>
@@ -212,26 +212,25 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   assert.equal(await sam.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
-test('A private Sunday draft survives navigation and stays invisible to the partner', async () => {
+test('Sunday drafts stay on the author’s device until published, then both partners see them', async () => {
   const alex = await signIn('alex@example.com', mobile);
   const sam = await signIn('sam@example.com', mobile);
   await openCheckins(alex);
   await alex.locator('#checkin-kind').selectOption('sunday');
-  await alex.getByLabel('How did it go?').fill('A private note about the week.');
-  await alex.getByLabel('Share with my partner').uncheck();
+  await alex.getByLabel('How did it go?').fill('Reflection about this week.');
+  assert.equal(await alex.getByLabel('Share with my partner').count(),0);
   await nav(alex, 'Goals').click();
   await openCheckins(alex);
   assert.equal(await alex.locator('#checkin-kind').inputValue(), 'sunday');
-  assert.equal(await alex.getByLabel('How did it go?').inputValue(), 'A private note about the week.');
-  assert.equal(await alex.getByLabel('Share with my partner').isChecked(), false);
-  await alex.getByRole('button', { name: 'Save check-in' }).click();
-  await section(alex, 'Saved check-ins').getByText('A private note about the week.', { exact: true }).waitFor();
+  assert.equal(await alex.getByLabel('How did it go?').inputValue(), 'Reflection about this week.');
   await openCheckins(sam);
   await sam.getByRole('button', { name: 'Refresh' }).click();
   await section(sam, 'Saved check-ins').waitFor();
-  assert.equal(await sam.getByText('A private note about the week.', { exact: true }).count(), 0);
-  assert.equal(await sam.evaluate(() => Object.keys(localStorage).filter(key=>key.startsWith('better-weekly-offline:week:'))
-    .some(key=>localStorage.getItem(key).includes('A private note about the week.'))),false);
+  assert.equal(await sam.getByText('Reflection about this week.', { exact: true }).count(), 0);
+  await alex.getByRole('button', { name: 'Save check-in' }).click();
+  await section(alex, 'Saved check-ins').getByText('Reflection about this week.', { exact: true }).waitFor();
+  await sam.getByRole('button', { name: 'Refresh' }).click();
+  await section(sam, 'Saved check-ins').getByText('Reflection about this week.', { exact: true }).waitFor();
 });
 
 test('Invite signup rejects the wrong code, keeps the form, then signs the invited user in', async () => {
@@ -531,7 +530,7 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   assert.equal(await alex.getByLabel('How did it go?').evaluate(input=>input.validationMessage),'Enter a value before saving.');
 });
 
-test('Quarter review has real period navigation, private reflection, and full-quarter progress', async()=>{
+test('Quarter review has real period navigation, shared reflection, and full-quarter progress', async()=>{
   const alex=await signIn('alex@example.com',{width:320,height:740});
   const sam=await signIn('sam@example.com',{width:320,height:740});
   const {quarterStart,lagosWeek,moveDays}=await import('../app/week.js');
@@ -547,13 +546,13 @@ test('Quarter review has real period navigation, private reflection, and full-qu
     await recap.getByText('See priorities and blockers').click();
     await recap.getByText('Earlier quarter evidence',{exact:true}).waitFor();
     await alex.getByRole('button',{name:'Open reflection',exact:true}).click();
-    await alex.getByLabel('Progress',{exact:true}).fill('Quarterly private fixture');
+    await alex.getByLabel('Progress',{exact:true}).fill('Published quarterly fixture');
     await alex.getByRole('button',{name:'Save review',exact:true}).click();
     await alex.getByRole('button',{name:'Open shared plan',exact:true}).waitFor();
     await sam.goto(new URL('#quarter/'+quarter,sam.url()).href);
     await sam.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
-    assert.equal(await sam.getByText('Quarterly private fixture',{exact:true}).count(),0);
-    assert.equal(await sam.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('better-weekly-offline:week:')).some(k=>localStorage.getItem(k).includes('Quarterly private fixture'))),false);
+    await sam.getByText('Published quarterly fixture',{exact:true}).waitFor();
+    assert.equal(await sam.getByLabel('Progress',{exact:true}).inputValue(),'');
     const next=await alex.getByRole('link',{name:'Next quarter ›',exact:true}).getAttribute('href');
     await alex.getByRole('link',{name:'Next quarter ›',exact:true}).click();
     await alex.waitForURL('**/'+next.split('/').at(-1));

@@ -14,7 +14,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [ ] **006. Signed-out access.** Open a saved deep link and request the underlying data while signed out. Workspace details stay hidden behind sign-in.
 - [ ] **007. Workspace isolation.** Sign in with a third test account and verify reads and mutations against another workspace are denied, even with a valid record ID.
 - [ ] **008. Shared goal access.** Both partners can read all goals and priorities in their workspace. Ownership governs edits and cannot be reassigned through the app.
-- [ ] **009. Private reflection access.** The owner can open a private reflection. Its contents are absent from the other partner’s app, responses, inbox, and review data.
+- [ ] **009. Published reflection access.** Both members can read published reflections in their workspace. Only the author can edit them; other workspaces cannot access them.
 - [x] **010. Private to-do access.** The partner cannot list, search, open, or modify the owner’s daily to-dos or their completion history.
 
 ## Goal hierarchy and weekly priorities
@@ -39,7 +39,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [ ] **025. Midweek check-in.** Save an on-track update and a blocked update with the help needed. Verify the partner can read the appropriate detail and open the related priority.
 - [ ] **026. Friday review.** Complete Friday’s review and verify unfinished priorities lead to a clear next action without marking them done.
 - [ ] **027. Sunday reflection first.** Each person can write and save their own reflection before moving to the partner discussion and planning step.
-- [x] **028. Reflection visibility control.** Save a shared reflection, change it to private, then share it again. Verify visibility changes on the partner account after sync.
+- [x] **028. Reflection publishing.** Unsaved check-in drafts remain on the author’s device. Saving makes the reflection visible to both partners, with no private publishing option.
 - [ ] **029. Draft survival.** Enter a check-in draft, open a related priority, return, and reload the same tab. The unsaved text remains available there and never appears in the partner account.
 - [ ] **030. WhatsApp handoff.** Open the discussion link from a phone with WhatsApp installed and one with only the website available. The intended contact opens without attaching private content.
 
@@ -136,7 +136,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 
 ## Verification evidence
 
-The checked rows use the browser suite with two isolated accounts or the PostgreSQL test suite with separate database identities. Browser and database tests cover navigation at 320 CSS pixels, private to-do and reflection access, plan revisions and stale agreement, carry-forward, request-specific inbox clearing, quarterly adjustments, reminder timing, offline edits and version recovery. The production browser test checks reopening the cached app shell while offline.
+The checked rows use the browser suite with two isolated accounts or the PostgreSQL test suite with separate database identities. Browser and database tests cover navigation at 320 CSS pixels, private to-do access and shared reflection publishing, plan revisions and stale agreement, carry-forward, request-specific inbox clearing, quarterly adjustments, reminder timing, offline edits and version recovery. The production browser test checks reopening the cached app shell while offline.
 
 - Run `npm ci`, `npm test`, and `npm run build` from a clean checkout for the current revision.
 - The hosted in-app scheduler runs once per minute and its run status was verified. Calendar export uses the selected Lagos time, the one-off date and a dated deep link. Import behavior on a physical device remains open.

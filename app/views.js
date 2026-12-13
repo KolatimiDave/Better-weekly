@@ -159,7 +159,7 @@ function listCheckins(state) {
   return items.map(entry => {
     const replies = state.data.responses.filter(item => item.checkin_id === entry.id);
     return '<article class="saved-checkin"><div class="row"><h3>' + escape(checkinKinds[entry.kind]) + '</h3>' +
-      badge(who(state, entry) + (entry.shared ? '' : ' · Private')) + '</div>' +
+      badge(who(state, entry)) + '</div>' +
       '<p class="preserve">' + escape(entry.body) + '</p>' +
       (entry.tracking_status === 'blocked' ? badge('Blocked','warm') : '') +
       (entry.help_needed ? caption('Help needed · ' + entry.help_needed) : '') +
@@ -182,8 +182,7 @@ export function checkins(state) {
     field('Related priority','<select name="priority_id">' + option('','None') +
       thisWeek(state).map(item=>option(item.id,item.title,item.id===draft.priorityId)).join('') + '</select>') +
     field('How did it go?', '<textarea name="body" required maxlength="2000">' + escape(draft.body) + '</textarea>') +
-    '<label class="checkbox"><input type="checkbox" name="shared"' + (draft.shared ? ' checked' : '') +
-    '> Share with my partner</label>';
+    caption('Both partners can read this check-in once you save it. Unsaved drafts stay on this device.');
   const kind = draft.kind;
   const whatsapp = state.data.preferences?.whatsapp;
   const handoff = whatsapp ? '<a class="btn quiet" href="https://wa.me/' + escape(whatsapp) +
@@ -402,7 +401,7 @@ export function quarter(state) {
     button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
   const spot='<section class="focus-card" aria-labelledby="quarter-focus-title"><div><p class="eyebrow">Your next step</p><h2 id="quarter-focus-title">'+
     (own?'Plan next quarter together':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
-    (own?'Agree on a shared activity and record any goal adjustments.':'Review your recorded progress and write a reflection that only you can see.')+'</p></div>'+
+    (own?'Agree on a shared activity and record any goal adjustments.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
     button(own?'Open shared plan':'Open reflection','data-action="'+(own?'open-quarter-plan':'open-quarter-review')+'"','focus-action')+'</section>';
   const count='<div class="review-metrics">'+[[done.length,'Completed'],[open.length,'Open'],[blocked.length,'Of those, blocked']].map(([n,l])=>
     '<div><p class="metric">'+n+'</p>'+caption(l)+'</div>').join('')+'</div>';
@@ -410,18 +409,20 @@ export function quarter(state) {
     (done.length?'<h3>Completed</h3>'+done.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+'</a>').join(''):'')+
     (open.length?'<h3>Still open</h3>'+open.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker||statusLabels[item.status])+'</a>').join(''):'')+'</details>':
     caption('No priorities recorded for your account in this quarter.');
-  const reflection='<details id="quarter-draft" class="panel week-disclosure"><summary><span>Private reflection'+caption(own?'Saved · Only you':'Only you')+
+  const reflection='<details id="quarter-draft" class="panel week-disclosure"><summary><span>Your reflection'+caption(own?'Published · Shared with partner':'Shared with partner when saved')+
     '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary>'+
-    form('quarter-review',field('Progress',textArea('progress',own?.progress,2000))+
+    caption('Your partner can read your reflection after you save it.')+form('quarter-review',field('Progress',textArea('progress',own?.progress,2000))+
       field('Lessons',textArea('lessons',own?.lessons,2000))+
       field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')+'</details>';
+  const partnerReview=state.data.reviews.find(item=>item.owner_id!==state.user.id && item.period===period);
+  const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons','adjustment'].map((key,index)=>'<h3>'+['Progress','Lessons','Goal adjustments'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):caption('No reflection published yet.'))+'</section>';
   const shared='<details id="quarter-plan" class="panel week-disclosure"><summary><span>Shared plan'+caption(plan?planStatus(state,plan):'No proposal yet')+
     '</span><span class="disclosure-arrow" aria-hidden="true">›</span></summary><h3>Goal decisions</h3>'+goalDecisionCard(state)+
     '<h3 class="quarter-subhead">Next quarter’s shared activity</h3>'+planCard(state,'quarterly',next)+'</details>';
   return heading('Quarterly review',label)+reviewNav(state,'quarter')+pager+spot+
     '<section class="panel review-overview"><h2>Your recorded progress</h2>'+count+
     (state.data.quarterPriorities==null?caption('Full quarter history is not available in this cached view. Reconnect to refresh.'):'')+evidence+
-    '</section><div class="quarter-stack">'+reflection+shared+'</div>';
+    '</section><div class="quarter-stack">'+reflection+partnerReflection+shared+'</div>';
 }
 
 export function wrapped(state) {
