@@ -1,9 +1,9 @@
+import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
-import { moveDays, moveWeek, summarize, weekLabel } from './week.js';
+import { moveDays, moveWeek, proposerPosition, quarterStart, summarize, weekLabel } from './week.js';
 
-const labels = { week: 'Week', todos: 'To-do', goals: 'Goals', checkins: 'Check-ins', progress: 'Progress' };
-const statusLabels = { on_track: 'On track', blocked: 'Blocked', done: 'Done' };
+const statusLabels = { on_track: 'On track', blocked: 'Blocked', done: 'Done', carried: 'Carried forward', dropped: 'Dropped', broken_down: 'Broken down' };
 const checkinKinds = { wednesday: 'Wednesday · Midweek', friday: 'Friday · Review', sunday: 'Sunday · Reflection' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -22,7 +22,11 @@ const form = (name, fields, buttonLabel) => '<form data-form="' + name + '">' + 
 const titleInput = '<input name="title" required maxlength="160">';
 const statusClass = { on_track: '', blocked: 'warm', done: 'green' };
 const badge = (text, style = '') => '<span class="badge ' + style + '">' + escape(text) + '</span>';
-const who = (state, item) => item.owner_id === state.user.id ? 'You' : 'Partner';
+const partnerName = state => state.data?.partner?.name || 'Partner';
+const who = (state, item) => item.owner_id === state.user.id ? 'You' : partnerName(state);
+const link = (label, route, style = 'quiet') => '<a class="btn ' + style + '" href="#' + escape(route) + '">' + escape(label) + '</a>';
+const hidden = (name, value) => '<input type="hidden" name="' + name + '" value="' + escape(value) + '">';
+const countUnread = state => state.data?.notices?.filter(item => !item.read_at).length ?? 0;
 const thisWeek = ({ data, week }) => data.priorities.filter(item => item.week_start === week);
 
 export function signIn(text = 'A private workspace for you and your partner.', enabled = true) {
@@ -49,14 +53,15 @@ export function signUp() {
 }
 
 export function shell(state, current, content, dateLabel = weekLabel) {
-  const nav = Object.entries(labels).map(([id, label]) => '<a href="#' + id + '"' +
-    (id === current ? ' aria-current="page"' : '') + '>' + label + '</a>').join('');
+  const nav = navigation(current, countUnread(state));
   return '<div class="layout"><aside class="sidebar"><a class="brand" href="#week">' + brand +
     '</a><nav aria-label="Main navigation">' + nav + '</nav></aside><div class="workspace"><header class="topbar">' +
     '<a class="brand mobile-brand" href="#week">' + brand + '</a><span class="desktop-date">' + escape(dateLabel(state.week)) +
-    '</span><div class="account">' + installButton + '<span class="account-name">' +
-    escape(state.data?.membership.display_name ?? 'Your account') + '</span>' + button('Sign out', 'data-action="signout"', 'text') + '</div></header><main id="content" tabindex="-1">' +
-    content + '</main></div></div>';
+    '</span><details class="profile"><summary><span class="avatar" aria-hidden="true">' +
+    escape(state.data?.membership.display_name?.[0] ?? 'A') + '</span><span class="account-name">' +
+    escape(state.data?.membership.display_name ?? 'Account') + '</span></summary><div class="profile-menu">' +
+    link('Settings', 'settings', 'text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
+    '</div></details></header><main id="content" tabindex="-1">' + content + '</main></div></div>';
 }
 
 function weekControls() {
@@ -71,19 +76,19 @@ function taskList(state, tasks) {
   return '<ul class="task-list">' + tasks.map(item => {
     const goal = state.data.monthly.find(goal => goal.id === item.monthly_goal_id);
     const actionAttrs = 'data-action="status" data-id="' + escape(item.id) + '" data-value="';
-    const action = who(state, item) === 'You' ? '<div class="actions">' +
+    const action = who(state, item) === 'You' && item.slot != null ? '<div class="actions">' +
       (item.status === 'done' ? button('Reopen', actionAttrs + 'on_track"', 'text') :
         button('Mark done', actionAttrs + 'done"', 'quiet') +
         button(item.status === 'blocked' ? 'Unblock' : 'Mark blocked',
           actionAttrs + (item.status === 'blocked' ? 'on_track' : 'blocked') + '"', 'text')) + '</div>' : '';
-    return '<li><div><strong>' + escape(item.title) + '</strong>' +
+    return '<li><div><a class="priority-title" href="#priority/' + escape(item.id) + '"><strong>' + escape(item.title) + '</strong></a>' +
       caption(goal?.title ?? '') + '</div>' + badge(statusLabels[item.status], statusClass[item.status]) + action + '</li>';
   }).join('') + '</ul>';
 }
 
 export function weekPage(state) {
   const tasks = thisWeek(state);
-  const own = tasks.filter(item => item.owner_id === state.user.id);
+  const own = tasks.filter(item => item.owner_id === state.user.id && item.slot != null);
   const monthly = state.data.monthly.filter(item => item.owner_id === state.user.id &&
     [state.week.slice(0, 7), moveDays(state.week, 6).slice(0, 7)].includes(item.month.slice(0, 7)));
   let add = caption('All three priority slots are used.');
@@ -93,17 +98,29 @@ export function weekPage(state) {
       field('Monthly goal', '<select name="monthly" required>' + monthly.map(item => option(item.id, item.title)).join('') + '</select>'),
       'Add priority') + '</details>' : '<a class="btn quiet" href="#goals">Set a monthly goal</a>';
   }
-  return heading('This week', weekLabel(state.week)) + weekControls() + '<div class="split">' +
-    panel('Your priorities', taskList(state, own) + add) +
-    panel('Partner’s priorities', taskList(state, tasks.filter(item => item.owner_id !== state.user.id))) +
-    panel('Weekly check-ins', '<a class="btn quiet" href="#checkins">Open check-ins</a>') + '</div>';
+  const plan = findPlan(state, 'weekly', state.week);
+  const tabs = scopeTabs(state,'week-scope',state.weekScope ?? 'own',false);
+  const archived = tasks.filter(item => item.slot == null);
+  const showOwn = state.weekScope !== 'partner';
+  return heading('This week', weekLabel(state.week)) + weekControls() +
+    '<div class="week-layout"><section class="panel"><h2>Priorities</h2>' + tabs +
+    (showOwn ? taskList(state, own) + add : taskList(state, tasks.filter(item => item.owner_id !== state.user.id && item.slot != null))) +
+    (archived.length ? '<details><summary>Priority history</summary>' + taskList(state, archived) + '</details>' : '') +
+    '</section><div class="week-side">' + panel('Together', '<a class="schedule-link" href="#activity/' + state.week +
+      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '</a>') +
+    panel('Your habit', habitCard(state)) + panel('Weekly schedule', Object.entries(checkinKinds).map(([kind, title]) =>
+      '<a class="schedule-link" href="#checkins/' + state.week + '/' + kind + '"><strong>' + escape(title) + '</strong>' +
+      caption(formatDate(checkinDate(state,kind))) + '</a>').join('') +
+      link('Open check-ins','checkins/' + state.week,'text')) + '</div></div>';
 }
 
 export function goals(state) {
   const annual = state.data.annual.filter(item => item.owner_id === state.user.id);
-  return heading('Goals', 'Annual goals and the monthly steps toward them') +
+  const scope = state.goalScope ?? 'together';
+  const scoped = state.data.annual.filter(item => scope === 'together' || (scope === 'own') === (item.owner_id === state.user.id));
+  return heading('Goals', 'Annual goals and the monthly steps toward them') + scopeTabs(state,'goal-scope',scope,true) +
     '<div class="split">' +
-    panel('Goal path', state.data.annual.map(item => '<div class="goal"><strong>' + escape(item.title) +
+    panel('Goal path', scoped.map(item => '<div class="goal"><strong>' + escape(item.title) +
       '</strong> ' + badge(who(state, item)) + caption(item.year) + '<ul>' +
       state.data.monthly.filter(goal => goal.annual_goal_id === item.id)
         .map(goal => '<li>' + escape(goal.title) + ' <span class="caption">' + escape(goal.month.slice(0, 7)) + '</span></li>').join('') +
@@ -124,6 +141,7 @@ function listCheckins(state) {
     return '<article class="saved-checkin"><div class="row"><h3>' + escape(checkinKinds[entry.kind]) + '</h3>' +
       badge(who(state, entry) + (entry.shared ? '' : ' · Private')) + '</div>' +
       '<p class="preserve">' + escape(entry.body) + '</p>' +
+      (entry.priority_id ? link('Open linked priority','priority/' + entry.priority_id,'text') : '') +
       replies.map(reply => '<div class="reply">' + caption(reply.author_id === state.user.id ? 'Your response' : 'Partner response') +
         '<p class="preserve">' + escape(reply.body) + '</p></div>').join('') +
       (entry.owner_id !== state.user.id ? form('response',
@@ -136,16 +154,26 @@ export function checkins(state) {
   const draft = readCheckinForm(state);
   const fields = field('Check-in', '<select id="checkin-kind" name="kind">' +
     Object.entries(checkinKinds).map(([id, label]) => option(id, label, id === draft.kind)).join('') + '</select>') +
+    field('Related priority','<select name="priority_id">' + option('','None') +
+      thisWeek(state).map(item=>option(item.id,item.title,item.id===draft.priorityId)).join('') + '</select>') +
     field('How did it go?', '<textarea name="body" required maxlength="2000">' + escape(draft.body) + '</textarea>') +
     '<label class="checkbox"><input type="checkbox" name="shared"' + (draft.shared ? ' checked' : '') +
     '> Share with my partner</label>';
+  const kind = draft.kind;
+  const whatsapp = state.data.preferences?.whatsapp;
+  const handoff = whatsapp ? '<a class="btn quiet" href="https://wa.me/' + escape(whatsapp) +
+    '" target="_blank" rel="noopener noreferrer">Discuss on WhatsApp</a>' : link('Add a WhatsApp number','settings','text');
+  const dates = form('schedule',hidden('kind',kind) + field('Move this week only',
+    '<input type="date" name="date" min="' + state.week + '" max="' + moveDays(state.week,6) +
+    '" value="' + checkinDate(state,kind) + '" required>'),'Save date');
   return heading('Check-ins', weekLabel(state.week)) + weekControls() + '<div class="split">' +
     panel('Your check-in', form('checkin', fields, 'Save check-in')) +
-    panel('Saved check-ins', listCheckins(state)) + '</div>';
+    panel('Saved check-ins', listCheckins(state)) + panel('Weekly discussion',handoff) +
+    panel('One-off schedule change',dates) + '</div>';
 }
 
 export function progress(state) {
-  const labels = { own: 'You', partner: 'Partner', together: 'Together' };
+  const labels = { own: 'You', partner: partnerName(state), together: 'Together' };
   const current = summarize(thisWeek(state), state.user.id, state.scope);
   const scopes = '<div class="segment" role="group" aria-label="Whose progress">' +
     Object.entries(labels).map(([id, label]) => button(label,
@@ -156,9 +184,13 @@ export function progress(state) {
       (stats.count ? '<progress aria-label="Priorities completed" max="' + stats.count + '" value="' + stats.complete + '"></progress>' : '<span></span>') +
       '<strong>' + stats.complete + ' / ' + stats.count + '</strong></div>';
   }).join('');
-  return heading('Progress and blockers', weekLabel(state.week)) + scopes + weekControls() + '<div class="split">' +
+  return heading('Progress and blockers', weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() + '<div class="split">' +
     panel('This week', '<p class="metric">' + current.complete + ' of ' + current.count + '</p>' + caption('Priorities completed')) +
-    panel('Open blockers', current.blocked.map(item => '<p>' + escape(item.title) + '</p>').join('') || caption('No open blockers in this view.')) +
+    (state.scope === 'together' ? panel('Shared activities', caption(state.data.plans.filter(item =>
+      item.timeline === 'weekly' && item.period === state.week && item.state === 'completed').length + ' completed this week')) : '') +
+    panel('Open blockers', current.blocked.map(item => '<a class="schedule-link" href="#priority/' + escape(item.id) + '">' +
+      escape(item.title) + caption(item.blocker) + '</a>').join('') || caption('No open blockers in this view.')) +
+    panel('Recurring blockers', blockers(state)) +
     panel('Weekly follow-through', history) + '</div>';
 }
 
@@ -207,4 +239,199 @@ export function todos(state) {
   return heading('Daily to-do', 'Only visible to you') + '<div class="split">' +
     panel('Open', capture + (open.length ? todoItems(open) : '<div class="todo-empty">' + caption('No open to-dos.') + '</div>')) +
     panel('History', controls + '<div id="todo-history">' + todoHistory(state) + '</div>') + '</div>';
+}
+
+function scopeTabs(state, action, scope, combined) {
+  const choices = [['own','You'],['partner',partnerName(state)],['together','Together']];
+  return '<div class="segment" role="group" aria-label="Whose items">' + choices.slice(0,combined ? 3 : 2)
+    .map(([id,label]) => button(label,'data-action="' + action + '" data-value="' + id + '" aria-pressed="' +
+      (scope === id) + '"','quiet')).join('') + '</div>';
+}
+
+const formatDate = value => new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'})
+  .format(new Date(value + 'T00:00:00Z'));
+const findPlan = (state, timeline, period) => state.data.plans.find(item => item.timeline === timeline && item.period === period);
+const checkinDate = (state, kind) => state.data.schedule.find(item => item.kind === kind)?.scheduled_for ??
+  moveDays(state.week,{wednesday:2,friday:4,sunday:6}[kind]);
+const nextQuarter = value => quarterStart(moveDays(value, 100));
+const stage = (state, item) => item.proposer === state.user.id ? 'You' : partnerName(state);
+const proposerText = state => state.data.partner.position === proposerPosition(state.week) ?
+  'Your turn to propose' : partnerName(state) + ' proposes';
+const actionForm = (action, fields, label) => form('workspace-action',hidden('action',action) + fields,label);
+const textArea = (name, value, max=1000, required=false) => '<textarea name="' + name + '" maxlength="' + max + '"' +
+  (required ? ' required' : '') + '>' + escape(value) + '</textarea>';
+
+function planStatus(state, plan) {
+  if (plan.state === 'completed') return 'Completed together';
+  if (plan.state === 'agreed') return 'Agreed by both';
+  if (plan.state === 'suggested') return plan.proposer === state.user.id ? 'Review the suggested change' : 'Waiting for ' + partnerName(state);
+  return plan.proposer === state.user.id ? 'Waiting for ' + partnerName(state) : 'Your response is needed';
+}
+
+function planCard(state, timeline, period) {
+  const plan = findPlan(state,timeline,period);
+  const context = hidden('timeline',timeline) + hidden('period',period) + hidden('revision',plan?.revision ?? 0);
+  const isProposer = plan ? plan.proposer === state.user.id :
+    timeline === 'quarterly' || state.data.partner.position === proposerPosition(period);
+  const propose = actionForm('propose',context +
+    field('Activity','<input name="title" required maxlength="160" value="' + escape(plan?.title) + '">') +
+    field('Date','<input name="date" type="date" min="' + period + '" max="' +
+      moveDays(timeline === 'weekly' ? moveWeek(period,1) : nextQuarter(period),-1) + '" value="' + escape(plan?.scheduled_for) + '">') +
+    field('Time','<input name="time" type="time" value="' + escape(plan?.scheduled_time?.slice(0,5)) + '">') +
+    field('Note',textArea('note',plan?.note)),plan ? 'Save revised plan' : 'Propose activity');
+  if (!state.data.partner.name) return caption('Your partner needs to join before you can make a shared plan.');
+  if (!plan) return isProposer ? propose : caption(proposerText(state));
+  const previous = plan.last_agreed && !['agreed','completed'].includes(plan.state)
+    ? '<div class="previous-plan"><strong>Last agreed plan</strong>' + caption(plan.last_agreed.title) +
+      (plan.last_agreed.date ? caption(formatDate(plan.last_agreed.date)) : '') + '</div>' : '';
+  const respond = !isProposer && plan.state === 'pending' ? actionForm('agree',context,'Agree to this plan') : '';
+  const suggest = !isProposer && ['pending','agreed'].includes(plan.state) ?
+    '<details><summary>Suggest a change</summary>' + actionForm('suggest',context +
+      field('What should change?',textArea('note','',1000,true)),'Send suggestion') + '</details>' : '';
+  const settle = plan.state === 'suggested' ? caption(plan.suggestion) + actionForm(
+    isProposer ? 'keep' : 'withdraw',context,isProposer ? 'Keep current plan' : 'Withdraw suggestion') : '';
+  const revise = isProposer && plan.state !== 'completed' ? '<details><summary>Revise proposal</summary>' + propose + '</details>' : '';
+  const complete = timeline === 'weekly' && ['agreed','completed'].includes(plan.state)
+    ? actionForm(plan.state === 'agreed' ? 'complete' : 'undo',context,
+      plan.state === 'agreed' ? 'Mark complete' : 'Undo completion') : '';
+  return badge(planStatus(state,plan),plan.state === 'completed' ? 'green' : '') +
+    '<h3 class="plan-title">' + escape(plan.title) + '</h3>' +
+    caption([plan.scheduled_for ? formatDate(plan.scheduled_for) : 'No date set',plan.scheduled_time?.slice(0,5)].filter(Boolean).join(' · ')) +
+    caption('Proposed by ' + stage(state,plan)) + (plan.note ? '<p class="preserve">' + escape(plan.note) + '</p>' : '') +
+    previous + respond + suggest + settle + revise + complete;
+}
+
+export function activity(state) {
+  return heading('Shared activity',weekLabel(state.week)) + link('Back to week','week/' + state.week,'text') +
+    panel('Your plan together',planCard(state,'weekly',state.week)) +
+    caption(state.data.partner.position === proposerPosition(moveWeek(state.week,1))
+      ? 'You propose next week.' : partnerName(state) + ' proposes next week.');
+}
+
+function habitCard(state) {
+  const habit = state.data.habits.find(item => item.owner_id === state.user.id);
+  const other = state.data.habits.find(item => item.owner_id !== state.user.id);
+  const ticks = (item, interactive) => '<div class="habit-days" aria-label="Daily habit ticks">' +
+    ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((day,index) => {
+      const checked = Boolean(item.ticks & (1 << index));
+      return interactive ? button(day.slice(0,2),'data-action="habit-tick" data-id="' + escape(item.id) +
+        '" data-value="' + index + '" aria-label="' + day + '" aria-pressed="' + checked + '"','quiet') :
+        '<span class="' + (checked ? 'ticked' : '') + '" aria-label="' + day + (checked ? ' completed' : ' open') + '">' + day.slice(0,2) + '</span>';
+    }).join('') + '</div>';
+  return (habit ? '<h3>' + escape(habit.title) + '</h3>' + ticks(habit,true) : caption('Choose one habit to practise this week.')) +
+    '<details><summary>' + (habit ? 'Rename habit' : 'Set your habit') + '</summary>' +
+    form('habit',field('Habit','<input name="title" required maxlength="160" value="' + escape(habit?.title) + '">'),'Save habit') + '</details>' +
+    (other ? '<h3>' + escape(partnerName(state) + ' · ' + other.title) + '</h3>' + ticks(other,false) : '');
+}
+
+function reviewNav(state, current) {
+  return '<nav class="review-nav" aria-label="Review sections">' +
+    [['progress','Progress'],['quarter','Quarterly review'],['wrapped','Review Wrapped']]
+      .map(([id,label]) => '<a href="#' + id + '/' + state.week + '"' + (current === id ? ' aria-current="page"' : '') + '>' +
+        escape(label) + '</a>').join('') + '</nav>';
+}
+
+function blockers(state) {
+  const reasons = new Map();
+  for (const item of state.data.priorities) {
+    if (state.scope !== 'together' && (state.scope === 'own') !== (item.owner_id === state.user.id)) continue;
+    const label = item.blocker?.trim();
+    if (!label) continue;
+    const key = item.owner_id + ':' + label.toLowerCase();
+    const info = reasons.get(key) ?? { label, dates:new Set(), item };
+    info.dates.add(item.week_start);
+    reasons.set(key,info);
+  }
+  const recurring = [...reasons.values()].filter(entry => entry.dates.size > 1);
+  return recurring.length ? recurring.map(entry => '<a class="schedule-link" href="#priority/' + escape(entry.item.id) +
+    '">' + escape(entry.label) + caption(entry.dates.size + ' weeks · ' + who(state,entry.item)) + '</a>').join('') :
+    caption('No recurring blockers recorded.');
+}
+
+export function quarter(state) {
+  const period = state.reviewPeriod ?? quarterStart(state.week);
+  const next = nextQuarter(period);
+  const label = 'Q' + Math.ceil(Number(period.slice(5,7)) / 3) + ' ' + period.slice(0,4);
+  const own = state.data.reviews.find(item => item.owner_id === state.user.id && item.period === period);
+  const partner = state.data.reviews.find(item => item.owner_id !== state.user.id && item.period === period);
+  return heading('Quarterly review',label) + reviewNav(state,'quarter') + weekControls() + '<div class="split">' +
+    panel('Your review',form('quarter-review',field('Progress',textArea('progress',own?.progress,2000)) +
+      field('Lessons',textArea('lessons',own?.lessons,2000)) +
+      field('Goal adjustments',textArea('adjustment',own?.adjustment,2000)),'Save review')) +
+    panel(partnerName(state) + '’s review',partner ? [partner.progress,partner.lessons,partner.adjustment].filter(Boolean)
+      .map(entry => '<p class="preserve">' + escape(entry) + '</p>').join('') : caption('No review yet.')) +
+    panel('Next quarter’s shared activity',planCard(state,'quarterly',next)) + '</div>';
+}
+
+export function wrapped(state) {
+  return heading('Review Wrapped','Future feature preview') + reviewNav(state,'wrapped') +
+    panel('A look back together',caption('A future recap will pull from your completed priorities, recurring blockers, and shared activities. Your private reflections stay private.'));
+}
+
+export function inbox(state) {
+  return heading('Inbox',countUnread(state) ? countUnread(state) + ' unread' : 'You’re caught up') +
+    panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
+      '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><strong>' + escape(item.title) + '</strong>' +
+      (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
+      button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
+      (item.read_at ? '' : button('Mark read','data-action="notice-read" data-id="' + escape(item.id) + '"','text')) + '</div></article>'
+    ).join('') : caption('Partner notes and plan responses appear here.'));
+}
+
+export function settings(state) {
+  const prefs = state.data.preferences;
+  const channels = [['in_app','In-app'],['calendar','Calendar'],['push','Phone push'],['email','Email']];
+  return heading('Settings','Your reminder preferences') + '<div class="split">' +
+    panel('Reminders',form('preferences',field('Time in Lagos','<input type="time" name="reminder_time" required value="' +
+      escape(prefs?.reminder_time?.slice(0,5) ?? '19:00') + '">') +
+      '<fieldset><legend>Channels</legend>' + channels.map(([id,label]) =>
+        '<label class="checkbox"><input type="checkbox" name="channels" value="' + id + '"' +
+        ((prefs?.channels ?? ['in_app']).includes(id) ? ' checked' : '') + '> ' + label + '</label>').join('') + '</fieldset>' +
+      caption('Phone and email preferences are saved. Delivery is pending setup.') +
+      field('Partner’s WhatsApp number','<input name="whatsapp" type="tel" inputmode="tel" placeholder="+234…" value="' +
+        escape(prefs?.whatsapp ?? '') + '">'),'Save preferences')) +
+    panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner')) + '</div>';
+}
+
+export function priority(state) {
+  const item = state.data.detail;
+  if (!item) return heading('Priority unavailable','This priority could not be opened.') + link('Back to week','week');
+  const owner = item.owner_id === state.user.id;
+  const monthly = state.data.monthly.find(goal => goal.id === item.monthly_goal_id);
+  const annual = state.data.annual.find(goal => goal.id === monthly?.annual_goal_id);
+  const related = state.data.priorities.filter(task => task.id !== item.id);
+  const id = hidden('id',item.id);
+  let actions = '';
+  if (owner && item.slot != null) {
+    actions = form('priority-edit',id + field('Priority title','<input name="title" required maxlength="160" value="' + escape(item.title) + '">') +
+      field('Monthly goal','<select name="monthly">' + state.data.monthly.filter(goal => goal.owner_id === state.user.id)
+        .map(goal => option(goal.id,goal.title,goal.id === item.monthly_goal_id)).join('') + '</select>') +
+      field('Status','<select name="status">' + ['on_track','blocked','done']
+        .map(status => option(status,statusLabels[status],status === item.status)).join('') + '</select>') +
+      field('Blocker',textArea('blocker',item.blocker)),'Save priority');
+    if (['on_track','blocked'].includes(item.status)) actions += '<details><summary>Unfinished priority</summary>' +
+      actionForm('carry',id,'Carry forward') +
+      actionForm('break_down',id + field('Smaller next step','<input name="title" maxlength="160" required>'),'Break down') +
+      actionForm('drop',id,'Drop priority') + '</details>';
+  }
+  const flag = related.length ? '<details><summary>Suggest a link to another priority</summary>' + actionForm('flag_link',
+    id + field('Related priority','<select name="target" required>' +
+    related.map(task => option(task.id,task.title)).join('') + '</select>'),'Suggest link') + '</details>' : '';
+  const links = state.data.links.filter(entry => [entry.source_id,entry.target_id].includes(item.id) && entry.status !== 'declined').map(entry => {
+    const destination = entry.source_id === item.id ? entry.target_id : entry.source_id;
+    const name = related.find(task => task.id === destination)?.title ?? 'Related priority';
+    return '<div class="inbox-row">' + link(name,'priority/' + destination,'text') + caption(entry.status === 'pending' ? 'Awaiting confirmation' : 'Confirmed link') +
+      (entry.status === 'pending' && entry.owner_id !== state.user.id ?
+        actionForm('confirm_link',hidden('id',entry.id),'Confirm link') +
+        actionForm('decline_link',hidden('id',entry.id),'Decline link') : '') + '</div>';
+  }).join('');
+  return heading(escape(item.title),[who(state,item),monthly?.title,annual?.title].filter(Boolean).join(' · ')) +
+    '<div class="actions">' + link('Back to week','week/' + item.week_start,'text') +
+    link('Back to Reviews','progress/' + item.week_start,'text') + '</div><div class="split">' +
+    panel('Priority details',badge(statusLabels[item.status]) + (item.blocker ? caption(item.blocker) : '') + actions) +
+    panel('Commitment history',(item.predecessor_id ? link('Previous commitment','priority/' + item.predecessor_id,'text') : '') +
+      (state.data.history.length ? state.data.history.map(entry => '<div class="inbox-row"><strong>' + escape(entry.title) +
+        '</strong>' + caption([statusLabels[entry.status],entry.blocker,completedDate.format(new Date(entry.recorded_at))].filter(Boolean).join(' · ')) +
+        '</div>').join('') : caption('No earlier version.')) + links + flag) +
+    panel('Send a note',actionForm('nudge',id + field('Note',textArea('note','',500,true)),'Send to partner')) + '</div>';
 }

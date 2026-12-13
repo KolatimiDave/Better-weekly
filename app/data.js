@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { moveWeek } from './week.js';
+import { moveDays, moveWeek, quarterStart } from './week.js';
 
 const config = import.meta.env;
 export const supabase = config.VITE_SUPABASE_URL && config.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -11,7 +11,7 @@ function requireData(response) {
   return response.data;
 }
 
-export async function loadWeek(client, userId, start) {
+export async function loadWeek(client, userId, start, priorityId) {
   const membership = requireData(await client.from('workspace_members')
     .select('workspace_id, display_name').eq('user_id', userId).maybeSingle());
   if (!membership) return null;
@@ -26,7 +26,21 @@ export async function loadWeek(client, userId, start) {
   ])).map(requireData);
   const responses = checkins.length ? requireData(await records('checkin_responses')
     .in('checkin_id', checkins.map(item => item.id)).order('created_at')) : [];
-  return { membership, annual, monthly, priorities, checkins, responses, todos };
+  const [partner, habits, schedule, plans, reviews, preferences, notices, links, detail, history] = await Promise.all([
+    workspaceAction(client, 'partner'),
+    records('weekly_habits').eq('week_start', start).then(requireData),
+    records('schedule_overrides').eq('week_start', start).then(requireData),
+    records('shared_plans').gte('period', [moveWeek(start, -3), quarterStart(start)].sort()[0])
+      .lte('period', quarterStart(moveDays(quarterStart(start),100))).then(requireData),
+    records('quarter_reviews').eq('period', quarterStart(start)).then(requireData),
+    records('workspace_preferences').maybeSingle().then(requireData),
+    records('workspace_notices').order('created_at', { ascending: false }).limit(100).then(requireData),
+    records('priority_links').then(requireData),
+    priorityId ? records('weekly_priorities').eq('id', priorityId).maybeSingle().then(requireData) : null,
+    priorityId ? records('priority_history').eq('priority_id', priorityId).order('recorded_at', { ascending: false }).then(requireData) : [],
+  ]);
+  return { membership, annual, monthly, priorities, checkins, responses, todos, partner, habits, schedule,
+    plans, reviews, preferences, notices, links, detail, history };
 }
 
 async function loadTodos(client, workspace, owner) {
@@ -60,4 +74,8 @@ export async function redeemInvite(client, signup) {
   if (data?.created) return;
   const response = await error?.context?.json?.().catch(() => null);
   throw Object.assign(new Error('Invite signup failed'), { code: response?.code });
+}
+
+export async function workspaceAction(client, action, payload = {}) {
+  return requireData(await client.rpc('workspace_action', { action, payload }));
 }

@@ -14,11 +14,13 @@ function writeDrafts(drafts) {
 
 export function readCheckinForm(state) {
   const page = readDrafts()[draftKey(state)] ?? { kind: 'wednesday', edits: {} };
-  const saved = state.data.checkins.find(item => item.owner_id === state.user.id && item.kind === page.kind);
+  const kind = state.routeKind ?? page.kind;
+  const saved = state.data.checkins.find(item => item.owner_id === state.user.id && item.kind === kind);
   return {
-    kind: page.kind,
-    body: page.edits[page.kind]?.body ?? saved?.body ?? '',
-    shared: page.edits[page.kind]?.shared ?? saved?.shared ?? true,
+    kind,
+    body: page.edits[kind]?.body ?? saved?.body ?? '',
+    shared: page.edits[kind]?.shared ?? saved?.shared ?? true,
+    priorityId:page.edits[kind]?.priorityId ?? saved?.priority_id ?? '',
   };
 }
 

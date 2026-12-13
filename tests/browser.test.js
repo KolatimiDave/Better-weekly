@@ -15,6 +15,8 @@ const tables = {
   workspace_members: [...users.values()].map(user => ({
     workspace_id: workspace, user_id: user.id, display_name: user.name,
   })),
+  priority_history: [], weekly_habits: [], schedule_overrides: [], shared_plans: [], quarter_reviews: [],
+  workspace_preferences: [], workspace_notices: [], priority_links: [],
   annual_goals: [], monthly_goals: [], weekly_priorities: [], checkins: [], checkin_responses: [], daily_todos: [],
 };
 let browser;
@@ -78,6 +80,27 @@ async function fixture(route) {
     });
   }
   const id = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url')).sub;
+  if (url.pathname === '/rest/v1/rpc/workspace_action') {
+    const { action, payload } = request.postDataJSON();
+    if (action === 'partner') {
+      const paired = [...users.values()].filter(user => ['Alex','Sam'].includes(user.name));
+      return send({ name: paired.find(user => user.id !== id)?.name, position: id === paired[0].id ? 1 : 2 });
+    }
+    if (action === 'propose') {
+      tables.shared_plans.push({
+        id: randomUUID(), workspace_id: workspace, timeline: payload.timeline,
+        period: payload.period, proposer:id, title:payload.title, state:'pending', revision:1,
+      });
+      return send({});
+    }
+    if (action === 'agree') {
+      const plan = tables.shared_plans.find(item => item.period === payload.period && item.timeline === payload.timeline);
+      plan.state = 'agreed';
+      plan.revision++;
+      return send({});
+    }
+    return send({ message: 'Unhandled test action' },400);
+  }
   const table = url.pathname.split('/').at(-1);
   const records = tables[table];
   const own = row => row.owner_id === id;
@@ -102,7 +125,8 @@ async function fixture(route) {
     return send({ id: row.id });
   }
   return send(filtered.filter(row => {
-    if (table === 'daily_todos') return own(row);
+    if (table === 'daily_todos' || table === 'workspace_preferences') return own(row);
+    if (table === 'workspace_notices') return row.recipient_id === id;
     if (table === 'checkins') return visibleCheckin(row);
     if (table === 'checkin_responses') return tables.checkins.some(checkin =>
       checkin.id === row.checkin_id && visibleCheckin(checkin));
@@ -126,6 +150,10 @@ async function signIn(email, viewport) {
 const desktop = {width: 1152, height: 860};
 const mobile = {width: 375, height: 812};
 const nav = (page, name) => page.getByRole('navigation').getByRole('link', { name, exact: true });
+const openCheckins = async page => {
+  await nav(page,'Week').click();
+  await page.getByRole('link',{name:'Open check-ins',exact:true}).click();
+};
 const section = (page, name) => page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
 
 test('Two accounts complete the weekly loop in a desktop and mobile browser', async () => {
@@ -147,20 +175,21 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   await alex.getByText('Done', { exact: true }).waitFor();
   await nav(sam, 'Week').click();
   await sam.getByRole('button', { name: 'Refresh' }).click();
-  await section(sam, 'Partner’s priorities').getByText('Outline the first article').waitFor();
+  await sam.getByRole('button', { name: 'Alex' }).click();
+  await section(sam, 'Priorities').getByText('Outline the first article').waitFor();
   assert.equal(await sam.getByRole('button', { name: 'Reopen' }).count(), 0);
-  await nav(alex, 'Check-ins').click();
+  await openCheckins(alex);
   await alex.getByLabel('How did it go?').fill('The outline is ready.');
   await alex.getByRole('button', { name: 'Save check-in' }).click();
   await section(alex, 'Saved check-ins').getByText('The outline is ready.', { exact: true }).waitFor();
-  await nav(sam, 'Check-ins').click();
+  await openCheckins(sam);
   await sam.getByRole('button', { name: 'Refresh' }).click();
   await sam.getByLabel('Response', { exact: true }).fill('Let’s talk through the first section.');
   await sam.getByRole('button', { name: 'Send response' }).click();
   await sam.getByText('Let’s talk through the first section.', { exact: true }).waitFor();
   await alex.getByRole('button', { name: 'Refresh' }).click();
   await alex.getByText('Let’s talk through the first section.', { exact: true }).waitFor();
-  await nav(sam, 'Progress').click();
+  await nav(sam, 'Reviews').click();
   await sam.getByRole('button', { name: 'Together' }).click();
   await sam.getByText('1 of 1', { exact: true }).waitFor();
   assert.equal(await sam.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -169,18 +198,18 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
 test('A private Sunday draft survives navigation and stays invisible to the partner', async () => {
   const alex = await signIn('alex@example.com', mobile);
   const sam = await signIn('sam@example.com', mobile);
-  await nav(alex, 'Check-ins').click();
+  await openCheckins(alex);
   await alex.locator('#checkin-kind').selectOption('sunday');
   await alex.getByLabel('How did it go?').fill('A private note about the week.');
   await alex.getByLabel('Share with my partner').uncheck();
   await nav(alex, 'Goals').click();
-  await nav(alex, 'Check-ins').click();
+  await openCheckins(alex);
   assert.equal(await alex.locator('#checkin-kind').inputValue(), 'sunday');
   assert.equal(await alex.getByLabel('How did it go?').inputValue(), 'A private note about the week.');
   assert.equal(await alex.getByLabel('Share with my partner').isChecked(), false);
   await alex.getByRole('button', { name: 'Save check-in' }).click();
   await section(alex, 'Saved check-ins').getByText('A private note about the week.', { exact: true }).waitFor();
-  await nav(sam, 'Check-ins').click();
+  await openCheckins(sam);
   await sam.getByRole('button', { name: 'Refresh' }).click();
   await section(sam, 'Saved check-ins').waitFor();
   assert.equal(await sam.getByText('A private note about the week.', { exact: true }).count(), 0);
@@ -203,7 +232,7 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByLabel('Invite code').fill('od-1839');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('heading', { name: 'This week' }).waitFor();
-  assert.match(await page.locator('.account').innerText(), /Fixture partner/);
+  assert.match(await page.locator('.account-name').innerText(), /Fixture partner/);
 });
 
 test('Daily to-dos move to private history, can be sorted, found, reopened and removed', async () => {
@@ -254,6 +283,7 @@ test('Install app is discoverable before sign-in and offers instructions when no
   assert.equal(await help.isVisible(), false);
   assert.equal(await page.getByRole('button', { name: 'Install app' }).evaluate(button => button === document.activeElement), true);
   const signedIn = await signIn('alex@example.com', { width: 320, height: 720 });
+  await signedIn.locator('.profile summary').click();
   await signedIn.getByRole('button', { name: 'Install app' }).waitFor();
   assert.equal(await signedIn.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
@@ -326,4 +356,27 @@ test('The installed app animates the wordmark, then reveals sign-in', async () =
   });
   await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   assert.equal(await splash.count(), 0);
+});
+
+test('Mobile restores the five prototype tabs and keeps the dated activity reachable', async () => {
+  const alex = await signIn('alex@example.com', {width:320,height:720});
+  const sam = await signIn('sam@example.com', mobile);
+  const tabs = alex.getByRole('navigation', {name:'Main navigation'});
+  assert.deepEqual(await tabs.getByRole('link').allTextContents(),['Week','To-do','Goals','Reviews','Inbox']);
+  assert.equal(await tabs.locator('svg').count(),5);
+  assert.equal(await alex.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  await alex.goto(new URL('#activity/2026-12-07',alex.url()).href);
+  await alex.getByLabel('Activity',{exact:true}).fill('Go for a walk');
+  await alex.getByRole('button',{name:'Propose activity'}).click();
+  await alex.getByText('Waiting for Sam',{exact:true}).waitFor();
+  await sam.goto(new URL('#activity/2026-12-07',sam.url()).href);
+  await sam.getByRole('button',{name:'Agree to this plan'}).click();
+  await sam.getByText('Agreed by both',{exact:true}).waitFor();
+  await sam.getByRole('link',{name:'Back to week'}).click();
+  await sam.getByRole('link',{name:/Go for a walk/}).waitFor();
+  await nav(sam,'Reviews').click();
+  await sam.getByRole('link',{name:'Quarterly review'}).click();
+  await sam.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
+  await nav(sam,'Inbox').click();
+  await sam.getByRole('heading',{name:'Inbox',exact:true}).waitFor();
 });

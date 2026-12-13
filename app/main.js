@@ -1,13 +1,13 @@
 import './install.js';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
-import { loadWeek, redeemInvite, removeTodo, saveRecord, supabase } from './data.js';
+import { loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { saveTodoSort } from './todo.js';
-import { lagosWeek, moveWeek, weekLabel } from './week.js';
-import { checkins, goals, progress, shell, signIn, signUp, todoHistory, todos, weekPage } from './views.js';
+import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel } from './week.js';
+import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, todoHistory, todos, weekPage, wrapped } from './views.js';
 
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
-const pages = { week: weekPage, todos, goals, checkins, progress };
+const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings };
 const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '' };
 let requestVersion = 0;
 let busy = false;
@@ -23,7 +23,7 @@ function message(text, error = false) {
 }
 
 function page() {
-  const name = location.hash.slice(1);
+  const [name] = location.hash.slice(1).split('/');
   return Object.hasOwn(pages, name) ? name : 'week';
 }
 
@@ -40,7 +40,19 @@ function draw() {
   }
 }
 
+function routeContext() {
+  const [screen, reference, kind] = location.hash.slice(1).split('/');
+  if (['week','activity','checkins','progress','quarter','wrapped'].includes(screen) && validDate(reference)) {
+    state.week = screen === 'quarter' && new Date(reference + 'T00:00:00Z').getUTCDay() !== 1
+      ? lagosWeek(new Date(reference + 'T12:00:00Z')) : reference;
+    if (screen === 'quarter') state.reviewPeriod = quarterStart(reference);
+  }
+  state.routeKind = screen === 'checkins' && ['wednesday','friday','sunday'].includes(kind) ? kind : null;
+  return screen === 'priority' && /^[0-9a-f-]{36}$/i.test(reference ?? '') ? reference : undefined;
+}
+
 async function refresh() {
+  const priorityId = routeContext();
   const version = ++requestVersion;
   state.data = null;
   if (!state.user) {
@@ -49,7 +61,7 @@ async function refresh() {
     return;
   }
   try {
-    const [data] = await Promise.all([loadWeek(supabase, state.user.id, state.week), launchReady]);
+    const [data] = await Promise.all([loadWeek(supabase, state.user.id, state.week, priorityId), launchReady]);
     if (version !== requestVersion) return;
     state.data = data;
     draw();
@@ -59,15 +71,22 @@ async function refresh() {
   }
 }
 
-function route() {
+async function route() {
   message('');
-  draw();
+  const oldWeek = state.week;
+  const priorityId = routeContext();
+  if (state.user && (oldWeek !== state.week || ['activity','quarter','inbox'].includes(page()) ||
+      (page() === 'priority' && priorityId !== state.data?.detail?.id))) {
+    await refresh();
+  } else {
+    draw();
+  }
   root.querySelector('main')?.focus({ preventScroll: true });
 }
 
 function nextSlot() {
   const slots = state.data.priorities.filter(item =>
-    item.week_start === state.week && item.owner_id === state.user.id).map(item => item.slot);
+    item.week_start === state.week && item.owner_id === state.user.id && item.slot != null).map(item => item.slot);
   return [1, 2, 3].find(slot => !slots.includes(slot));
 }
 
@@ -99,6 +118,46 @@ async function handleForm(form) {
 
   const shared = { workspace_id: state.data.membership.workspace_id, owner_id: state.user.id };
   switch (mode) {
+    case 'workspace-action': {
+      const payload = Object.fromEntries([...fields].filter(([key,value]) => key !== 'action' && String(value).trim()));
+      await workspaceAction(supabase,field('action'),payload);
+      break;
+    }
+    case 'priority-edit':
+      await saveRecord(supabase,'weekly_priorities',{
+        title:field('title'),monthly_goal_id:field('monthly'),status:field('status'),blocker:field('blocker'),
+      },field('id'));
+      break;
+    case 'habit': {
+      const existing = state.data.habits.find(item => item.owner_id === state.user.id);
+      const values = {title:field('title')};
+      await saveRecord(supabase,'weekly_habits',existing ? values : {
+        ...shared,...values,week_start:state.week,
+      },existing?.id);
+      break;
+    }
+    case 'quarter-review': {
+      const period = state.reviewPeriod ?? quarterStart(state.week);
+      const existing = state.data.reviews.find(item => item.owner_id === state.user.id && item.period === period);
+      const values = {progress:field('progress'),lessons:field('lessons'),adjustment:field('adjustment')};
+      await saveRecord(supabase,'quarter_reviews',existing ? values : {...shared,...values,period},existing?.id);
+      break;
+    }
+    case 'schedule': {
+      const existing = state.data.schedule.find(item => item.kind === field('kind'));
+      const values = {scheduled_for:field('date')};
+      await saveRecord(supabase,'schedule_overrides',existing ? values : {
+        ...shared,...values,kind:field('kind'),week_start:state.week,
+      },existing?.id);
+      break;
+    }
+    case 'preferences': {
+      const existing = state.data.preferences;
+      const values = {reminder_time:field('reminder_time'),channels:fields.getAll('channels'),
+        whatsapp:field('whatsapp').replace(/[+ ()-]/g,'')};
+      await saveRecord(supabase,'workspace_preferences',existing ? values : {...shared,...values},existing?.id);
+      break;
+    }
     case 'todo-add':
       await saveRecord(supabase, 'daily_todos', { ...shared, title: field('title') });
       break;
@@ -127,7 +186,7 @@ async function handleForm(form) {
       break;
     }
     case 'checkin': {
-      const values = { body: field('body'), shared: fields.has('shared') };
+      const values = { body: field('body'), shared: fields.has('shared'), priority_id: field('priority_id') || null };
       const existing = state.data.checkins.find(item => item.owner_id === state.user.id && item.kind === field('kind'));
       await saveRecord(supabase, 'checkins', existing ? values : {
         ...shared, ...values, week_start: state.week, kind: field('kind'),
@@ -168,8 +227,9 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
+    const domainError = /^(Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
     message(signInError ? 'Couldn’t sign in. Check your credentials and connection.' :
-      error.code === '23505' ? 'This week changed in another view. Refresh the week and try again.' :
+      domainError ? error.message : error.code === '23505' ? 'This week changed in another view. Refresh the week and try again.' :
       'Couldn’t save. Your form is still here. Please try again.', true);
   } finally {
     busy = false;
@@ -181,7 +241,13 @@ root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
-  if (action === 'scope') { state.scope = value; draw(); root.querySelector('[data-value="' + value + '"]')?.focus(); return; }
+  const scope = {scope:'scope','week-scope':'weekScope','goal-scope':'goalScope'}[action];
+  if (scope) {
+    state[scope] = value;
+    draw();
+    root.querySelector('[data-action="' + action + '"][data-value="' + value + '"]')?.focus();
+    return;
+  }
   busy = true;
   button.disabled = true;
   try {
@@ -193,8 +259,21 @@ root.addEventListener('click', async event => {
       state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
-      state.week = moveWeek(state.week, Number(value));
+      state.reviewPeriod = null;
+      location.hash = '#' + page() + '/' + moveWeek(state.week, Number(value));
+    } else if (action === 'habit-tick') {
+      const habit = state.data.habits.find(row => row.id === id);
+      if (!habit) return;
+      await saveRecord(supabase,'weekly_habits',{ticks:habit.ticks ^ (1 << Number(value))},id);
       await refresh();
+    } else if (action === 'notice-open' || action === 'notice-read') {
+      const item = state.data.notices.find(row => row.id === id);
+      if (!item) return;
+      if (!item.read_at) await saveRecord(supabase,'workspace_notices',{read_at:new Date().toISOString()},id);
+      if (action === 'notice-open' && /^(week|checkins|activity|priority|quarter)([/a-z0-9-]*)$/.test(item.destination)) {
+        item.read_at = new Date().toISOString();
+        location.hash = '#' + item.destination;
+      } else await refresh();
     } else if (action === 'refresh') {
       await refresh();
     } else if (action === 'status') {
@@ -239,11 +318,10 @@ root.addEventListener('change', async event => {
   }
   if (target.id !== 'checkin-kind') return;
   const kind = event.target.value;
-  const form = event.target.form;
+  state.routeKind = kind;
   saveCheckinDraft(state, kind);
-  const draft = readCheckinForm(state);
-  form.elements.body.value = draft.body;
-  form.elements.shared.checked = draft.shared;
+  draw();
+  root.querySelector('#checkin-kind')?.focus();
 });
 
 root.addEventListener('input', event => {
@@ -253,9 +331,9 @@ root.addEventListener('input', event => {
     return;
   }
   const form = event.target.form;
-  if (form?.dataset.form !== 'checkin' || !['body', 'shared'].includes(event.target.name)) return;
+  if (form?.dataset.form !== 'checkin' || !['body', 'shared', 'priority_id'].includes(event.target.name)) return;
   saveCheckinDraft(state, form.elements.kind.value, {
-    body: form.elements.body.value, shared: form.elements.shared.checked,
+    body: form.elements.body.value, shared: form.elements.shared.checked, priorityId:form.elements.priority_id.value,
   });
 });
 

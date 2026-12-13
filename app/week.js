@@ -30,11 +30,26 @@ export function weekLabel(start) {
 }
 
 export function summarize(priorities, userId, scope) {
-  const items = priorities.filter(({ owner_id }) => scope === 'together' ||
-    (scope === 'own' ? owner_id === userId : owner_id !== userId));
+  const items = priorities.filter(({ owner_id, status }) => status !== 'dropped' && (scope === 'together' ||
+    (scope === 'own' ? owner_id === userId : owner_id !== userId)));
   return {
     count: items.length,
     complete: items.filter(({ status }) => status === 'done').length,
     blocked: items.filter(({ status }) => status === 'blocked'),
   };
+}
+
+export function quarterStart(date) {
+  const month = Number(date.slice(5, 7));
+  return date.slice(0, 4) + '-' + String(month - (month - 1) % 3).padStart(2, '0') + '-01';
+}
+
+export function proposerPosition(start) {
+  const weeks = (Date.parse(start) - Date.parse('2026-12-07')) / 604800000;
+  return ((weeks % 2 + 2) % 2) + 1;
+}
+
+export function validDate(value) {
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value ?? '') &&
+    Number.isFinite(Date.parse(value)) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
 }

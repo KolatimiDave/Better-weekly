@@ -28,6 +28,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/003_auth_metadata_signup.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/004_daily_todos.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/005_short_invites.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/006_workspace_flows.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -183,4 +184,47 @@ test('Only the service can check an invite and at most five guesses are admitted
   assert.equal(await verify(email, good), invite);
   const result = await db.query('select attempt_count from workspace_invites where id=$1', [invite]);
   assert.equal(result.rows[0].attempt_count, 1);
+});
+
+test('Shared plan revisions and inbox entries follow a two-person agreement', async () => {
+  const call = (user, action, data) => asUser(user, 'select public.workspace_action($1,$2) as result', [action,data]);
+  const intent = {timeline:'weekly',period:'2026-12-07'};
+  await assert.rejects(call(sam,'propose',{...intent,revision:0,title:'Wrong turn'}),/turn/);
+  await call(alex,'propose',{...intent,revision:0,title:'Cook dinner'});
+  const [started] = await asUser(sam,'select revision,state from shared_plans');
+  assert.deepEqual(started,{revision:1,state:'pending'});
+  assert.equal((await asUser(sam,"select id from workspace_notices where destination='activity/2026-12-07'")).length,1);
+  await call(sam,'suggest',{...intent,revision:1,note:'Start earlier'});
+  await assert.rejects(call(sam,'agree',{...intent,revision:1}),{code:'40001'});
+  await call(alex,'propose',{...intent,revision:2,title:'Cook dinner earlier',date:'2026-12-11',time:'17:30'});
+  await call(sam,'agree',{...intent,revision:3});
+  await call(alex,'propose',{...intent,revision:4,title:'Bake cookies'});
+  const [revised] = await asUser(alex,'select last_agreed,state from shared_plans');
+  assert.equal(revised.last_agreed.title,'Cook dinner earlier');
+  assert.equal(revised.state,'pending');
+  await call(sam,'agree',{...intent,revision:5});
+  await call(alex,'complete',{...intent,revision:6});
+  await call(sam,'undo',{...intent,revision:7});
+  assert.equal((await asUser(alex,'select state from shared_plans'))[0].state,'agreed');
+  assert.equal((await asUser(stranger,'select * from shared_plans')).length,0);
+});
+
+test('Carry-forward tracks the original priority and sends both partners one second-carry reminder', async () => {
+  const [first] = await asUser(alex,'select id from weekly_priorities where slot=2');
+  const run = id => asUser(alex,"select public.workspace_action('carry',jsonb_build_object('id',$1::text))",[id]);
+  await run(first.id);
+  const [next] = await asUser(alex,'select id,carry_count from weekly_priorities where predecessor_id=$1',[first.id]);
+  assert.equal(next.carry_count,1);
+  await run(next.id);
+  const [second] = await asUser(alex,'select id,carry_count from weekly_priorities where predecessor_id=$1',[next.id]);
+  assert.equal(second.carry_count,2);
+  for (const person of [alex,sam]) assert.equal((await asUser(person,
+    "select id from workspace_notices where title='Talk through a blocker' and destination=$1",['priority/'+second.id])).length,1);
+  await assert.rejects(run(next.id),/no longer open/);
+});
+
+test('Priority edits preserve identity and a prior version', async () => {
+  const [row] = await asUser(alex,"select id,title from weekly_priorities where status='done' limit 1");
+  await asUser(alex,"update weekly_priorities set title='Renamed commitment' where id=$1",[row.id]);
+  assert.ok((await asUser(sam,'select title from priority_history where priority_id=$1',[row.id])).some(item=>item.title===row.title));
 });

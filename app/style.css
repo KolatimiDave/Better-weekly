@@ -87,3 +87,16 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
   25% {opacity:.76}
   to {opacity:0; transform:scale(1.33) rotate(-27deg) scaleY(.68)}
 }
+
+.nav-glyph{position:relative;display:grid;place-items:center}.nav-glyph svg{width:22px;height:22px}
+.nav-dot{position:absolute;right:-3px;top:-1px;width:8px;height:8px;border-radius:50%;background:var(--accent);border:1px solid white}
+.profile{position:relative}.profile summary{display:flex;align-items:center;gap:7px;padding:3px;color:var(--ink);list-style:none}.profile summary::-webkit-details-marker{display:none}
+.avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--deep);background:var(--tint)}
+.profile-menu{position:absolute;z-index:5;right:0;top:calc(100% + 4px);border:1px solid var(--line);background:var(--surface);padding:7px;display:grid;min-width:155px;border-radius:13px;box-shadow:0 10px 30px #31176f19}
+.week-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:start}.week-side{display:grid;gap:14px}
+.review-nav{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:14px}.review-nav a{font-size:.8rem;justify-content:center;background:#fff;border:1px solid var(--line)}.review-nav a[aria-current]{background:var(--tint);border-color:transparent}
+.schedule-link,.inbox-row{display:block;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.schedule-link:hover,.priority-title:hover{color:var(--accent)}
+.unread{border-inline-start:3px solid var(--accent);padding-inline-start:9px}
+.habit-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:10px 0}.habit-days .btn,.habit-days span{min-width:0;padding:4px 0;font-size:.75rem;text-align:center}.habit-days [aria-pressed=true],.habit-days .ticked{background:var(--accent);color:white;border-radius:9px}
+.plan-title,.previous-plan{margin-top:12px}.previous-plan{background:var(--page);padding:10px;border-radius:10px}
+@media(max-width:760px){.sidebar{padding:5px 7px calc(5px + env(safe-area-inset-bottom))}.sidebar nav a{display:grid;place-content:center;justify-items:center;gap:4px;min-height:57px;font-size:.73rem}.sidebar nav a[aria-current]{background:var(--tint);color:var(--deep)}.week-layout{grid-template-columns:1fr}.profile .account-name{max-width:95px}.profile .install-app{font-size:.82rem}#announcement:not(:empty){bottom:calc(75px + env(safe-area-inset-bottom))}}
