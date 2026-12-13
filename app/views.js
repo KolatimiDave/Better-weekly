@@ -1,7 +1,8 @@
+import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
 import { moveDays, moveWeek, summarize, weekLabel } from './week.js';
 
-const labels = { week: 'Week', goals: 'Goals', checkins: 'Check-ins', progress: 'Progress' };
+const labels = { week: 'Week', todos: 'To-do', goals: 'Goals', checkins: 'Check-ins', progress: 'Progress' };
 const statusLabels = { on_track: 'On track', blocked: 'Blocked', done: 'Done' };
 const checkinKinds = { wednesday: 'Wednesday · Midweek', friday: 'Friday · Review', sunday: 'Sunday · Reflection' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -156,4 +157,51 @@ export function progress(state) {
     panel('This week', '<p class="metric">' + current.complete + ' of ' + current.count + '</p>' + caption('Priorities completed')) +
     panel('Open blockers', current.blocked.map(item => '<p>' + escape(item.title) + '</p>').join('') || caption('No open blockers in this view.')) +
     panel('Weekly follow-through', history) + '</div>';
+}
+
+const completedDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric',
+});
+
+function todoItem(item) {
+  const complete = Boolean(item.completed_at);
+  const title = escape(item.title);
+  const hiddenId = '<input type="hidden" name="id" value="' + escape(item.id) + '">';
+  const editor = '<details class="todo-editor"><summary>Edit<span class="sr-only"> ' + title + '</span></summary>' +
+    form('todo-edit', hiddenId + field('Title', '<input name="title" value="' + title + '" maxlength="160" required>'),
+      'Save title') + '<details class="todo-remove"><summary>Remove to-do</summary>' +
+    form('todo-remove', hiddenId + caption('Remove this item from your list and history?'), 'Confirm removal') +
+    '</details></details>';
+  return '<li class="todo-item"><label class="todo-check"><input type="checkbox" data-todo-id="' +
+    escape(item.id) + '" aria-label="' + (complete ? 'Reopen ' : 'Complete ') + title + '"' +
+    (complete ? ' checked' : '') + '></label><div class="todo-title">' +
+    (complete ? '<del>' + title + '</del>' + caption('Completed ' + completedDate.format(new Date(item.completed_at))) :
+      '<strong>' + title + '</strong>') + '</div>' + editor + '</li>';
+}
+
+const todoItems = items => '<ul class="task-list todo-list">' + items.map(todoItem).join('') + '</ul>';
+
+export function todoHistory(state) {
+  const entries = completedTodos(state.data.todos, state.todoSearch, todoSort(state.user.id));
+  if (entries.length) return todoItems(entries);
+  return caption(state.todoSearch.trim() ? 'No matching completed to-dos.' : 'No completed to-dos yet.');
+}
+
+export function todos(state) {
+  if (!state.data.todos) {
+    return heading('Daily to-do', 'Only visible to you') +
+      panel('Couldn’t load your to-dos', button('Try again', 'data-action="refresh"'));
+  }
+  const open = state.data.todos.filter(item => !item.completed_at).sort((left, right) =>
+    new Date(right.created_at) - new Date(left.created_at) || left.id.localeCompare(right.id));
+  const capture = form('todo-add', field('New to-do',
+    '<input name="title" id="new-todo" maxlength="160" placeholder="What do you need to do?" required>'), 'Add');
+  const sort = todoSort(state.user.id);
+  const controls = '<div class="todo-controls">' +
+    field('Search history', '<input id="todo-search" type="search" value="' + escape(state.todoSearch) + '">') +
+    field('Sort history', '<select id="todo-sort">' + Object.entries(sortOptions)
+      .map(([id, label]) => option(id, label, id === sort)).join('') + '</select>') + '</div>';
+  return heading('Daily to-do', 'Only visible to you') + '<div class="split">' +
+    panel('Open', capture + (open.length ? todoItems(open) : '<div class="todo-empty">' + caption('No open to-dos.') + '</div>')) +
+    panel('History', controls + '<div id="todo-history">' + todoHistory(state) + '</div>') + '</div>';
 }

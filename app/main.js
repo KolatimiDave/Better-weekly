@@ -1,13 +1,14 @@
 import './style.css';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
-import { loadWeek, redeemInvite, saveRecord, supabase } from './data.js';
+import { loadWeek, redeemInvite, removeTodo, saveRecord, supabase } from './data.js';
+import { saveTodoSort } from './todo.js';
 import { lagosWeek, moveWeek, weekLabel } from './week.js';
-import { checkins, goals, progress, shell, signIn, signUp, weekPage } from './views.js';
+import { checkins, goals, progress, shell, signIn, signUp, todoHistory, todos, weekPage } from './views.js';
 
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
-const pages = { week: weekPage, goals, checkins, progress };
-const state = { user: null, data: null, week: lagosWeek(), scope: 'own' };
+const pages = { week: weekPage, todos, goals, checkins, progress };
+const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '' };
 let requestVersion = 0;
 let busy = false;
 
@@ -89,6 +90,15 @@ async function handleForm(form) {
 
   const shared = { workspace_id: state.data.membership.workspace_id, owner_id: state.user.id };
   switch (mode) {
+    case 'todo-add':
+      await saveRecord(supabase, 'daily_todos', { ...shared, title: field('title') });
+      break;
+    case 'todo-edit':
+      await saveRecord(supabase, 'daily_todos', { title: field('title') }, field('id'));
+      break;
+    case 'todo-remove':
+      await removeTodo(supabase, field('id'));
+      break;
     case 'annual':
       await saveRecord(supabase, 'annual_goals', {
         ...shared, title: field('title'), year: Number(field('year')),
@@ -123,7 +133,8 @@ async function handleForm(form) {
       break;
   }
   await refresh();
-  message(mode === 'response' ? 'Response sent.' : 'Saved.');
+  message(mode === 'response' ? 'Response sent.' : mode === 'todo-remove' ? 'To-do removed.' : 'Saved.');
+  if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });
 }
 
 root.addEventListener('submit', async event => {
@@ -170,6 +181,7 @@ root.addEventListener('click', async event => {
       if (error) throw error;
       clearAccountDrafts(state.user.id);
       state.user = null;
+      state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
       state.week = moveWeek(state.week, Number(value));
@@ -189,8 +201,34 @@ root.addEventListener('click', async event => {
   }
 });
 
-root.addEventListener('change', event => {
-  if (event.target.id !== 'checkin-kind') return;
+root.addEventListener('change', async event => {
+  const target = event.target;
+  if (target.id === 'todo-sort') {
+    saveTodoSort(state.user.id, target.value);
+    root.querySelector('#todo-history').innerHTML = todoHistory(state);
+    return;
+  }
+  if (target.dataset.todoId) {
+    const { checked } = target;
+    if (busy) { target.checked = !checked; return; }
+    busy = true;
+    target.disabled = true;
+    try {
+      await saveRecord(supabase, 'daily_todos', { completed_at: checked ? new Date().toISOString() : null },
+        target.dataset.todoId);
+      await refresh();
+      message(checked ? 'Moved to history.' : 'To-do reopened.');
+      root.querySelector('[data-todo-id="' + target.dataset.todoId + '"]')?.focus({ preventScroll: true });
+    } catch {
+      target.checked = !checked;
+      message('Couldn’t update the to-do. Please try again.', true);
+    } finally {
+      busy = false;
+      target.disabled = false;
+    }
+    return;
+  }
+  if (target.id !== 'checkin-kind') return;
   const kind = event.target.value;
   const form = event.target.form;
   saveCheckinDraft(state, kind);
@@ -200,6 +238,11 @@ root.addEventListener('change', event => {
 });
 
 root.addEventListener('input', event => {
+  if (event.target.id === 'todo-search') {
+    state.todoSearch = event.target.value;
+    root.querySelector('#todo-history').innerHTML = todoHistory(state);
+    return;
+  }
   const form = event.target.form;
   if (form?.dataset.form !== 'checkin' || !['body', 'shared'].includes(event.target.name)) return;
   saveCheckinDraft(state, form.elements.kind.value, {

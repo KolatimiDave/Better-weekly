@@ -1,6 +1,6 @@
 # Better Weekly
 
-A private planning and accountability PWA for two partners. This repository contains the first working slice of the product: annual and monthly goals, weekly priorities, check-ins and responses, and individual or combined progress. See [the release checklist](RELEASE_CHECKLIST.md) for the full v1 criteria.
+A private planning and accountability PWA for two partners. This repository contains the first working slice of the product: annual and monthly goals, weekly priorities, check-ins and responses, individual or combined progress, and private daily to-dos with searchable completion history. See [the release checklist](RELEASE_CHECKLIST.md) for the full v1 criteria.
 
 ## Local development
 

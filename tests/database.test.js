@@ -26,6 +26,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/001_weekly_loop.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/002_invite_signup.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/003_auth_metadata_signup.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/004_daily_todos.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -138,4 +139,23 @@ test('Hosted Auth can attach invite metadata after inserting the user', async ()
   ]);
   await db.query('update auth.users set raw_app_meta_data=$2 where id=$1', [newMember, { ...appMetadata, unrelated: true }]);
   assert.equal((await asUser(newMember, 'select * from workspace_members')).length, 1);
+});
+
+test('Daily to-dos are visible and mutable only to their owner', async () => {
+  const add = 'insert into daily_todos (workspace_id, owner_id, title) values ($1, $2, $3) returning id';
+  const [{ id }] = await asUser(alex, add, [space, alex, 'Private shopping list']);
+  await assert.rejects(asUser(sam, add, [space, alex, 'Impersonation']), { code: '42501' });
+  await assert.rejects(asUser(null, 'select * from daily_todos'), { code: '42501' });
+  assert.deepEqual(await asUser(sam, 'select * from daily_todos'), []);
+  assert.deepEqual(await asUser(sam, 'update daily_todos set completed_at=now() where id=$1 returning id', [id]), []);
+  assert.deepEqual(await asUser(sam, 'delete from daily_todos where id=$1 returning id', [id]), []);
+  await assert.rejects(asUser(alex, 'update daily_todos set owner_id=$1 where id=$2', [sam, id]), { code: '42501' });
+  const [completed] = await asUser(alex, 'update daily_todos set completed_at=now() where id=$1 returning completed_at', [id]);
+  assert.ok(completed.completed_at);
+  const [renamed] = await asUser(alex, "update daily_todos set title='Updated shopping list' where id=$1 returning completed_at", [id]);
+  assert.deepEqual(renamed.completed_at, completed.completed_at);
+  await asUser(alex, 'update daily_todos set completed_at=null where id=$1', [id]);
+  assert.deepEqual(await asUser(alex, 'select completed_at from daily_todos where id=$1', [id]), [{ completed_at: null }]);
+  await asUser(alex, 'delete from daily_todos where id=$1', [id]);
+  assert.deepEqual(await asUser(alex, 'select id from daily_todos where id=$1', [id]), []);
 });

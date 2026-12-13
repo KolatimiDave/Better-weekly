@@ -15,7 +15,7 @@ const tables = {
   workspace_members: [...users.values()].map(user => ({
     workspace_id: workspace, user_id: user.id, display_name: user.name,
   })),
-  annual_goals: [], monthly_goals: [], weekly_priorities: [], checkins: [], checkin_responses: [],
+  annual_goals: [], monthly_goals: [], weekly_priorities: [], checkins: [], checkin_responses: [], daily_todos: [],
 };
 let browser;
 let server;
@@ -44,6 +44,7 @@ function matches(value, expression) {
   switch (expression.slice(0, index)) {
     case 'eq': return value === target;
     case 'gte': return value >= target;
+    case 'gt': return value > target;
     case 'lte': return value <= target;
     case 'in': return target.slice(1, -1).split(',').includes(value);
     default: throw new Error('Unexpected API filter ' + expression);
@@ -54,7 +55,7 @@ async function fixture(route) {
   const request = route.request();
   const url = new URL(request.url());
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
-    'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS' };
+    'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
   const send = (json, status = 200) => route.fulfill({ json, status, headers });
   if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
   if (url.pathname === '/functions/v1/redeem-invite') {
@@ -81,10 +82,10 @@ async function fixture(route) {
   const records = tables[table];
   const own = row => row.owner_id === id;
   const visibleCheckin = row => own(row) || row.shared;
-  const filters = [...url.searchParams].filter(([name]) => name !== 'select' && name !== 'order');
+  const filters = [...url.searchParams].filter(([name]) => !['select', 'order', 'limit'].includes(name));
   const filtered = records.filter(row => filters.every(([key, value]) => matches(row[key], value)));
   if (request.method() === 'POST') {
-    const row = { id: randomUUID(), status: 'on_track', ...request.postDataJSON() };
+    const row = { id: randomUUID(), status: 'on_track', created_at: new Date().toISOString(), completed_at: null, ...request.postDataJSON() };
     records.push(row);
     return send({ id: row.id }, 201);
   }
@@ -94,7 +95,14 @@ async function fixture(route) {
     Object.assign(row, request.postDataJSON());
     return send({ id: row.id });
   }
+  if (request.method() === 'DELETE') {
+    const row = filtered.find(own);
+    if (!row) return send({ message: 'No editable record' }, 404);
+    records.splice(records.indexOf(row), 1);
+    return send({ id: row.id });
+  }
   return send(filtered.filter(row => {
+    if (table === 'daily_todos') return own(row);
     if (table === 'checkins') return visibleCheckin(row);
     if (table === 'checkin_responses') return tables.checkins.some(checkin =>
       checkin.id === row.checkin_id && visibleCheckin(checkin));
@@ -196,4 +204,39 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('heading', { name: 'This week' }).waitFor();
   assert.match(await page.locator('.account').innerText(), /Fixture partner/);
+});
+
+test('Daily to-dos move to private history, can be sorted, found, reopened and removed', async () => {
+  const alex = await signIn('alex@example.com', mobile);
+  const sam = await signIn('sam@example.com', mobile);
+  await nav(alex, 'To-do').click();
+  for (const title of ['Zebra errands', 'Alpha notes']) {
+    await alex.getByLabel('New to-do').fill(title);
+    await alex.getByLabel('New to-do').press('Enter');
+    const task = section(alex, 'Open').getByRole('listitem').filter({ hasText: title });
+    await task.getByRole('checkbox').check();
+    await section(alex, 'History').locator('del').filter({ hasText: title }).waitFor();
+  }
+  await alex.getByLabel('Sort history').selectOption('alphabetical');
+  const history = section(alex, 'History');
+  assert.deepEqual(await history.locator('del').allTextContents(), ['Alpha notes', 'Zebra errands']);
+  await alex.getByLabel('Search history').fill('zEBRA');
+  assert.deepEqual(await history.locator('del').allTextContents(), ['Zebra errands']);
+  await alex.getByLabel('Search history').clear();
+  await nav(sam, 'To-do').click();
+  await sam.getByText('No completed to-dos yet.').waitFor();
+  assert.equal(await sam.getByText('Alpha notes').count(), 0);
+  await history.getByRole('listitem').filter({ hasText: 'Alpha notes' }).getByRole('checkbox').uncheck();
+  const reopened = section(alex, 'Open').getByRole('listitem').filter({ hasText: 'Alpha notes' });
+  await reopened.locator('summary').filter({ hasText: /^Edit/ }).click();
+  await reopened.getByLabel('Title').fill('Keep these notes');
+  await reopened.getByRole('button', { name: 'Save title' }).click();
+  const renamed = section(alex, 'Open').getByRole('listitem').filter({ hasText: 'Keep these notes' });
+  await renamed.locator('summary').filter({ hasText: /^Edit/ }).click();
+  await renamed.getByText('Remove to-do', { exact: true }).click();
+  await renamed.getByRole('button', { name: 'Confirm removal' }).click();
+  await section(alex, 'Open').getByText('No open to-dos.').waitFor();
+  await alex.reload();
+  await history.locator('del').filter({ hasText: 'Zebra errands' }).waitFor();
+  assert.equal(await alex.getByLabel('Sort history').inputValue(), 'alphabetical');
 });
