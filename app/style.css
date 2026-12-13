@@ -6,7 +6,7 @@ a{color:inherit;text-decoration:none}button,input,select,textarea{font:inherit;c
 .brand{display:inline-flex;align-items:center;gap:9px;font-weight:780;white-space:nowrap;letter-spacing:-.04em}.mark{display:block;width:32px;height:32px;flex:none;border-radius:10px;background:url('/app-icon-192.png') center/cover}.sidebar nav{display:grid;gap:5px;margin-top:28px}nav a{display:flex;align-items:center;min-height:44px;border-radius:11px;padding:0 12px;font-weight:680;color:var(--sub)}nav a:hover,nav a[aria-current]{color:var(--deep);background:var(--tint)}
 .topbar{min-height:61px;display:flex;justify-content:space-between;align-items:center;padding:0 clamp(16px,4vw,42px);background:#fff;border-bottom:1px solid var(--line);color:var(--sub)}.account{display:flex;align-items:center;gap:8px;font-weight:650}.mobile-brand{display:none}
 main{max-width:1120px;margin:auto;padding:32px clamp(16px,4vw,42px) 88px}main:focus{outline:0}.heading{margin-bottom:19px}.heading p{margin-top:6px}
-.start{max-width:465px;padding-top:clamp(32px,14vh,140px)}.start .brand{margin-bottom:24px}.start .panel{padding:28px}.loading{padding:24px}
+.start{max-width:465px;padding-top:clamp(32px,14vh,140px)}.start .brand{margin-bottom:24px}.start .panel{padding:28px}
 .panel{min-width:0;align-self:start;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px}.panel h2{margin-bottom:13px}.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.caption{color:var(--sub);font-size:.85rem}
 .week-controls,.segment,.actions,.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.week-controls{margin-bottom:16px}.segment{margin-bottom:12px}.row{justify-content:space-between}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;border:1px solid transparent;border-radius:11px;background:var(--accent);color:white;font-size:.85rem;font-weight:720}.btn:hover{filter:brightness(.95)}.btn:disabled{opacity:.55;cursor:wait}.btn.quiet{background:var(--tint);color:var(--deep)}.btn.text{background:transparent;color:var(--accent)}.segment [aria-pressed="true"]{background:var(--accent);color:#fff}
@@ -39,3 +39,34 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 #install-help dl{margin:16px 0}#install-help dt{font-weight:740;margin-top:12px}#install-help dd{margin:3px 0 0}
 @media(max-width:760px){.account .install-app{padding-inline:8px;font-size:.77rem}}
 @media(max-width:350px){.topbar{padding-inline:10px}.mobile-brand{gap:6px;font-size:.86rem}.mobile-brand .mark{width:27px;height:27px}.account-name{max-width:48px}}
+
+.launch-screen {
+  display:grid; place-content:center; justify-items:center; gap:24px; min-height:100vh; min-height:100dvh;
+  color:#fff;
+  background:radial-gradient(ellipse at 50% 45%,#643dc5 0%,#31176f 47%,#1c1139 100%);
+  overflow:hidden;
+}
+.launch-orbits {position:relative; width:138px; height:112px}
+.launch-orbits i {
+  position:absolute; top:12px; width:82px; height:82px;
+  border:3px solid; border-radius:50%;
+  animation:launch-orbit 580ms cubic-bezier(.22,.7,.28,1.2) both;
+}
+.launch-orbits i:first-child {left:7px; color:#f5eaff; --orbit-shift:-82px; --orbit-tilt:-52deg}
+.launch-orbits i:last-child {right:7px; color:#d3adff; --orbit-shift:82px; --orbit-tilt:52deg; animation-delay:55ms}
+.launch-wordmark {white-space:nowrap; font-size:clamp(2.25rem,10vw,4.85rem); font-weight:800; letter-spacing:-.075em; line-height:1.05}
+.launch-wordmark span {display:inline-block; animation:launch-type 440ms 175ms cubic-bezier(.15,.8,.22,1) both}
+.launch-wordmark span:last-child {color:#e6d0ff; animation-delay:235ms}
+@keyframes launch-orbit {
+  from {opacity:0; transform:translateX(var(--orbit-shift)) scale(.55) rotate(var(--orbit-tilt)) scaleY(.72)}
+  58% {opacity:1}
+  to {opacity:1; transform:rotate(-27deg) scaleY(.72)}
+}
+@keyframes launch-type {
+  from {opacity:0; transform:translateY(24px) scale(.93); filter:blur(7px)}
+  to {opacity:1; transform:translateY(0) scale(1); filter:blur(0)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .launch-orbits i,.launch-wordmark span {animation:none}
+  .launch-orbits i {transform:rotate(-27deg) scaleY(.72)}
+}

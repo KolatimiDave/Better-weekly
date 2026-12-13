@@ -40,7 +40,7 @@ export function signUp() {
     field('Email', '<input name="email" type="email" autocomplete="username" required maxlength="254">') +
     field('Password', '<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-help">') +
     '<p id="password-help" class="caption">Use at least 12 characters.</p>' +
-    field('Invite code', '<input name="code" required autocomplete="off" autocapitalize="off" spellcheck="false" pattern="[a-fA-F0-9]{48}" maxlength="48">');
+    field('Invite code', '<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z]{2}-[0-9]{4}" maxlength="7" placeholder="OD-1839">');
   return '<main class="start" tabindex="-1"><section class="panel"><div class="brand">' + brand + '</div>' +
     heading('Create an account', 'Use the invite code and email assigned to you.') +
     form('signup', fields, 'Create account') +

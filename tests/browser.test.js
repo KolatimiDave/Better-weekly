@@ -60,7 +60,7 @@ async function fixture(route) {
   if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
   if (url.pathname === '/functions/v1/redeem-invite') {
     const input = request.postDataJSON();
-    if (input.code !== 'a'.repeat(48) || input.email !== 'invitee@example.com') {
+    if (input.code !== 'od-1839' || input.email !== 'invitee@example.com') {
       return send({ code: 'invalid_invite' }, 400);
     }
     const user = { id: randomUUID(), name: input.name, password: input.password };
@@ -196,11 +196,11 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByLabel('Your name').fill('Fixture partner');
   await page.getByLabel('Email').fill('invitee@example.com');
   await page.getByLabel('Password').fill('fixture-password-for-invite');
-  await page.getByLabel('Invite code').fill('b'.repeat(48));
+  await page.getByLabel('Invite code').fill('XX-0000');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('status').getByText('Check the invite code and the email it was issued for.').waitFor();
+  await page.getByRole('status').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
   assert.equal(await page.getByLabel('Email').inputValue(), 'invitee@example.com');
-  await page.getByLabel('Invite code').fill('a'.repeat(48));
+  await page.getByLabel('Invite code').fill('od-1839');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('heading', { name: 'This week' }).waitFor();
   assert.match(await page.locator('.account').innerText(), /Fixture partner/);
@@ -305,4 +305,20 @@ test('Chromium accepts Better Weekly’s install manifest', async () => {
   assert.equal(icons.favicon, icons.assets[0].src);
   assert.equal(icons.apple, icons.assets[0].src);
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+});
+
+test('The installed app launches with a wordmark, then reveals sign-in', async () => {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    const nativeMatch = window.matchMedia.bind(window);
+    window.matchMedia = query => query === '(display-mode: standalone)'
+      ? { matches: true, addEventListener() {} } : nativeMatch(query);
+  });
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port, { waitUntil: 'commit' });
+  const splash = page.locator('.launch-screen');
+  await splash.getByText('Better Weekly', { exact: true }).waitFor();
+  assert.equal(await splash.locator('img, .mark').count(), 0);
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+  assert.equal(await splash.count(), 0);
 });

@@ -34,7 +34,10 @@ Deno.serve(async request => {
   }
 
   const { code, email, password, name } = input;
-  if (typeof code !== "string" || !/^[0-9a-f]{48}$/i.test(code.trim()) ||
+  const normalizedCode = typeof code === "string" ? code.trim().toUpperCase() : "";
+  const shortCode = /^[A-Z]{2}-[0-9]{4}$/.test(normalizedCode);
+  const legacyCode = /^[A-F0-9]{48}$/.test(normalizedCode);
+  if ((!shortCode && !legacyCode) ||
       typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
       typeof password !== "string" || password.length < 12 || new TextEncoder().encode(password).length > 72 ||
       typeof name !== "string" || !name.trim() || name.trim().length > 60) {
@@ -42,19 +45,19 @@ Deno.serve(async request => {
   }
 
   const normalizedEmail = email.trim().toLowerCase();
-  const codeHash = await hashCode(code.trim().toLowerCase());
-  const { data: invite, error: lookupError } = await admin.from("workspace_invites").select("id")
-    .eq("code_hash", codeHash).eq("email", normalizedEmail).is("redeemed_at", null)
-    .gt("expires_at", new Date().toISOString()).maybeSingle();
+  const codeHash = await hashCode(shortCode ? normalizedEmail + ":" + normalizedCode : normalizedCode.toLowerCase());
+  const { data: inviteId, error: lookupError } = await admin.rpc("check_workspace_invite", {
+    candidate_email: normalizedEmail, candidate_hash: codeHash,
+  });
   if (lookupError) return error("service_unavailable", 503);
-  if (!invite) return error("invalid_invite", 400);
+  if (!inviteId) return error("invalid_invite", 400);
 
   const { error: createError } = await admin.auth.admin.createUser({
     email: normalizedEmail,
     password,
     email_confirm: true,
     user_metadata: { display_name: name.trim() },
-    app_metadata: { better_weekly_invite_id: invite.id, better_weekly_display_name: name.trim() },
+    app_metadata: { better_weekly_invite_id: inviteId, better_weekly_display_name: name.trim() },
   });
   if (createError) {
     if (["email_exists", "user_already_exists"].includes(createError.code ?? "")) {
@@ -63,7 +66,7 @@ Deno.serve(async request => {
     return error("signup_unavailable", 409);
   }
   const { data: redeemed } = await admin.from("workspace_invites").select("id")
-    .eq("id", invite.id).not("redeemed_at", "is", null).maybeSingle();
+    .eq("id", inviteId).not("redeemed_at", "is", null).maybeSingle();
   if (!redeemed) return error("signup_unavailable", 503);
   return Response.json({ created: true }, { status: 201, headers });
 });

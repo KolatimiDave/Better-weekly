@@ -27,6 +27,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/002_invite_signup.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/003_auth_metadata_signup.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/004_daily_todos.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/005_short_invites.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -158,4 +159,28 @@ test('Daily to-dos are visible and mutable only to their owner', async () => {
   assert.deepEqual(await asUser(alex, 'select completed_at from daily_todos where id=$1', [id]), [{ completed_at: null }]);
   await asUser(alex, 'delete from daily_todos where id=$1', [id]);
   assert.deepEqual(await asUser(alex, 'select id from daily_todos where id=$1', [id]), []);
+});
+
+test('Only the service can check an invite and at most five guesses are admitted in an hour', async () => {
+  const workspace = '40000000-0000-4000-8000-000000000001';
+  const invite = '40000000-0000-4000-8000-000000000002';
+  const email = 'short-code@example.com';
+  const good = 'd'.repeat(64);
+  const wrong = 'e'.repeat(64);
+  const check = 'select public.check_workspace_invite($1,$2) as id';
+  await db.query('insert into workspaces (id) values ($1)', [workspace]);
+  await db.query("insert into workspace_invites (id,workspace_id,position,email,code_hash,expires_at) values ($1,$2,1,$3,$4,'2100-01-01')", [invite, workspace, email, good]);
+  await assert.rejects(asUser(null, check, [email, good]), { code: '42501' });
+  await assert.rejects(asUser(alex, check, [email, good]), { code: '42501' });
+  const verify = (address, hash) => db.transaction(async transaction => {
+    await transaction.exec('set local role service_role');
+    return (await transaction.query(check, [address, hash])).rows[0].id;
+  });
+  assert.equal(await verify('wrong-email@example.com', good), null);
+  for (let attempt = 0; attempt < 5; attempt++) assert.equal(await verify(email, wrong), null);
+  assert.equal(await verify(email, good), null);
+  await db.query("update workspace_invites set attempt_window_at=now()-interval '61 minutes' where id=$1", [invite]);
+  assert.equal(await verify(email, good), invite);
+  const result = await db.query('select attempt_count from workspace_invites where id=$1', [invite]);
+  assert.equal(result.rows[0].attempt_count, 1);
 });

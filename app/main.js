@@ -12,6 +12,12 @@ const pages = { week: weekPage, todos, goals, checkins, progress };
 const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '' };
 let requestVersion = 0;
 let busy = false;
+const animateLaunch = (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const launchReady = animateLaunch
+  ? new Promise(resolve => setTimeout(resolve, 780))
+  : Promise.resolve();
+
 
 function message(text, error = false) {
   announcement.textContent = text;
@@ -39,9 +45,13 @@ function draw() {
 async function refresh() {
   const version = ++requestVersion;
   state.data = null;
-  if (!state.user) { draw(); return; }
+  if (!state.user) {
+    await launchReady;
+    if (version === requestVersion) draw();
+    return;
+  }
   try {
-    const data = await loadWeek(supabase, state.user.id, state.week);
+    const [data] = await Promise.all([loadWeek(supabase, state.user.id, state.week), launchReady]);
     if (version !== requestVersion) return;
     state.data = data;
     draw();
@@ -152,7 +162,7 @@ root.addEventListener('submit', async event => {
   } catch (error) {
     if (form.dataset.form === 'signup') {
       const detail = {
-        invalid_invite: 'Check the invite code and the email it was issued for.',
+        invalid_invite: 'Check the code and email. After five attempts, wait an hour and try again.',
         invalid_input: 'Check your email and use a password of at least 12 characters.',
         account_exists: 'An account is already set up for this email. Try signing in.',
       }[error.code];
@@ -263,5 +273,5 @@ if (supabase) {
     }, 0);
   });
 } else {
-  draw();
+  launchReady.then(draw);
 }
