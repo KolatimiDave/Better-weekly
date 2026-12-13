@@ -79,7 +79,20 @@ async function refresh() {
     if (rejected) message('Some edits need attention. Open Sync and recovery to retrieve them.',true);
   } catch (error) {
     if (version !== requestVersion) return;
-    const authorized = ![401,403,'PGRST301','42501'].includes(error.status ?? error.code);
+    const expired = error.status === 401 || ['PGRST301','PGRST303','session_not_found'].includes(error.code);
+    if (expired) {
+      clearAccountDrafts(account.id);
+      clearWorkspace(account.id);
+      state.user = null;
+      state.data = null;
+      state.offline = false;
+      await supabase.auth.signOut({scope:'local'}).catch(() => {});
+      if (authStorageKey) localStorage.removeItem(authStorageKey);
+      draw();
+      message('Your session ended. Sign in again to reopen your workspace.',true);
+      return;
+    }
+    const authorized = error.status !== 403 && error.code !== '42501';
     state.data = authorized ? cachedWorkspace(account.id,state.week,priorityId) : null;
     if (state.data) {
       state.offline = true;
@@ -256,6 +269,13 @@ root.addEventListener('submit', async event => {
   if (!form) return;
   event.preventDefault();
   if (busy) return;
+  for (const input of form.querySelectorAll('input[required]:not([type]),textarea[required]')) {
+    if (!input.value.trim()) {
+      input.setCustomValidity('Enter a value before saving.');
+      input.reportValidity();
+      return;
+    }
+  }
   busy = true;
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
@@ -401,6 +421,7 @@ root.addEventListener('change', async event => {
 });
 
 root.addEventListener('input', event => {
+  if (event.target.validity?.customError) event.target.setCustomValidity('');
   if (event.target.id === 'todo-search') {
     state.todoSearch = event.target.value;
     root.querySelector('#todo-history').innerHTML = todoHistory(state);

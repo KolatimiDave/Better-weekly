@@ -229,6 +229,8 @@ test('A private Sunday draft survives navigation and stays invisible to the part
   await sam.getByRole('button', { name: 'Refresh' }).click();
   await section(sam, 'Saved check-ins').waitFor();
   assert.equal(await sam.getByText('A private note about the week.', { exact: true }).count(), 0);
+  assert.equal(await sam.evaluate(() => Object.keys(localStorage).filter(key=>key.startsWith('better-weekly-offline:week:'))
+    .some(key=>localStorage.getItem(key).includes('A private note about the week.'))),false);
 });
 
 test('Invite signup rejects the wrong code, keeps the form, then signs the invited user in', async () => {
@@ -418,6 +420,9 @@ test('An offline to-do and completion survive reopen and sync exactly once', asy
   });
   await page.getByText('Offline · 2 edits queued',{exact:true}).waitFor({state:'hidden'});
   assert.equal(tables.daily_todos.filter(row=>row.title==='Offline travel list' && row.completed_at).length,1);
+  const otherDevice=await signIn('sam@example.com',desktop);
+  await nav(otherDevice,'To-do').click();
+  await section(otherDevice,'History').locator('del').filter({hasText:'Offline travel list'}).waitFor();
 });
 
 test('The production service worker can reopen the app shell without a network', async () => {
@@ -455,9 +460,60 @@ test('Signing out clears the cached private workspace before another account ope
   await page.getByRole('button',{name:'Sign out'}).click();
   await page.getByRole('heading',{name:'Sign in'}).waitFor();
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(k=>k.startsWith('better-weekly-offline:'))),[]);
+  await page.goBack();
+  await page.getByRole('heading',{name:'Sign in'}).waitFor();
   await page.getByLabel('Email').fill('alex@example.com');
   await page.getByLabel('Password').fill('fixture-password');
   await page.getByRole('button',{name:'Sign in'}).click();
+  await nav(page,'To-do').click();
   await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
   assert.equal(await page.getByText('Offline travel list').count(),0);
+});
+
+test('An expired hosted session returns to sign-in and removes private cached copies', async () => {
+  const page = await signIn('alex@example.com',mobile);
+  await page.route(api + '/rest/v1/workspace_members*', route => {
+    const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
+    return route.request().method() === 'OPTIONS' ? route.fulfill({status:204,headers}) :
+      route.fulfill({status:401,json:{code:'PGRST301',message:'JWT expired'},headers});
+  });
+  await page.getByRole('button',{name:'Refresh'}).click();
+  await page.getByText('Your session ended. Sign in again to reopen your workspace.').waitFor();
+  await page.getByRole('heading',{name:'Sign in'}).waitFor();
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter(k=>k.startsWith('better-weekly-offline:'))),[]);
+});
+
+test('Goal filters, priority ownership and dated Wednesday links remain distinct', async () => {
+  const alex = await signIn('alex@example.com', mobile);
+  const sam = await signIn('sam@example.com', desktop);
+  await nav(sam,'Goals').click();
+  await section(sam,'Add an annual goal').getByLabel('Goal',{exact:true}).fill('Make room for rest');
+  await sam.getByRole('button',{name:'Add annual goal'}).click();
+  await section(sam,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
+  await alex.getByRole('button',{name:'Refresh'}).click();
+  await alex.getByRole('heading',{name:'This week'}).waitFor();
+  await nav(alex,'Goals').click();
+  await alex.getByRole('button',{name:'Sam',exact:true}).click();
+  await section(alex,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
+  assert.equal(await section(alex,'Goal path').getByText('Write more often',{exact:true}).count(),0);
+  await alex.getByRole('button',{name:'Together',exact:true}).click();
+  await section(alex,'Goal path').getByText('Write more often',{exact:true}).waitFor();
+  await nav(alex,'Week').click();
+  const link = alex.getByRole('link',{name:'Outline the first article',exact:true});
+  const destination = await link.getAttribute('href');
+  await link.click();
+  await alex.getByLabel('Priority title',{exact:true}).waitFor();
+  await alex.getByLabel('Blocker',{exact:true}).waitFor();
+  await sam.goto(new URL(destination,sam.url()).href);
+  await sam.getByRole('heading',{name:'Outline the first article',exact:true}).waitFor();
+  assert.equal(await sam.getByLabel('Priority title',{exact:true}).count(),0);
+  await alex.getByRole('link',{name:'Back to week',exact:true}).click();
+  const dated = await alex.getByRole('link',{name:/Wednesday · Midweek/}).getAttribute('href');
+  await alex.getByRole('button',{name:'Next week',exact:true}).click();
+  await alex.goto(new URL(dated,alex.url()).href);
+  await alex.getByRole('heading',{name:'Check-ins',exact:true}).waitFor();
+  assert.equal(await alex.locator('#checkin-kind').inputValue(),'wednesday');
+  await alex.getByLabel('How did it go?').fill(' ');
+  await alex.getByRole('button',{name:'Save check-in'}).click();
+  assert.equal(await alex.getByLabel('How did it go?').evaluate(input=>input.validationMessage),'Enter a value before saving.');
 });

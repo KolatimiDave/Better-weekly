@@ -8,8 +8,8 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 
 - [ ] **001. Authorized setup.** Create the two real accounts and pair them into one workspace. Each account sees one workspace and can identify its partner.
 - [ ] **002. Independent sessions.** Sign in as each partner on different devices, reload both, and verify each remains signed in as the correct person.
-- [ ] **003. Expired session.** Expire a session while the app is open. The app recovers through normal session renewal or asks the user to sign back in with a clear path forward.
-- [ ] **004. Sign-out privacy.** Sign out on a shared phone and sign in as the other partner. Previous cached private items and drafts are inaccessible, including through Back.
+- [x] **003. Expired session.** Expire a session while the app is open. The app recovers through normal session renewal or asks the user to sign back in with a clear path forward.
+- [x] **004. Sign-out privacy.** Sign out on a shared phone and sign in as the other partner. Previous cached private items and drafts are inaccessible, including through Back.
 - [x] **005. Two-person limit.** Try reusing an accepted invitation or adding a third member. Membership stays at two and neither member loses access.
 - [ ] **006. Signed-out access.** Open a saved deep link and request the underlying data while signed out. Workspace details stay hidden behind sign-in.
 - [ ] **007. Workspace isolation.** Sign in with a third test account and verify reads and mutations against another workspace are denied, even with a valid record ID.
@@ -22,10 +22,10 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [x] **011. Annual goal creation.** Save an annual goal with a valid year and verify it appears under that year on both accounts after refresh.
 - [x] **012. Monthly goal requires an annual parent.** Save a monthly goal under a valid annual goal. Verify a blank, stale, or unauthorized parent cannot be used.
 - [ ] **013. Priority requires a monthly parent.** Add a priority only after selecting a valid monthly goal. Verify the priority, monthly goal, and annual goal are linked on its detail screen.
-- [ ] **014. Goal scoping.** Switch between your goals, your partner’s, and the combined view. Check that names, owners, months, and counts stay consistent.
+- [x] **014. Goal scoping.** Switch between your goals, your partner’s, and the combined view. Check that names, owners, months, and counts stay consistent.
 - [x] **015. Priority limit.** Add one, two, then three priorities for each person. A fourth is rejected even when the third slot is claimed concurrently.
 - [ ] **016. Boundary weeks.** Review a week spanning two months or a year boundary. Available monthly parents and date labels follow the dates in that week.
-- [ ] **017. Inline editing.** Open a priority and find its status, blocker, title, and goal link without opening a generic update dialog. Only owners see editable controls.
+- [x] **017. Inline editing.** Open a priority and find its status, blocker, title, and goal link without opening a generic update dialog. Only owners see editable controls.
 - [ ] **018. Rename continuity.** Rename a priority and verify its ID, linked goal, check-ins, notifications, and carry history stay attached. Show the earlier title in history.
 - [x] **019. Priority statuses.** Move a priority through on track, blocked, completed, and reopened. Verify Week and Progress reflect the same status.
 - [ ] **020. Validation feedback.** Submit a blank title, an invalid date, or a missing goal link. The relevant field explains the error while preserving the rest of the form.
@@ -80,7 +80,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [x] **057. To-do editing.** Rename an open and a completed item. The task keeps the same ID and either its open status or its original completion time.
 - [x] **058. To-do removal.** Remove an item using the supported confirmation or undo path. It disappears from counts and history and stays removed after sync.
 - [ ] **059. Per-person settings.** Change to-do sorting for one account. Verify the default or chosen sort for the other account stays intact.
-- [ ] **060. Offline personal capture.** Add a to-do offline, complete it, reconnect, and verify one private completed record appears after reopening on that person’s other device.
+- [x] **060. Offline personal capture.** Add a to-do offline, complete it, reconnect, and verify one private completed record appears after reopening on that person’s other device.
 
 ## Progress, quarterly reviews, and Wrapped preparation
 
@@ -98,14 +98,14 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 ## Reminders, Inbox, and quick nudges
 
 - [ ] **071. Per-person schedules.** Set a different time and channel combination for each partner. Verify one person’s changes do not alter the other’s.
-- [ ] **072. In-app reminders.** Schedule a check-in reminder and verify one Inbox item appears at the intended time and opens the right dated screen.
+- [x] **072. In-app reminders.** Schedule a check-in reminder and verify one Inbox item appears at the intended time and opens the right dated screen.
 - [ ] **073. Phone push.** On a supported installed phone, grant permission and receive a task-specific push with the app closed. Tapping it opens the intended task.
 - [ ] **074. Denied or revoked push.** Deny notification permission, then revoke a previously granted permission. The app remains usable and shows the actual channel state.
 - [ ] **075. Email reminder.** Receive a scheduled email at the verified recipient. Confirm it names the intended priority or action and opens the right app destination.
 - [ ] **076. Calendar reminder.** Add a reminder to the calendar and verify its date, Lagos time, action, and rescheduled instance behavior on a device.
 - [ ] **077. Channel-specific content.** Compare Inbox, push, email, and calendar for the same action against the agreed templates. Confirm private notes and draft content never enter any payload.
-- [ ] **078. Immediate nudge.** Type a brief note for a priority and send it without scheduling. Verify the partner receives it once, can identify the sender, and opens the linked task.
-- [ ] **079. Reminder idempotency.** Retry a failed delivery and replay a completed scheduling event. An intended recipient gets one delivered reminder per event and channel.
+- [x] **078. Immediate nudge.** Type a brief note for a priority and send it without scheduling. Verify the partner receives it once, can identify the sender, and opens the linked task.
+- [x] **079. Reminder idempotency.** Retry a failed delivery and replay a completed scheduling event. An intended recipient gets one delivered reminder per event and channel.
 - [x] **080. Inbox lifecycle.** Open, mark read, and resolve an actionable reminder. Verify unread counts follow filters, refresh, and account switching.
 
 ## Offline, synchronization, and installation
@@ -118,7 +118,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [ ] **086. Same-item conflicts.** Edit the same item on two offline devices. The most recent edit becomes visible and the earlier version is recoverable, even if it reconnects last.
 - [x] **087. Restore a version.** Recover the earlier version and verify restoration creates a traceable new revision without deleting either previous version.
 - [ ] **088. Recover after interrupted sync.** Lose network mid-sync and restart the app. Already accepted edits are not duplicated, and unsent edits remain available.
-- [ ] **089. Privacy while offline.** Verify partner-private items were never cached for the signed-in user. On shared devices, signing out or switching users makes the prior cache inaccessible.
+- [x] **089. Privacy while offline.** Verify partner-private items were never cached for the signed-in user. On shared devices, signing out or switching users makes the prior cache inaccessible.
 - [ ] **090. App upgrade.** Upgrade from an older installed build with an outstanding offline edit. The new code loads, the queue survives, and restarting avoids a stale UI/data mix.
 
 ## Usability, deployment, and release evidence

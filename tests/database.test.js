@@ -315,3 +315,31 @@ test('Carrying into a full week preserves the original', async () => {
   await assert.rejects(asUser(alex,"select public.workspace_action('carry',jsonb_build_object('id',$1::text))",[source.id]),/Next week is full/);
   assert.equal((await asUser(alex,'select status from weekly_priorities where id=$1',[source.id]))[0].status,'on_track');
 });
+
+test('A quick nudge reaches the partner only and uses a shared priority deep link', async () => {
+  const [task] = await asUser(alex,'select id from weekly_priorities where owner_id=$1 limit 1',[alex]);
+  await asUser(alex,"select public.workspace_action('nudge',jsonb_build_object('id',$1::text,'note','Let’s talk this through'))",[task.id]);
+  const query = "select body,destination from workspace_notices where title='Note from Alex'";
+  assert.deepEqual(await asUser(sam,query),[{body:'Let’s talk this through',destination:'priority/'+task.id}]);
+  assert.deepEqual(await asUser(alex,query),[]);
+  assert.deepEqual(await asUser(stranger,query),[]);
+});
+
+test('A failed delivery can be retried once without duplicating the job or its inbox reminder', async () => {
+  const endpoint='https://fcm.googleapis.com/fcm/send/fixture-device';
+  await asUser(sam,`insert into push_devices(workspace_id,owner_id,endpoint,subscription)
+    values ($1,$2,$3,jsonb_build_object('endpoint',$3::text))`,[space,sam,endpoint]);
+  const [task] = await asUser(alex,'select id from weekly_priorities where owner_id=$1 limit 1',[alex]);
+  await asUser(alex,"select public.workspace_action('nudge',jsonb_build_object('id',$1::text,'note','One retry'))",[task.id]);
+  const claim = async () => (await db.query('select private.claim_delivery_jobs() as jobs')).rows[0].jobs;
+  const jobs = await claim();
+  const job = jobs.find(candidate=>candidate.body==='One retry');
+  assert.ok(job);
+  await db.query("select private.finish_delivery($1,'retry')",[job.id]);
+  assert.equal((await claim()).some(candidate=>candidate.id===job.id),false);
+  await db.query("update private.delivery_jobs set next_at=now()-interval '1 minute' where id=$1",[job.id]);
+  assert.equal((await claim()).filter(candidate=>candidate.id===job.id).length,1);
+  await db.query("select private.finish_delivery($1,'sent')",[job.id]);
+  assert.equal((await claim()).some(candidate=>candidate.id===job.id),false);
+  assert.equal((await asUser(sam,"select id from workspace_notices where body='One retry'")).length,1);
+});
