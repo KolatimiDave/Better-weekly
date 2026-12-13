@@ -135,9 +135,6 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .review-grid h3{margin-top:16px}
 @media(max-width:520px){.focus-card{align-items:flex-start;flex-direction:column;padding:19px;gap:13px}.focus-card .focus-action{align-self:flex-start;max-width:100%;white-space:normal}.review-metrics{gap:8px}}
 
-.review-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.review-breakdown>div{display:grid;gap:4px;overflow-wrap:anywhere}
-.review-breakdown span{color:var(--sub);font-size:.82rem}
 .quarter-stack{display:grid;gap:12px}.quarter-stack summary .caption{font-weight:500}.quarter-subhead{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 
 .profile summary{cursor:pointer;min-height:44px;border-radius:12px;padding:4px 6px;gap:7px}
@@ -149,4 +146,4 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 @media(max-width:350px){.profile summary{padding-inline:3px;gap:4px}.profile-chevron{width:13px;height:13px}.profile .account-name{max-width:48px}}
 
 /* Goal ownership selector: two equally sized views, not a combined scope. */
-.segment:has([data-action="goal-scope"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,360px)}
+.segment:has([data-action="goal-scope"]),.segment:has([data-action="scope"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,360px)}

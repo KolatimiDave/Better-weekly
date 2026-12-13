@@ -204,31 +204,26 @@ export function checkins(state) {
 }
 
 export function progress(state) {
-  const labels = { own: 'You', partner: partnerName(state), together: 'Together' };
-  const current = summarize(thisWeek(state), state.user.id, state.scope);
+  const labels = { own: 'You', partner: partnerName(state) };
+  const scope = state.scope === 'partner' ? 'partner' : 'own';
+  const current = summarize(thisWeek(state), state.user.id, scope);
   const scopes = '<div class="segment" role="group" aria-label="Whose progress">' +
     Object.entries(labels).map(([id, label]) => button(label,
-      'data-action="scope" data-value="' + id + '" aria-pressed="' + (state.scope === id) + '"', 'quiet')).join('') + '</div>';
+      'data-action="scope" data-value="' + id + '" aria-pressed="' + (scope === id) + '"', 'quiet')).join('') + '</div>';
   const history = Array.from({length: 4}, (_, index) => moveWeek(state.week, index - 3)).map(start => {
-    const stats = summarize(state.data.priorities.filter(item => item.week_start === start), state.user.id, state.scope);
+    const stats = summarize(state.data.priorities.filter(item => item.week_start === start), state.user.id, scope);
     return '<div class="history-row"><span>' + escape(weekLabel(start)) + '</span>' +
       (stats.count ? '<progress aria-label="Priorities completed" max="' + stats.count + '" value="' + stats.complete + '"></progress>' : '<span></span>') +
       '<strong>' + stats.complete + ' / ' + stats.count + '</strong></div>';
   }).join('');
-  const activityCount = state.data.plans.filter(item=>item.timeline==='weekly' && item.period===state.week && item.state==='completed').length;
-  const scoped = thisWeek(state).filter(item=>item.status!=='dropped'&&(state.scope==='together'||(state.scope==='own')===(item.owner_id===state.user.id)));
+  const scoped = thisWeek(state).filter(item=>item.status!=='dropped'&&(scope==='own')===(item.owner_id===state.user.id));
   const moved = scoped.filter(item=>item.status==='carried').length;
-  const breakdown = state.scope==='together'?'<div class="review-breakdown">'+['own','partner'].map(scope=>{
-    const stats=summarize(thisWeek(state),state.user.id,scope);
-    return '<div><span>'+escape(labels[scope])+'</span><strong>'+stats.complete+' of '+stats.count+' complete</strong></div>';
-  }).join('')+'</div>':'';
   const metric = '<div class="review-metrics"><div><p class="metric">'+current.complete+' of '+current.count+'</p>'+caption('Priorities completed')+'</div>'+
-    '<div><p class="metric">'+moved+'</p>'+caption('Moved to next week')+'</div>'+
-    (state.scope==='together'?'<div><p class="metric">'+activityCount+'</p>'+caption('Shared activities completed')+'</div>':'')+'</div>';
-  const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption([state.scope==='together'?who(state,item):'',item.blocker||'No details added'].filter(Boolean).join(' · '))+'</a>').join('')||caption('No open blockers in this view.');
+    '<div><p class="metric">'+moved+'</p>'+caption('Moved to next week')+'</div></div>';
+  const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker||'No details added')+'</a>').join('')||caption('No open blockers in this view.');
   return heading('Progress and blockers',weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() +
-    '<section class="panel review-overview"><div class="row"><h2>This week</h2>'+badge(labels[state.scope])+'</div>'+metric+breakdown+'</section>'+
-    '<div class="split review-grid"><section class="panel"><h2>Blockers</h2><h3>Open blockers</h3>'+open+'<h3>Recurring blockers</h3>'+blockers(state)+'</section>'+
+    '<section class="panel review-overview"><div class="row"><h2>This week</h2>'+badge(labels[scope])+'</div>'+metric+'</section>'+
+    '<div class="split review-grid"><section class="panel"><h2>Blockers</h2><h3>Open blockers</h3>'+open+'<h3>Recurring blockers</h3>'+blockers({...state,scope})+'</section>'+
     panel('Weekly follow-through',caption('Up to four weeks of recorded priorities. Dropped priorities are excluded.')+history)+'</div>';
 }
 
@@ -372,7 +367,7 @@ function reviewNav(state, current) {
 function blockers(state) {
   const reasons = new Map();
   for (const item of state.data.priorities) {
-    if (state.scope !== 'together' && (state.scope === 'own') !== (item.owner_id === state.user.id)) continue;
+    if ((state.scope !== 'partner') !== (item.owner_id === state.user.id)) continue;
     const label = item.blocker?.trim();
     if (!label) continue;
     const key = item.owner_id + ':' + label.toLowerCase();

@@ -66,7 +66,7 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 - [x] **046. Suggest a change.** Suggest a change as the partner. The proposer sees the suggestion and can revise or explicitly retain the plan.
 - [x] **047. Keep the last agreement visible.** Revise an already agreed activity. The newly proposed plan shows its pending state and the last agreement remains available.
 - [x] **048. Reject stale approval.** Leave an old proposal open on one device while revising it on another. Approval from the old screen cannot approve the replacement.
-- [ ] **049. Completion and undo.** Complete an agreed activity, see it counted under Together, then undo and verify the count and activity state revert.
+- [ ] **049. Completion and undo.** Complete an agreed activity, verify its recorded completion in the shared activity view, then undo and verify the activity state reverts.
 - [ ] **050. Week and quarter separation.** Open a new week and quarterly planning. A weekly proposal or completion appears only in its relevant week and appropriate historical summaries.
 
 ## Daily to-do
@@ -84,8 +84,8 @@ The complete Review Wrapped experience is a later release. V1 must capture trust
 
 ## Progress, quarterly reviews, and Wrapped preparation
 
-- [ ] **061. Progress scopes.** Select You, Partner, and Together. Verify each scope has a visible label and the correct numerator, denominator, dates, and blockers.
-- [ ] **062. Shared activity counts.** Verify shared-activity totals appear under Together and count each completed activity once.
+- [ ] **061. Progress scopes.** Select You and Partner. Verify each scope has a visible label and the correct numerator, denominator, dates, and blockers.
+- [ ] **062. Shared activity counts.** Verify shared-activity totals in Review Wrapped count each completed activity once, separate from individual progress.
 - [ ] **063. Four-week follow-through.** Compare four known weeks with mixed statuses. Verify that dropped items are excluded and empty weeks do not show misleading percentages.
 - [ ] **064. Recurring blockers.** Use the same blocker across multiple weeks and multiple tasks in one week. Verify recurring counts use distinct weeks and the active person filter.
 - [ ] **065. Progress to priority.** Open a blocker or historical priority from Progress. Verify its details show the right item and returning retains the selected scope and week.

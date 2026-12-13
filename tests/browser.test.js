@@ -207,8 +207,14 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   await alex.getByRole('button', { name: 'Refresh' }).click();
   await alex.getByText('Let’s talk through the first section.', { exact: true }).waitFor();
   await nav(sam, 'Reviews').click();
-  await sam.getByRole('button', { name: 'Together' }).click();
-  await sam.getByText('1 of 1', { exact: true }).waitFor();
+  const progressTabs = sam.getByRole('group', { name: 'Whose progress' });
+  assert.equal(await progressTabs.getByRole('button').count(), 2);
+  assert.equal(await progressTabs.getByRole('button',{name:'Together',exact:true}).count(),0);
+  await section(sam,'This week').getByText('0 of 0',{exact:true}).waitFor();
+  await progressTabs.getByRole('button', { name: 'Alex', exact:true }).click();
+  await section(sam,'This week').getByText('1 of 1', { exact: true }).waitFor();
+  await progressTabs.getByRole('button',{name:'You',exact:true}).click();
+  await section(sam,'This week').getByText('0 of 0',{exact:true}).waitFor();
   assert.equal(await sam.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
