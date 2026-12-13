@@ -764,7 +764,7 @@ test('Annual goal editing belongs to Goals and is available only to the owner',a
  await panel.getByText('Edit an annual goal',{exact:true}).click();
  const goal=tables.annual_goals.find(x=>x.owner_id===users.get('alex@example.com').id);
  const old=goal.title;
- await panel.getByLabel('Annual goal',{exact:true}).selectOption(goal.id);
+ await panel.getByRole('combobox',{name:'Annual goal',exact:true}).selectOption(goal.id);
  await panel.getByLabel('Revised goal',{exact:true}).fill(old+' revised');
  await panel.getByRole('button',{name:'Save goal changes'}).click();
  await section(alex,'Goal path').getByText(old+' revised',{exact:true}).waitFor();

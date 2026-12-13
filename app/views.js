@@ -545,7 +545,7 @@ function goalDecisionCard(state) {
     escape(item.new_title) + '</strong>' + caption('Previously: ' + item.earlier_title) +
     (item.note ? '<p class="preserve">' + escape(item.note) + '</p>' : '') + '</div>').join('');
   return decisions + (owned.length ? '<details><summary>Edit an annual goal</summary>' +
-    form('goal-decision',field('Annual goal','<select name="goal">' +
+    form('goal-decision',field('Annual goal','<select name="goal" aria-label="Annual goal" required>' +
       owned.map(goal => option(goal.id,goal.title)).join('') + '</select>') +
       field('Revised goal','<input name="title" maxlength="160" required>') +
       field('Reason',textArea('note','')),'Save goal changes') + '</details>' : caption('Add an annual goal first.'));
