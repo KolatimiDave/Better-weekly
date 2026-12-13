@@ -259,6 +259,7 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByLabel('Invite code').fill('XX-0000');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('status').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
+  assert.equal(await page.locator('form[data-form=signup] #announcement.error').count(),1);
   assert.equal(await page.getByLabel('Email').inputValue(), 'invitee@example.com');
   await page.getByLabel('Invite code').fill('od-1839');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -292,7 +293,8 @@ test('Daily to-dos move to private history, can be sorted, found, reopened and r
   await reopened.getByLabel('Title').fill('Keep these notes');
   await reopened.getByRole('button', { name: 'Save title' }).click();
   const renamed = section(alex, 'Open').getByRole('listitem').filter({ hasText: 'Keep these notes' });
-  await renamed.locator('summary').filter({ hasText: /^Edit/ }).click();
+  await renamed.locator('.todo-editor[open]').waitFor();
+  await renamed.getByRole('status').getByText('To-do updated.',{exact:true}).waitFor();
   await renamed.getByText('Remove to-do', { exact: true }).click();
   await renamed.getByRole('button', { name: 'Confirm removal' }).click();
   await section(alex, 'Open').getByText('No open to-dos.').waitFor();

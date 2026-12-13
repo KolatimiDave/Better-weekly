@@ -28,11 +28,11 @@ export function createFeedback(root,node){
     close.addEventListener('click',()=>show(''));
     node.append(mark,label,close);place();
     if(!error&&!node.classList.contains('feedback-inline'))timeout=setTimeout(()=>show(''),6500);
-    if(error&&node.classList.contains('feedback-inline')){
+    if(node.classList.contains('feedback-inline')){
       const rect=node.getBoundingClientRect();
       const nav=root.querySelector('.sidebar')?.getBoundingClientRect();
       const bottom=nav&&nav.top>0?nav.top:innerHeight;
-      if(rect.bottom>bottom-12||rect.top<0)node.scrollIntoView({block:'nearest'});
+      if(rect.bottom>bottom-12||rect.top<0)node.scrollIntoView({block:'center',behavior:'instant'});
     }
   }
   return {show,detach,place,begin(element){show('');target=feedbackAnchor(element);}};

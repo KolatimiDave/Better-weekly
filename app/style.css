@@ -235,3 +235,6 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .feedback-close{min-width:32px;min-height:32px}
 }
 @media(max-width:350px){.topbar{padding-inline:10px}.mobile-brand{font-size:.88rem}.panel{padding:14px}.sidebar nav a{font-size:.69rem}}
+
+/* Avoid hiding focused fields and messages behind the phone navigation. */
+@media(max-width:900px){html{scroll-padding-bottom:calc(92px + env(safe-area-inset-bottom))}input,select,textarea,button,summary,#announcement{scroll-margin-bottom:calc(92px + env(safe-area-inset-bottom))}}

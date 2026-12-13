@@ -303,7 +303,7 @@ root.addEventListener('submit', async event => {
   const button = form.querySelector('button[type="submit"]');
   feedback.begin(form);
   const originalLabel=button.textContent;
-  button.disabled = true;button.textContent='Saving…';form.setAttribute('aria-busy','true');
+  button.disabled = true;button.textContent=form.dataset.form==='signin'?'Signing in…':form.dataset.form==='signup'?'Creating account…':'Saving…';form.setAttribute('aria-busy','true');
   try {
     await handleForm(form);
   } catch (error) {
@@ -340,7 +340,10 @@ root.addEventListener('click', async event => {
   }
   busy = true;
   feedback.begin(button);
+  const originalLabel=button.textContent;
   button.disabled = true;
+  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…'}[action];
+  if(pendingLabel){button.textContent=pendingLabel;button.setAttribute('aria-busy','true');}
   try {
     if (action === 'plan-priority') {
       state.weekScope='own';
@@ -428,7 +431,7 @@ root.addEventListener('click', async event => {
     message((['push-on','push-off','push-test'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
-    button.disabled = false;
+    button.disabled = false;button.textContent=originalLabel;button.removeAttribute('aria-busy');
   }
 });
 
