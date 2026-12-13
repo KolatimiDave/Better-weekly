@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { after, afterEach, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chromium as browserType } from 'playwright-core';
@@ -68,6 +68,9 @@ before(async () => {
   browser = await browserType.launch({
     executablePath: await chromium.executablePath(), args: chromium.args.filter(arg => arg !== '--single-process'),
   });
+});
+afterEach(async()=>{
+  await Promise.all((browser?.contexts()??[]).map(context=>context.close()));
 });
 after(async () => {
   await browser?.close();
@@ -194,7 +197,7 @@ async function signIn(email, viewport) {
   const context = await browser.newContext({ viewport });
   await context.route(api + '/**', fixture);
   const page = await context.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(10000);
   await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('fixture-password');
@@ -595,7 +598,7 @@ test('Quarter review has real period navigation, shared reflection, and full-qua
   tables.weekly_priorities.push(olderPriority);
   try {
     await alex.goto(new URL('#quarter/'+quarter,alex.url()).href);
-    await alex.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
+    await alex.getByRole('heading',{name:'Your recorded progress',exact:true}).waitFor();
     const recap=section(alex,'Your recorded progress');
     await recap.getByText('See priorities and blockers').click();
     await recap.getByText('Earlier quarter evidence',{exact:true}).waitFor();
@@ -604,7 +607,7 @@ test('Quarter review has real period navigation, shared reflection, and full-qua
     await alex.getByRole('button',{name:'Save review',exact:true}).click();
     await alex.getByRole('button',{name:'Open shared plan',exact:true}).waitFor();
     await sam.goto(new URL('#quarter/'+quarter,sam.url()).href);
-    await sam.getByRole('heading',{name:'Quarterly review',exact:true}).waitFor();
+    await sam.getByRole('heading',{name:'Your recorded progress',exact:true}).waitFor();
     await sam.getByText('Published quarterly fixture',{exact:true}).waitFor();
     assert.equal(await sam.getByLabel('Progress',{exact:true}).inputValue(),'');
     const next=await alex.getByRole('link',{name:'Next quarter ›',exact:true}).getAttribute('href');

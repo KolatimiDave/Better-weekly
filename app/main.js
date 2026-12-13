@@ -144,7 +144,7 @@ async function route(event){
   if(event?.oldURL&&new URL(event.oldURL).hash.startsWith('#progress'))state.lastReviewWeek=oldWeek;
   routeContext();
   const key=contextKey();
-  if(state.user&&(!state.data||loadedKey!==key||livePending||(!state.offline&&Date.now()-loadedAt>60000)||loading||(page()==='settings'&&(!settingsAt||Date.now()-settingsAt>60000))))await refresh();
+  if(state.user&&(!state.data||loadedKey!==key||livePending||(!state.offline&&Date.now()-loadedAt>60000)||loading||(!state.offline&&page()==='activity')||(page()==='settings'&&(!settingsAt||Date.now()-settingsAt>60000))))await refresh();
   else draw();
   root.querySelector('main')?.focus({preventScroll:true});
   if(event?.oldURL&&new URL(event.oldURL).hash!==location.hash)window.scrollTo(0,0);
