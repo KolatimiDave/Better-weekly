@@ -16,8 +16,11 @@ async function deliver(job: Job, config: Record<string, string>) {
   try {
     if (job.channel === "push") {
       if (!job.subscription) return "invalid_device";
+      const endpoint = new URL(job.subscription.endpoint);
+      if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port ||
+        !/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/i.test(endpoint.hostname)) return "invalid_device";
       await webPush.sendNotification(job.subscription, JSON.stringify({
-        title: job.title, body: job.body, destination, tag: job.id,
+        title: job.title, body: job.title === "Better Weekly test notification" ? "Your phone is connected to Better Weekly." : "Open Better Weekly to see the details.", destination, tag: job.id,
       }), { TTL: 3600, timeout: 10000, vapidDetails: {
         subject: app, publicKey: config.vapid_public, privateKey: config.vapid_private,
       } });
@@ -41,9 +44,17 @@ async function deliver(job: Job, config: Record<string, string>) {
 
 Deno.serve(async request => {
   if (request.method !== "POST") return new Response(null, { status: 405 });
-  const { data: config, error } = await admin.rpc("reminder_delivery_config");
+  let { data: config, error } = await admin.rpc("reminder_delivery_config");
   if (error || !config?.runner || request.headers.get("Authorization") !== "Bearer " + config.runner) {
     return new Response(null, { status: 403 });
+  }
+  if (!config.vapid_public || !config.vapid_private) {
+    const keys = webPush.generateVAPIDKeys();
+    const setup = await admin.rpc("initialize_push_keys", {public_key:keys.publicKey,private_key:keys.privateKey});
+    if (setup.error) return new Response(null,{status:503});
+    const loaded = await admin.rpc("reminder_delivery_config");
+    if (loaded.error || !loaded.data?.vapid_public || !loaded.data?.vapid_private) return new Response(null,{status:503});
+    config = loaded.data;
   }
   const { data: jobs, error: claimed } = await admin.rpc("claim_delivery_jobs");
   if (claimed) return new Response(null, { status: 503 });

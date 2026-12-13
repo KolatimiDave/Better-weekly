@@ -1,4 +1,4 @@
-export const pushReady = import.meta.env?.VITE_PHONE_PUSH_ENABLED === 'true';
+// Push readiness is read from the hosted VAPID public key, not a build-time flag.
 export const emailReady = import.meta.env?.VITE_EMAIL_REMINDERS_ENABLED === 'true';
 const dayOffsets = { wednesday:2, friday:4, sunday:6 };
 export const reminderKinds = { wednesday:'Midweek check-in', friday:'Friday review', sunday:'Sunday reflection' };
@@ -46,16 +46,49 @@ export async function setPush(client,state,enabled) {
   }
   const { data:key,error:keyError } = await client.rpc('push_application_key');
   if (keyError || !key) throw new Error('Phone push is unavailable right now.');
-  const subscription = previous ?? await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  const applicationServerKey = decodePublicKey(key);
+  let subscription = previous;
+  const existingKey = previous?.options?.applicationServerKey;
+  if (previous && (!existingKey || !equalBytes(new Uint8Array(existingKey),applicationServerKey))) {
+    await previous.unsubscribe();
+    subscription = null;
+  }
+  subscription ??= await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
   const { error } = await client.from('push_devices').upsert({
     workspace_id:state.data.membership.workspace_id,owner_id:state.user.id,
     endpoint:subscription.endpoint,subscription:subscription.toJSON(),
-  },{onConflict:'owner_id,endpoint',ignoreDuplicates:true});
-  if (error) throw error;
+  },{onConflict:'owner_id,endpoint'});
+  if (error) { await subscription.unsubscribe().catch(()=>{}); throw error; }
 }
 
 export function currentPush(connected) {
   if (!('Notification' in window) || !('PushManager' in window)) return 'Unavailable in this browser';
-  if (connected) return 'Enabled on this device';
+  if (connected && Notification.permission === 'granted') return 'Enabled on this device';
   return { denied:'Permission blocked', granted:'Permission granted · enable on this device', default:'Permission needed' }[Notification.permission];
+}
+
+export function decodePublicKey(key) {
+  const base64=key.replace(/-/g,'+').replace(/_/g,'/');
+  const bytes=Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length/4)*4,'=')),c=>c.charCodeAt(0));
+  if(bytes.length!==65||bytes[0]!==4) throw new Error('Invalid phone push key.');
+  return bytes;
+}
+function equalBytes(a,b){return a.length===b.length && a.every((value,index)=>value===b[index]);}
+
+export async function pushStatus(client) {
+  const {data:key,error}=await client.rpc('push_application_key');
+  const available=!error&&typeof key==='string'&&key.length>0;
+  if(!available||!('Notification' in window)||Notification.permission!=='granted'||!navigator.serviceWorker) return {available,connected:false};
+  const worker=await navigator.serviceWorker.getRegistration();
+  const subscription=await worker?.pushManager.getSubscription();
+  if(!subscription)return {available,connected:false};
+  const {data:device,error:deviceError}=await client.from('push_devices').select('id').eq('endpoint',subscription.endpoint).maybeSingle();
+  return {available,connected:!deviceError&&Boolean(device)};
+}
+export async function testPush(client) {
+  const worker=await navigator.serviceWorker?.getRegistration();
+  const subscription=await worker?.pushManager.getSubscription();
+  if(!subscription||Notification.permission!=='granted')throw new Error('Enable phone push first.');
+  const {error}=await client.rpc('test_phone_push',{device_endpoint:subscription.endpoint});
+  if(error)throw new Error('Unable to queue a test. Wait a minute and try again.');
 }

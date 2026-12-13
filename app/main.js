@@ -2,7 +2,7 @@ import './install.js';
 import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
-import { calendarFile, preferencesFor, setPush } from './reminders.js';
+import { calendarFile, preferencesFor, setPush, pushStatus, testPush } from './reminders.js';
 import { saveTodoSort } from './todo.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, todoHistory, todos, weekPage, wrapped } from './views.js';
@@ -74,6 +74,11 @@ async function refresh() {
     if (version !== requestVersion) return;
     state.offline = false;
     state.data = data;
+    if(page()==='settings' && data){
+      const status=await pushStatus(supabase).catch(()=>({available:false,connected:false}));
+      if(version!==requestVersion)return;
+      state.pushAvailable=status.available;state.pushConnected=status.connected;
+    }
     if (data) rememberWorkspace(account,state.week,data);
     draw();
     if (rejected) message('Some edits need attention. Open Sync and recovery to retrieve them.',true);
@@ -118,7 +123,7 @@ async function route(event) {
   const oldWeek = state.week;
   if (event?.oldURL && new URL(event.oldURL).hash.startsWith('#progress')) state.lastReviewWeek = oldWeek;
   const priorityId = routeContext();
-  if (state.user && (oldWeek !== state.week || ['activity','quarter','inbox'].includes(page()) ||
+  if (state.user && (oldWeek !== state.week || ['activity','quarter','inbox','settings'].includes(page()) ||
       (page() === 'priority' && priorityId !== state.data?.detail?.id))) {
     await refresh();
   } else {
@@ -335,6 +340,7 @@ root.addEventListener('click', async event => {
       clearAccountDrafts(userId);
       clearWorkspace(userId);
       state.user = null;
+      state.pushAvailable=false;state.pushConnected=false;
       state.todoSearch = '';
       await refresh();
     } else if (action === 'week') {
@@ -345,6 +351,9 @@ root.addEventListener('click', async event => {
       state.pushConnected = action === 'push-on';
       draw();
       message(action === 'push-on' ? 'Phone push is enabled on this device.' : 'Phone push is off on this device.');
+    } else if(action==='push-test'){
+      await testPush(supabase);
+      message('Test notification queued. Keep notifications enabled on this device.');
     } else if (action === 'calendar') {
       const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
       const time = preferencesFor(state.data.preferences,value).time;
@@ -385,7 +394,7 @@ root.addEventListener('click', async event => {
       message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
   } catch (error) {
-    message(['push-on','push-off'].includes(action) ? error.message : 'Couldn’t complete that action. Please try again.', true);
+    message(['push-on','push-off','push-test'].includes(action) ? error.message : 'Couldn’t complete that action. Please try again.', true);
   } finally {
     busy = false;
     button.disabled = false;

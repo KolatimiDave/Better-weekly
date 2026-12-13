@@ -26,6 +26,6 @@ Git-triggered Vercel deployments are disabled in `vercel.json`. Deploy a tested 
 
 ## Reminder delivery
 
-In-app reminders run on the hosted Postgres scheduler. Check-ins can also be downloaded as individual calendar events. Push and email delivery are separate from the in-app scheduler. Their worker remains disabled until its exact destination is approved and the required provider settings are configured. Enable `VITE_PHONE_PUSH_ENABLED` and `VITE_EMAIL_REMINDERS_ENABLED` only after their respective live delivery tests pass.
+In-app reminders run on the hosted Postgres scheduler. Check-ins can also be downloaded as individual calendar events. Push uses the hosted delivery worker and server-held VAPID keys; availability is read from the authenticated public-key RPC. The settings screen enables/disables this device and can queue a self-test notification. The hosted-only migration 015 prepares push delivery; its cron worker is configured separately against the project's exact Edge Function URL. Email is deferred: leave `VITE_EMAIL_REMINDERS_ENABLED` off until a verified sender and dedicated API key are configured. Calendar file export remains available; automatic calendar integration is deferred.
 
 The service worker caches public app assets. Account-scoped copies of opened weeks and queued priority or to-do edits are stored on the device and removed on sign-out. Reconnection submits each queued edit with an idempotency key. Earlier conflicting priority versions can be restored from commitment history.

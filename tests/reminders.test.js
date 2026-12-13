@@ -23,3 +23,11 @@ test('Completed to-dos sort chronologically and alphabetically with stable ties'
   assert.deepEqual(completedTodos(sample,'','alphabetical').map(row=>row.id),['c','a','b']);
   assert.deepEqual(completedTodos(sample,'unknown','newest'),[]);
 });
+
+import {decodePublicKey} from '../app/reminders.js';
+test('Web Push key is decoded into the uncompressed P-256 public-key bytes',()=>{
+  const bytes=Buffer.alloc(65);bytes[0]=4;bytes[64]=255;
+  const decoded=decodePublicKey(bytes.toString('base64url'));
+  assert.deepEqual([...decoded],[...bytes]);
+  assert.throws(()=>decodePublicKey('bad'));
+});

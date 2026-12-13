@@ -1,5 +1,5 @@
 import { failedEdits, queuedEdits } from './offline.js';
-import { channelNames, currentPush, emailReady, preferencesFor, pushReady } from './reminders.js';
+import { channelNames, currentPush, emailReady, preferencesFor } from './reminders.js';
 import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
@@ -453,7 +453,7 @@ export function inbox(state) {
 export function settings(state) {
   const prefs = state.data.preferences;
   const channelInputs = enabled => '<fieldset><legend>Channels</legend>' +
-    Object.entries(channelNames).map(([id,label]) => '<label class="checkbox"><input type="checkbox" name="channels" value="' +
+    Object.entries(channelNames).filter(([id])=>id!=='email'||emailReady).map(([id,label]) => '<label class="checkbox"><input type="checkbox" name="channels" value="' +
       id + '"' + (enabled.includes(id) ? ' checked' : '') + '> ' + label + '</label>').join('') + '</fieldset>';
   const events = Object.entries(checkinKinds).map(([kind,title]) => {
     const schedule = preferencesFor(prefs,kind);
@@ -467,9 +467,9 @@ export function settings(state) {
       field('Partner’s WhatsApp number','<input name="whatsapp" type="tel" inputmode="tel" placeholder="+234…" value="' +
         escape(prefs?.whatsapp ?? '') + '">'),'Save preferences')) +
     panel('Individual check-in schedules',events) +
-    panel('Phone notifications',pushReady ? caption(currentPush(state.pushConnected)) +
+    panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) +
       button('Enable on this device','data-action="push-on"','quiet') +
-      button('Turn off on this device','data-action="push-off"','text') : caption('Automatic phone delivery is pending setup.')) +
+      (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Phone push needs an online connection to check availability.')) +
     (!emailReady ? panel('Email',caption('Email delivery needs a verified sender. In-app and calendar reminders are available.')) : '') +
     panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner')) + '</div>';
 }
