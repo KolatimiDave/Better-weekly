@@ -36,7 +36,7 @@ document.addEventListener('click', async event => {
       // A deferred prompt can expire. Browser-menu instructions are still available.
     }
   }
-  opener = button;
+  opener = button.closest('.profile')?.querySelector('summary') ?? button;
   help.showModal();
 });
 

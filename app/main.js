@@ -482,3 +482,19 @@ if (supabase) {
 } else {
   launchReady.then(draw);
 }
+
+/* Native details retains keyboard and screen-reader disclosure semantics. */
+document.addEventListener('click', event => {
+  const profile = root.querySelector('.profile[open]');
+  if (!profile) return;
+  const selected = event.target.closest('.profile-menu a,.profile-menu button');
+  if (!profile.contains(event.target) || selected) profile.open = false;
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  const profile = root.querySelector('.profile[open]');
+  if (!profile) return;
+  profile.open = false;
+  profile.querySelector('summary')?.focus();
+  event.preventDefault();
+});

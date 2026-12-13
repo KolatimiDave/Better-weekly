@@ -496,8 +496,9 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   await alex.getByRole('button',{name:'Sam',exact:true}).click();
   await section(alex,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
   assert.equal(await section(alex,'Goal path').getByText('Write more often',{exact:true}).count(),0);
-  await alex.getByRole('button',{name:'Together',exact:true}).click();
+  await alex.getByRole('button',{name:'Both goals',exact:true}).click();
   await section(alex,'Goal path').getByText('Write more often',{exact:true}).waitFor();
+  await alex.getByText('Both partners’ individual goals, not jointly owned goals.',{exact:false}).waitFor();
   await nav(alex,'Week').click();
   const link = alex.getByRole('link',{name:'Outline the first article',exact:true});
   const destination = await link.getAttribute('href');
@@ -552,4 +553,30 @@ test('Quarter review has real period navigation, private reflection, and full-qu
     await alex.getByRole('button',{name:'Open reflection',exact:true}).waitFor();
     assert.equal(await alex.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   } finally { tables.weekly_priorities.splice(tables.weekly_priorities.indexOf(olderPriority),1); }
+});
+
+test('Account dropdown shows a chevron and closes outside, on Escape and after an action',async()=>{
+  const page=await signIn('alex@example.com',{width:320,height:720});
+  const profile=page.locator('.profile');
+  const trigger=profile.locator('summary');
+  assert.equal(await trigger.locator('.profile-chevron').isVisible(),true);
+  await trigger.click();
+  assert.equal(await profile.evaluate(el=>el.open),true);
+  await page.getByRole('heading',{name:'This week',exact:true}).click();
+  assert.equal(await profile.evaluate(el=>el.open),false);
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  assert.equal(await profile.evaluate(el=>el.open),false);
+  assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+  await trigger.click();
+  await profile.getByRole('button',{name:'Install app'}).click();
+  await page.getByRole('dialog',{name:'Install Better Weekly'}).waitFor();
+  assert.equal(await profile.evaluate(el=>el.open),false);
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+  await trigger.click();
+  await profile.getByRole('link',{name:'Settings',exact:true}).click();
+  await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+  assert.equal(await profile.evaluate(el=>el.open),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

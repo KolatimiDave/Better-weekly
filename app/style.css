@@ -139,3 +139,11 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .review-breakdown>div{display:grid;gap:4px;overflow-wrap:anywhere}
 .review-breakdown span{color:var(--sub);font-size:.82rem}
 .quarter-stack{display:grid;gap:12px}.quarter-stack summary .caption{font-weight:500}.quarter-subhead{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+
+.profile summary{cursor:pointer;min-height:44px;border-radius:12px;padding:4px 6px;gap:7px}
+.profile summary:hover,.profile[open] summary{background:var(--tint)}
+.profile-chevron{width:16px;height:16px;flex:none;color:var(--sub);transition:transform 150ms ease}
+.profile[open] .profile-chevron{transform:rotate(180deg)}
+.profile-menu{min-width:180px;max-width:calc(100vw - 24px)}
+.goal-scope-note{margin:8px 0 15px;max-width:65ch}
+@media(max-width:350px){.profile summary{padding-inline:3px;gap:4px}.profile-chevron{width:13px;height:13px}.profile .account-name{max-width:48px}}
