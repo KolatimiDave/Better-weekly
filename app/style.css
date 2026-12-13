@@ -248,3 +248,5 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
 .confirm-dialog{width:min(420px,calc(100% - 28px));max-width:100%;padding:24px;border:1px solid var(--line);border-radius:18px;box-shadow:0 20px 64px #24144030;color:var(--ink);background:#fff}
 .confirm-dialog::backdrop{background:#211b3466}.confirm-dialog h2{font-size:1.22rem;margin:0 0 12px}.confirm-dialog p{color:var(--sub);line-height:1.55}.confirm-dialog form{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}.confirm-dialog form .btn{min-width:90px}.btn.destructive{background:#9a383e;color:#fff;border-color:#9a383e}
 @media(max-width:900px){.skeleton-grid{grid-template-columns:1fr}}@media(max-width:520px){.confirm-dialog form .btn{flex:1;min-width:0;width:auto}}@media(prefers-reduced-motion:reduce){.skeleton-line{animation:none}}
+
+.legal-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:18px;font-size:.8rem;color:var(--sub)}.legal-links a{color:var(--deep);text-decoration:underline;text-underline-offset:3px}
