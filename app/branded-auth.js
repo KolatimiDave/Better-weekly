@@ -22,9 +22,9 @@ setVisible(action,false);setVisible(form,false);
 if(!proof || !client){
   show('This verification link is invalid or unavailable. Return to Better Weekly and request a new email.');
 }else{
-  title.textContent=proof.type==='recovery'?'Reset your Better Weekly password':'Verify your Better Weekly email';
+  title.textContent=proof.type==='recovery'?'Reset your password':'Verify your email';
   action.textContent=proof.type==='recovery'?'Continue to password reset':'Verify email address';
-  show('Select the button below to complete your request. Nothing happens until you confirm.');
+  show(proof.type==='recovery'?'Continue to choose a new password for your account.':'Confirm your email address to finish setting up your account.');
   setVisible(action,true);
 }
 
