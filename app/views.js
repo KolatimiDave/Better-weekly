@@ -32,27 +32,29 @@ const hidden = (name, value) => '<input type="hidden" name="' + name + '" value=
 const countUnread = state => state.data?.notices?.filter(item => !item.read_at).length ?? 0;
 const thisWeek = ({ data, week }) => data.priorities.filter(item => item.week_start === week);
 
-export function signIn(text = 'A private workspace for you and your partner.', enabled = true, showLegacySignup = true) {
+export function authFrame(title,subtitle,content,{install=false,actions=''}={}){
+  return '<main class="start auth-screen" tabindex="-1"><section class="panel auth-card" aria-labelledby="auth-title"><div class="brand">' + brand + '</div>'+
+    '<header class="auth-heading"><h1 id="auth-title">'+escape(title)+'</h1>'+(subtitle?caption(subtitle):'')+'</header>'+
+    content+(actions?'<div class="auth-actions">'+actions+'</div>':'')+
+    (install?'<div class="install-entry auth-install">'+button('Install app','data-install-app','text install-app')+'</div>':'')+
+    '</section><footer class="auth-footer">'+legalLinks+'</footer></main>';
+}
+
+export function signIn(text = 'A private workspace for you and your partner.', enabled = true, showLegacySignup = true, options = {}) {
   const fields = field('Email', '<input name="email" type="email" autocomplete="username" required>') +
     field('Password', '<input name="password" type="password" autocomplete="current-password" required>');
-  return '<main class="start"><section class="panel"><div class="brand">' + brand + '</div>' +
-    heading(enabled ? 'Sign in' : 'Workspace setup', text) +
-    (enabled ? form('signin', fields, 'Sign in') +
-      (showLegacySignup ? '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' : '') +
-      '<div class="install-entry">' + installButton + '</div>' : '') + '<p class="caption">Plan individual goals, weekly priorities and check-ins with your invited accountability partner. Optionally sync your schedule to Google Calendar.</p>' + legalLinks + '</section></main>';
+  const actions=(options.recovery?'<a href="#recover">Forgot your password?</a>':'')+
+    (options.publicSignup?'<a href="#signup">Create account</a>':showLegacySignup?'<a href="#signup">Create an account</a>':'');
+  return authFrame(enabled?'Sign in':'Workspace setup',text,enabled?form('signin',fields,'Sign in'):'',{install:enabled,actions:enabled?actions:''});
 }
 
 export function signUp() {
   const fields = field('Your name', '<input name="name" autocomplete="given-name" required maxlength="60">') +
     field('Email', '<input name="email" type="email" autocomplete="username" required maxlength="254">') +
     field('Password', '<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-help">') +
-    '<p id="password-help" class="caption">Use at least 12 characters.</p>' +
+    '<p id="password-help" class="caption auth-hint">Use at least 12 characters.</p>' +
     field('Invite code', '<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z]{2}-[0-9]{4}" maxlength="7" placeholder="OD-1839">');
-  return '<main class="start" tabindex="-1"><section class="panel"><div class="brand">' + brand + '</div>' +
-    heading('Create an account', 'Use the invite code and email assigned to you.') +
-    form('signup', fields, 'Create account') +
-    '<p class="account-switch">Already have an account? <a href="#week">Sign in</a></p>' +
-    '<div class="install-entry">' + installButton + '</div>' + legalLinks + '</section></main>';
+  return authFrame('Create an account','Use the invite code and email assigned to you.',form('signup',fields,'Create account'),{install:true,actions:'<a class="auth-back" href="#week"><span aria-hidden="true">←</span> Back to sign in</a>'});
 }
 
 export function shell(state, current, content, dateLabel = weekLabel) {
