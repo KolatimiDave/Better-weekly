@@ -235,3 +235,22 @@ test('Auth screens have direct navigation, full-width primary actions and legal 
   }finally{await context.close();}
  }
 });
+
+test('Branded confirmation page has compact headings and full-width actions on desktop and mobile',async()=>{
+ for(const viewport of [{width:1280,height:800},{width:360,height:640}]){
+  const context=await browser.newContext({viewport});
+  try{
+   const page=await context.newPage();
+   await page.goto(base()+'/auth/confirm/#type=recovery&token_hash='+'a'.repeat(64));
+   await page.getByRole('heading',{name:'Reset your password',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Continue to password reset'}).waitFor();
+   assert.equal(await page.getByRole('link',{name:'Back to sign in'}).getAttribute('href'),'/#signin');
+   const layout=await page.locator('.auth-card').evaluate(el=>{
+    const b=el.getBoundingClientRect(),button=el.querySelector('#verify-action').getBoundingClientRect(),title=el.querySelector('h1'),style=getComputedStyle(el);
+    const width=b.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
+    return {fullWidth:Math.abs(button.width-width)<2,compact:parseFloat(getComputedStyle(title).fontSize)<=36,overflow:document.documentElement.scrollWidth>innerWidth,footer:document.querySelector('.auth-footer').getBoundingClientRect().top>=b.bottom};
+   });
+   assert.deepEqual(layout,{fullWidth:true,compact:true,overflow:false,footer:true});
+  }finally{await context.close();}
+ }
+});
