@@ -115,3 +115,43 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  assert.equal(todos.filter(t=>t.title==='Private personal task'&&t.owner_id===users.get('alex@example.test').id).length,1);
  await alex.context().close();await sam.context().close();await jordan.context().close();
 });
+
+test('Multi-workspace registration uses verified signup and the recovery form',async()=>{
+ const context=await browser.newContext();await context.route(api+'/**',fixture);
+ try{
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  await page.goto(base()+'/#signup');
+  await page.getByRole('heading',{name:'Create your account'}).waitFor();
+  assert.equal(await page.getByLabel('Invite code').count(),0);
+  await page.getByLabel('Your name').fill('Release fixture');
+  await page.getByLabel('Email',{exact:true}).fill('release@example.test');
+  await page.getByLabel('Password',{exact:true}).fill('fixture-password');
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await page.getByText('Check your email to verify your account.',{exact:true}).waitFor();
+  await page.goto(base()+'/#recover');
+  await page.getByRole('heading',{name:'Reset your password'}).waitFor();
+  await page.getByLabel('Email',{exact:true}).fill('release@example.test');
+  await page.getByRole('button',{name:'Send reset link',exact:true}).click();
+  await page.getByText('If the address is registered, a recovery link will be sent.',{exact:true}).waitFor();
+ }finally{await context.close();}
+});
+
+test('Disabled self-service signup cannot fall back to the legacy invitation form',async()=>{
+ const previous=process.env.VITE_SELF_SERVICE_ENABLED;
+ let disabledServer,context;
+ try{
+  process.env.VITE_SELF_SERVICE_ENABLED='false';
+  disabledServer=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await disabledServer.listen();
+  context=await browser.newContext();await context.route(api+'/**',fixture);
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  await page.goto('http://127.0.0.1:'+disabledServer.httpServer.address().port+'/#signup');
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Invite code').count(),0);
+  assert.equal(await page.locator('form[data-form="signup"],form[data-form="public-signup"]').count(),0);
+  assert.equal(await page.locator('a[href="#signup"]').count(),0);
+  await page.getByRole('link',{name:'Forgot your password?'}).waitFor();
+ }finally{
+  await context?.close();await disabledServer?.close();
+  if(previous===undefined)delete process.env.VITE_SELF_SERVICE_ENABLED;else process.env.VITE_SELF_SERVICE_ENABLED=previous;
+ }
+});
