@@ -20,6 +20,7 @@ before(async()=>{
  await db.exec(await read('db/staged/027_workspace_integrations.sql'));
  await db.exec(await read('db/staged/028_workspace_lifecycle.sql'));
  await db.exec(await read('db/staged/029_account_export.sql'));
+ await db.exec(await read('db/staged/030_wrapped_and_deletion_requests.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -206,4 +207,32 @@ test('Personal export includes own authored history but excludes other users, to
  assert.ok(!JSON.stringify(aExport).includes('digest'));
  assert.equal((await svc('accountability_export',e)).error,'verification_required');
  await assert.rejects(rpc('authenticated','accountability_export',[b]),{code:'42501'});
+});
+
+test('Quarter Wrapped uses recorded scoped data, distinguishes missing history, and denies outsiders',async()=>{
+ const w=(await svc('accountability_list',a)).workspaces.find(w=>w.partner_name==='Partner'&&!w.ended_at);
+ const partner=(await db.query('select user_id from workspace_members where workspace_id=$1 and user_id<>$2',[w.id,a])).rows[0].user_id;
+ const outsider=partner===c?d:c;
+ const [before]=await asUser(a,"select public.workspace_wrapped($1,'2025-10-01') result",[w.id]);assert.equal(before.result.has_history,false);
+ const [year]=await asUser(a,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Wrapped goal',2025) returning id",[w.id,a]);
+ const [month]=await asUser(a,"insert into monthly_goals(workspace_id,owner_id,annual_goal_id,title,month) values($1,$2,$3,'Wrapped month','2025-10-01') returning id",[w.id,a,year.id]);
+ const [priority]=await asUser(a,"insert into weekly_priorities(workspace_id,owner_id,monthly_goal_id,title,week_start,slot) values($1,$2,$3,'Wrapped priority','2025-10-06',1) returning id",[w.id,a,month.id]);
+ await asUser(a,"update weekly_priorities set status='done' where id=$1",[priority.id]);
+ await asUser(a,"insert into weekly_habits(workspace_id,owner_id,week_start,title,ticks) values($1,$2,'2025-10-06','Walk',5)",[w.id,a]);
+ await asUser(a,"insert into checkins(workspace_id,owner_id,week_start,kind,body) values($1,$2,'2025-10-06','sunday','Shared recap')",[w.id,a]);
+ const [after]=await asUser(a,"select public.workspace_wrapped($1,'2025-10-01') result",[w.id]);
+ assert.equal(after.result.has_history,true);assert.equal(Number(after.result.own.completed),1);assert.equal(Number(after.result.own.commitments),1);
+ assert.equal(Number(after.result.own.habit_days),7);assert.equal(Number(after.result.own.habit_ticks),2);assert.equal(Number(after.result.own.checkins),1);
+ assert.equal(Number(after.result.partner.completed),0);
+ await assert.rejects(asUser(outsider,"select public.workspace_wrapped($1,'2025-10-01')",[w.id]),{code:'42501'});
+});
+test('Deletion request persists, can be cancelled, is account-bound and does not delete data prematurely',async()=>{
+ assert.equal((await svc('accountability_deletion',a,'status')).state,'none');
+ const r=await svc('accountability_deletion',a,'request');assert.equal(r.state,'pending');
+ assert.equal((await svc('accountability_deletion',a,'request')).requested_at,r.requested_at);
+ assert.equal((await svc('accountability_deletion',b,'status')).state,'none');
+ assert.equal((await svc('accountability_deletion',e,'request')).error,'verification_required');
+ assert.ok((await svc('accountability_export',a)).profile);
+ await assert.rejects(rpc('authenticated','accountability_deletion',[b,'request']),{code:'42501'});
+ assert.equal((await svc('accountability_deletion',a,'cancel')).state,'cancelled');
 });

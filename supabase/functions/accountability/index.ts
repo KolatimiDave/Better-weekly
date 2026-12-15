@@ -2,6 +2,7 @@
 // and every existing single-workspace RPC have been migrated together.
 import {createClient} from "npm:@supabase/supabase-js@2.120.0";
 import {generateCode,normalizeCode,normalizeEmail,inviteDigest} from "./invite-model.mjs";
+import {recentlyPasswordAuthenticated} from "./account-security.mjs";
 const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origins=new Set(["https://better-weekly.vercel.app","https://betterweekly.davidolukolatimi.cv"]);
 const uuid=(x:unknown)=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
@@ -28,6 +29,14 @@ Deno.serve(async req=>{
  const label=typeof input.label==="string"?input.label.trim():"";
  const secret=Deno.env.get("ACCOUNTABILITY_INVITE_PEPPER")??"";
  try {
+  if(input.action==="deletion"){
+   const operation=input.operation;
+   if(!["status","request","cancel"].includes(operation))return reply({error:"invalid_input"},400);
+   if(operation!=="status"&&!recentlyPasswordAuthenticated(token,user.id))return reply({error:"reauthentication_required"},403);
+   if(operation==="request"&&input.confirmation!=="DELETE")return reply({error:"invalid_input"},400);
+   const {data,error}=await admin.rpc("accountability_deletion",{p_actor:user.id,p_action:operation});
+   return error?reply({error:"service_unavailable"},503):reply(data);
+  }
   if(input.action==="export"){
    const {data,error}=await admin.rpc("accountability_export",{p_actor:user.id});
    return error?reply({error:"service_unavailable"},503):reply(data);

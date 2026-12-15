@@ -31,7 +31,7 @@ let loading=false,loadedKey=null,loadedAt=0,settingsAt=0,liveOwner=null,stopLive
 let dirty=new Set();
 let recoveryOwner=null;
 let applyUpdate=()=>{};
-const contextKey=()=>[state.user?.id,state.workspaceId,state.week,page()==='priority'?routeContext():'',page()==='quarter'?(state.reviewPeriod??quarterStart(state.week)):''].join('|');
+const contextKey=()=>[state.user?.id,state.workspaceId,state.week,page()==='priority'?routeContext():'',['quarter','wrapped'].includes(page())?(state.reviewPeriod??quarterStart(state.week)):''].join('|');
 function canAutoRefresh(){return !busy&&!loading&&!callbackInProgress&&!dirty.size&&!root.querySelector('.profile[open]')&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');}
 function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
 function scheduleLive(){clearTimeout(liveTimer);if(!state.user||!livePending)return;liveTimer=setTimeout(async()=>{if(!canAutoRefresh()||!navigator.onLine){banners();return;}await refresh({background:true});},250);}
@@ -67,7 +67,7 @@ function draw() {
     root.innerHTML=authView('reset',PUBLIC_SIGNUP);
   } else if(MULTI&&!state.workspaceId){
     const current=page();
-    root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView(state):accountHome(state));
+    root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):accountHome(state));
   } else if(MULTI&&parseRoute(location.hash).workspace!==state.workspaceId){
     root.innerHTML=accountShell(state,'<p role="status">Opening workspace…</p>');
   } else if (loading && (MULTI || loadedKey!==contextKey())) {
@@ -93,9 +93,9 @@ function routeContext() {
   const parsed=MULTI?parseRoute(location.hash):null;
   const [screen, reference, kind] = parsed?[parsed.page,...(parsed.args??[])]:location.hash.slice(1).split('/');
   if (['week','activity','checkins','progress','quarter','wrapped'].includes(screen) && validDate(reference)) {
-    state.week = screen === 'quarter' && new Date(reference + 'T00:00:00Z').getUTCDay() !== 1
+    state.week = ['quarter','wrapped'].includes(screen) && new Date(reference + 'T00:00:00Z').getUTCDay() !== 1
       ? lagosWeek(new Date(reference + 'T12:00:00Z')) : reference;
-    if (screen === 'quarter') state.reviewPeriod = quarterStart(reference);
+    if (['quarter','wrapped'].includes(screen)) state.reviewPeriod = quarterStart(reference);
   }
   state.routeKind = screen === 'checkins' && ['wednesday','friday','sunday'].includes(kind) ? kind : null;
   return screen === 'priority' && /^[0-9a-f-]{36}$/i.test(reference ?? '') ? reference : undefined;
@@ -105,13 +105,13 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
   const priorityId=routeContext(), key=contextKey(), version=++requestVersion;
   connectLive();
   if(!state.user){loading=false;loadedKey=null;state.data=null;await launchReady;if(version===requestVersion)draw();return;}
-  const account=state.user,week=state.week,screen=page(),period=screen==='quarter'?(state.reviewPeriod??quarterStart(week)):undefined;
+  const account=state.user,week=state.week,screen=page(),period=['quarter','wrapped'].includes(screen)?(state.reviewPeriod??quarterStart(week)):undefined;
   loading=true;
   if(!background&&loadedKey!==key){draw();}
   try{
     if(!navigator.onLine)throw new Error('Offline');
     const rejected=queuedEdits(account.id).length?await flushEdits(supabase,account.id):0;
-    const [data]=await Promise.all([loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null),launchReady]);
+    const [data]=await Promise.all([loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'),launchReady]);
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){livePending=true;return;}
@@ -180,7 +180,7 @@ async function refresh(options={}){
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
   const chosen=target.workspace??null;
   if(chosen!==state.workspaceId){state.workspaceId=chosen;resetContext();}
-  if(!chosen){state.data=state.personal;loading=false;livePending=liveRevision>Number(state.personal?.revision??liveRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
+  if(!chosen){if(page()==='profile'&&navigator.onLine){const deletion=await accountabilityAction(supabase,'deletion',{operation:'status'});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;livePending=liveRevision>Number(state.personal?.revision??liveRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
   loading=false;return refreshLegacy(options);
  }catch(error){
   if(version!==requestVersion||state.user?.id!==account.id)return;
@@ -275,12 +275,19 @@ async function handleForm(form) {
   if ((state.offline || !navigator.onLine) && !['priority-edit','todo-add','todo-edit'].includes(mode)) {
     throw new Error('Reconnect to make this change.');
   }
-  if(MULTI&&mode==='account-password'){
+  if(MULTI&&['account-password','account-email','account-deletion'].includes(mode)){
     const owner=state.user?.id;
     const verified=await supabase.auth.signInWithPassword({email:state.user.email,password:String(fields.get('current_password'))});
     if(verified.error||verified.data.user?.id!==owner)throw new Error('Current password could not be verified.');
-    const {error}=await supabase.auth.updateUser({password:String(fields.get('password'))});if(error)throw error;
-    dirty.delete(form);await refresh();message('Password updated.');return;
+    if(mode==='account-deletion'){
+      const operation=field('operation');
+      if(operation==='request'&&field('confirmation')!=='DELETE')throw new Error('Type DELETE to confirm.');
+      await accountabilityAction(supabase,'deletion',{operation,confirmation:field('confirmation')});
+      dirty.delete(form);await refresh();message(operation==='request'?'Deletion request recorded. Your account remains active until the request is processed.':'Deletion request cancelled.');return;
+    }
+    if(mode==='account-email'&&!PUBLIC_SIGNUP)throw new Error('Email changes are not enabled yet.');
+    const {error}=await supabase.auth.updateUser(mode==='account-email'?{email:field('email')}:{password:String(fields.get('password'))});if(error)throw error;
+    dirty.delete(form);await refresh();message(mode==='account-email'?'Check your email to confirm the address change.':'Password updated.');return;
   }
   if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename'].includes(mode)){
     const name=state.personal?.profile?.display_name;
@@ -440,8 +447,8 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
-    if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename','account-password','public-signup','recover','reset-password'].includes(form.dataset.form)){
-      const messages={invalid_invite:'The code is invalid, expired, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',invalid_input:'Check your entries and try again.',legacy_invitation:'This legacy invitation needs migration.'};message(messages[error.code]??'Could not complete that request. Check your connection and try again.',true);return;
+    if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password'].includes(form.dataset.form)){
+      const messages={invalid_invite:'The code is invalid, expired, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',reauthentication_required:'Sign in again with your current password.',invalid_input:'Check your entries and try again.',legacy_invitation:'This legacy invitation needs migration.'};message(messages[error.code]??'Could not complete that request. Check your connection and try again.',true);return;
     }
     const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
     message(signInError ? 'Couldn’t sign in. Check your credentials and connection.' :
@@ -675,7 +682,7 @@ if (supabase) {
     setTimeout(() => {
       const user = session?.user ?? (event === 'INITIAL_SESSION' && !navigator.onLine ? offlineUser() : null);
       if (event !== 'INITIAL_SESSION' && event!=='PASSWORD_RECOVERY' && user?.id === state.user?.id) return;
-      if(MULTI&&event==='PASSWORD_RECOVERY'&&user){++requestVersion;loading=false;recoveryOwner=user.id;state.user=user;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;dirty.clear();stopLive?.();stopLive=null;liveOwner=null;history.replaceState(null,'','#reset');draw();return;}
+      if(MULTI&&event==='PASSWORD_RECOVERY'&&user){if(state.user&&state.user.id!==user.id){clearAccountDrafts(state.user.id);clearWorkspace(state.user.id);}++requestVersion;loading=false;recoveryOwner=user.id;state.user=user;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;dirty.clear();stopLive?.();stopLive=null;liveOwner=null;history.replaceState(null,'','#reset');draw();return;}
       if (state.user && state.user.id !== user?.id) {
         message('');
         clearAccountDrafts(state.user.id);

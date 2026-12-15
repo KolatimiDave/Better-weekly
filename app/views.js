@@ -424,20 +424,19 @@ export function quarter(state) {
 }
 
 export function wrapped(state) {
-  const resolved = new Set(state.data.eventRows.filter(row => row.event_type === 'blocker_resolved').map(row => row.entity_id)).size;
-  const completed = subject => {
-    const status = new Map();
-    for (const row of state.data.eventRows) {
-      if (row.subject === subject && !status.has(row.entity_id) && ['completed','reopened','dropped'].includes(row.event_type)) {
-        status.set(row.entity_id,row.event_type);
-      }
-    }
-    return [...status.values()].filter(value => value === 'completed').length;
-  };
-  return heading('Review Wrapped','Preview · This quarter so far') + reviewNav(state,'wrapped') +
-    '<div class="split">' + panel('Priorities completed', '<p class="metric">'+completed('priority')+'</p>') +
-    panel('Blockers resolved','<p class="metric">'+resolved+'</p>') +
-    panel('Shared activities completed','<p class="metric">'+completed('weekly_activity')+'</p>') + '</div>';
+  const recap=state.data.wrappedSummary;
+  const period=state.reviewPeriod??quarterStart(state.week),label='Q'+Math.ceil(Number(period.slice(5,7))/3)+' '+period.slice(0,4);
+  const pager='<nav class="week-controls" aria-label="Choose a Wrapped quarter">'+link('‹ Previous quarter','wrapped/'+quarterStart(moveDays(period,-1)),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','wrapped/'+nextQuarter(period),'text')+'</nav>';
+  const headingText=heading('Review Wrapped',label)+reviewNav(state,'wrapped')+pager;
+  if(!recap||recap.period!==period)return headingText+panel('Quarter recap unavailable',caption('Reconnect to load the full recorded quarter. We do not estimate missing history.'));
+  if(!recap.has_history)return headingText+panel('Your story starts here',caption('No goals, check-ins, habit records or shared activities have been recorded in this quarter yet.'));
+  const own=recap.own,partner=recap.partner;
+  const rate=own.commitments?Math.round(own.completed*100/own.commitments):null;
+  const metric=(n,label)=>'<div class="wrapped-stat"><p class="metric">'+escape(n)+'</p>'+caption(label)+'</div>';
+  const trend=(recap.trend??[]).map(row=>'<div class="history-row"><span>'+escape(weekLabel(row.week_start))+'</span>'+(row.commitments?'<progress aria-label="Priorities completed" value="'+row.completed+'" max="'+row.commitments+'"></progress>':'<span></span>')+'<strong>'+row.completed+' / '+row.commitments+'</strong></div>').join('');
+  return headingText+'<section class="wrapped-hero"><p class="eyebrow">Your recorded quarter</p><h2>'+escape(own.completed)+' commitments completed</h2><p>'+escape(rate===null?'No recorded commitments for you yet.':rate+'% of your recorded commitments completed.')+'</p><p class="caption">Recorded state through '+escape(recap.through)+'. Missing activity is not treated as failure.</p></section>'+
+  '<div class="wrapped-grid">'+metric(own.checkins,'Your published check-ins')+metric(own.habit_ticks+' / '+own.habit_days,'Your tracked habit days ticked')+metric(own.carried,'Commitments carried forward')+metric(own.resolved,'Distinct blockers resolved')+metric(own.blocked,'Currently blocked commitments')+metric(recap.weekly_activities,'Shared activities completed')+'</div>'+
+  '<div class="split">'+panel('Your weekly follow-through',trend||caption('No weekly commitments recorded for you.'))+panel('Partner progress',metric(partner.completed+' / '+partner.commitments,'Recorded commitments completed')+metric(partner.checkins,'Visible check-ins')+metric(partner.habit_ticks+' / '+partner.habit_days,'Tracked habit days ticked')+caption('Based on records visible in this workspace only.'))+'</div>';
 }
 
 export function inbox(state) {

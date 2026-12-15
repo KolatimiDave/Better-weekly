@@ -14,10 +14,11 @@ function requireData(response) {
   return response.data;
 }
 
-export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null, workspaceId = null) {
+export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null, workspaceId = null, wrapped=false) {
   if(workspaceId){
     const snapshot=requireData(await client.rpc('workspace_snapshot_v2',{p_workspace:workspaceId,p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)}));
     if(snapshot?.membership?.workspace_id!==workspaceId)throw Object.assign(new Error('Workspace unavailable'),{code:'42501'});
+    if(wrapped){const recap=requireData(await client.rpc('workspace_wrapped',{p_workspace:workspaceId,p_quarter:reviewPeriod??quarterStart(start)}));snapshot.wrappedSummary=recap;}
     return snapshot;
   }
   const snapshot=await client.rpc('workspace_snapshot',{p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)});
