@@ -63,7 +63,7 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     '</span><details class="profile"><summary aria-label="Account menu for ' + escape(state.data?.membership.display_name ?? 'Account') + '"><span class="avatar" aria-hidden="true">' +
     escape(state.data?.membership.display_name?.[0] ?? 'A') + '</span><span class="account-name">' +
     escape(state.data?.membership.display_name ?? 'Account') + '</span><svg class="profile-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="profile-menu">' +
-    link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + '<a class="btn text" href="/privacy.html">Privacy Policy</a><a class="btn text" href="/terms.html">Terms of Service</a>' + installButton + button('Sign out', 'data-action="signout"', 'text') +
+    link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
     '</div></details></header><main id="content" tabindex="-1"><div id="live-banners"></div>' + content + '</main></div></div>';
 }
 
