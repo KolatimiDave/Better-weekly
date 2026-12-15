@@ -86,7 +86,7 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await tile('Career').getByRole('link',{name:'Open workspace'}).click();
  await alex.getByRole('heading',{name:'This week'}).waitFor();
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
- const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');await annual.getByRole('button',{name:/add/i}).click();await alex.getByText('Career goal only',{exact:true}).waitFor();
+ const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');await annual.getByRole('button',{name:/add/i}).click();await alex.locator('strong').filter({hasText:/^Career goal only$/}).waitFor();
  await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
  await tile('Fitness').getByRole('link',{name:'Open workspace'}).click();await alex.getByRole('heading',{name:'This week'}).waitFor();
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await alex.getByRole('heading',{name:'Goals'}).waitFor();
