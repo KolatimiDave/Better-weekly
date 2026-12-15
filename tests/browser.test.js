@@ -639,6 +639,7 @@ test('Account dropdown shows a chevron and closes outside, on Escape and after a
   assert.equal(await trigger.locator('.profile-chevron').isVisible(),true);
   await trigger.click();
   assert.equal(await profile.evaluate(el=>el.open),true);
+  assert.equal(await profile.locator('a[href="/privacy.html"],a[href="/terms.html"]').count(),0);
   await page.getByRole('heading',{name:'This week',exact:true}).click({position:{x:5,y:10}});
   assert.equal(await profile.evaluate(el=>el.open),false);
   await trigger.click();
