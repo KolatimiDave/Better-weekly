@@ -32,27 +32,29 @@ const hidden = (name, value) => '<input type="hidden" name="' + name + '" value=
 const countUnread = state => state.data?.notices?.filter(item => !item.read_at).length ?? 0;
 const thisWeek = ({ data, week }) => data.priorities.filter(item => item.week_start === week);
 
-export function signIn(text = 'A private workspace for you and your partner.', enabled = true) {
+export function authFrame(title,subtitle,content,{install=false,actions=''}={}){
+  return '<main class="start auth-screen" tabindex="-1"><section class="panel auth-card" aria-labelledby="auth-title"><div class="brand">' + brand + '</div>'+
+    '<header class="auth-heading"><h1 id="auth-title">'+escape(title)+'</h1>'+(subtitle?caption(subtitle):'')+'</header>'+
+    content+(actions?'<div class="auth-actions">'+actions+'</div>':'')+
+    (install?'<div class="install-entry auth-install">'+button('Install app','data-install-app','text install-app')+'</div>':'')+
+    '</section><footer class="auth-footer">'+legalLinks+'</footer></main>';
+}
+
+export function signIn(text = 'A private workspace for you and your partner.', enabled = true, showLegacySignup = true, options = {}) {
   const fields = field('Email', '<input name="email" type="email" autocomplete="username" required>') +
     field('Password', '<input name="password" type="password" autocomplete="current-password" required>');
-  return '<main class="start"><section class="panel"><div class="brand">' + brand + '</div>' +
-    heading(enabled ? 'Sign in' : 'Workspace setup', text) +
-    (enabled ? form('signin', fields, 'Sign in') +
-      '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' +
-      '<div class="install-entry">' + installButton + '</div>' : '') + '<p class="caption">Plan individual goals, weekly priorities and check-ins with your invited accountability partner. Optionally sync your schedule to Google Calendar.</p>' + legalLinks + '</section></main>';
+  const actions=(options.recovery?'<a href="#recover">Forgot your password?</a>':'')+
+    (options.publicSignup?'<a href="#signup">Create account</a>':showLegacySignup?'<a href="#signup">Create an account</a>':'');
+  return authFrame(enabled?'Sign in':'Workspace setup',text,enabled?form('signin',fields,'Sign in'):'',{install:enabled,actions:enabled?actions:''});
 }
 
 export function signUp() {
   const fields = field('Your name', '<input name="name" autocomplete="given-name" required maxlength="60">') +
     field('Email', '<input name="email" type="email" autocomplete="username" required maxlength="254">') +
     field('Password', '<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-help">') +
-    '<p id="password-help" class="caption">Use at least 12 characters.</p>' +
+    '<p id="password-help" class="caption auth-hint">Use at least 12 characters.</p>' +
     field('Invite code', '<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z]{2}-[0-9]{4}" maxlength="7" placeholder="OD-1839">');
-  return '<main class="start" tabindex="-1"><section class="panel"><div class="brand">' + brand + '</div>' +
-    heading('Create an account', 'Use the invite code and email assigned to you.') +
-    form('signup', fields, 'Create account') +
-    '<p class="account-switch">Already have an account? <a href="#week">Sign in</a></p>' +
-    '<div class="install-entry">' + installButton + '</div>' + legalLinks + '</section></main>';
+  return authFrame('Create an account','Use the invite code and email assigned to you.',form('signup',fields,'Create account'),{install:true,actions:'<a class="auth-back" href="#week"><span aria-hidden="true">←</span> Back to sign in</a>'});
 }
 
 export function shell(state, current, content, dateLabel = weekLabel) {
@@ -63,7 +65,7 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     '</span><details class="profile"><summary aria-label="Account menu for ' + escape(state.data?.membership.display_name ?? 'Account') + '"><span class="avatar" aria-hidden="true">' +
     escape(state.data?.membership.display_name?.[0] ?? 'A') + '</span><span class="account-name">' +
     escape(state.data?.membership.display_name ?? 'Account') + '</span><svg class="profile-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="profile-menu">' +
-    link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + '<a class="btn text" href="/privacy.html">Privacy Policy</a><a class="btn text" href="/terms.html">Terms of Service</a>' + installButton + button('Sign out', 'data-action="signout"', 'text') +
+    link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
     '</div></details></header><main id="content" tabindex="-1"><div id="live-banners"></div>' + content + '</main></div></div>';
 }
 
@@ -424,20 +426,19 @@ export function quarter(state) {
 }
 
 export function wrapped(state) {
-  const resolved = new Set(state.data.eventRows.filter(row => row.event_type === 'blocker_resolved').map(row => row.entity_id)).size;
-  const completed = subject => {
-    const status = new Map();
-    for (const row of state.data.eventRows) {
-      if (row.subject === subject && !status.has(row.entity_id) && ['completed','reopened','dropped'].includes(row.event_type)) {
-        status.set(row.entity_id,row.event_type);
-      }
-    }
-    return [...status.values()].filter(value => value === 'completed').length;
-  };
-  return heading('Review Wrapped','Preview · This quarter so far') + reviewNav(state,'wrapped') +
-    '<div class="split">' + panel('Priorities completed', '<p class="metric">'+completed('priority')+'</p>') +
-    panel('Blockers resolved','<p class="metric">'+resolved+'</p>') +
-    panel('Shared activities completed','<p class="metric">'+completed('weekly_activity')+'</p>') + '</div>';
+  const recap=state.data.wrappedSummary;
+  const period=state.reviewPeriod??quarterStart(state.week),label='Q'+Math.ceil(Number(period.slice(5,7))/3)+' '+period.slice(0,4);
+  const pager='<nav class="week-controls" aria-label="Choose a Wrapped quarter">'+link('‹ Previous quarter','wrapped/'+quarterStart(moveDays(period,-1)),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','wrapped/'+nextQuarter(period),'text')+'</nav>';
+  const headingText=heading('Review Wrapped',label)+reviewNav(state,'wrapped')+pager;
+  if(!recap||recap.period!==period)return headingText+panel('Quarter recap unavailable',caption('Reconnect to load the full recorded quarter. We do not estimate missing history.'));
+  if(!recap.has_history)return headingText+panel('Your story starts here',caption('No goals, check-ins, habit records or shared activities have been recorded in this quarter yet.'));
+  const own=recap.own,partner=recap.partner;
+  const rate=own.commitments?Math.round(own.completed*100/own.commitments):null;
+  const metric=(n,label)=>'<div class="wrapped-stat"><p class="metric">'+escape(n)+'</p>'+caption(label)+'</div>';
+  const trend=(recap.trend??[]).map(row=>'<div class="history-row"><span>'+escape(weekLabel(row.week_start))+'</span>'+(row.commitments?'<progress aria-label="Priorities completed" value="'+row.completed+'" max="'+row.commitments+'"></progress>':'<span></span>')+'<strong>'+row.completed+' / '+row.commitments+'</strong></div>').join('');
+  return headingText+'<section class="wrapped-hero"><p class="eyebrow">Your recorded quarter</p><h2>'+escape(own.completed)+' commitments completed</h2><p>'+escape(rate===null?'No recorded commitments for you yet.':rate+'% of your recorded commitments completed.')+'</p><p class="caption">Recorded state through '+escape(recap.through)+'. Missing activity is not treated as failure.</p></section>'+
+  '<div class="wrapped-grid">'+metric(own.checkins,'Your published check-ins')+metric(own.habit_ticks+' / '+own.habit_days,'Your tracked habit days ticked')+metric(own.carried,'Commitments carried forward')+metric(own.resolved,'Distinct blockers resolved')+metric(own.blocked,'Currently blocked commitments')+metric(recap.weekly_activities,'Shared activities completed')+'</div>'+
+  '<div class="split">'+panel('Your weekly follow-through',trend||caption('No weekly commitments recorded for you.'))+panel('Partner progress',metric(partner.completed+' / '+partner.commitments,'Recorded commitments completed')+metric(partner.checkins,'Visible check-ins')+metric(partner.habit_ticks+' / '+partner.habit_days,'Tracked habit days ticked')+caption('Based on records visible in this workspace only.'))+'</div>';
 }
 
 export function inbox(state) {

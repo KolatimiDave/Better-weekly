@@ -1,0 +1,265 @@
+import {after,before,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium as browserType} from 'playwright-core';
+import chromium from '@sparticuz/chromium';
+import {createServer} from 'vite';
+const api='https://accountability-fixture.supabase.co';
+const users=new Map(['alex','sam','jordan'].map(name=>[name+'@example.test',{id:randomUUID(),display_name:name[0].toUpperCase()+name.slice(1)}]));
+const spaces=new Map(),goals=[],todos=[],invites=[];
+// Make the asynchronous directory and snapshot requests predictably slower
+// than a user's navigation. The editor must not appear until data is ready.
+const latency=()=>new Promise(resolve=>setTimeout(resolve,350));
+let browser,server;
+const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const token=id=>encode({alg:'HS256',typ:'JWT'})+'.'+encode({exp:Math.floor(Date.now()/1000)+3600,sub:id})+'.test';
+before(async()=>{
+ process.env.VITE_SUPABASE_URL=api;process.env.VITE_SUPABASE_PUBLISHABLE_KEY='test-key';process.env.VITE_MULTI_WORKSPACE='true';process.env.VITE_SELF_SERVICE_ENABLED='true';
+ server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
+ browser=await browserType.launch({executablePath:await chromium.executablePath(),args:chromium.args.filter(arg=>arg!=='--single-process')});
+});
+after(async()=>{await browser?.close();await server?.close();});
+async function fixture(route){
+ const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'};
+ const send=(json,status=200)=>route.fulfill({json,status,headers});
+ if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(url.pathname==='/auth/v1/token'){
+  const input=req.postDataJSON(),user=users.get(input.email);
+  if(!user)return send({message:'Invalid credentials'},400);
+  return send({access_token:token(user.id),refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:user.id,email:input.email,email_confirmed_at:'2026-12-01T12:00:00Z',aud:'authenticated',role:'authenticated'}});
+ }
+ if(url.pathname==='/auth/v1/signup'){const input=req.postDataJSON();return send({id:randomUUID(),email:input.email,identities:[{}],aud:'authenticated',role:'authenticated'});}
+ if(url.pathname==='/auth/v1/recover')return send({});
+ if(url.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers});
+ const jwt=req.headers().authorization?.split(' ')[1],id=jwt?JSON.parse(Buffer.from(jwt.split('.')[1],'base64url')).sub:null;
+ const user=[...users.values()].find(x=>x.id===id);if(!user)return send({message:'Unauthorized'},401);
+ const input=req.method()==='POST'||req.method()==='PATCH'?req.postDataJSON():{};
+ if(url.pathname==='/functions/v1/accountability'){
+  if(input.action==='list'){await latency();return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&!i.used)}))});}
+  if(input.action==='create'){
+   const w={id:randomUUID(),label:input.label,members:[id]};spaces.set(w.id,w);
+   const code=invites.length===0?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
+   return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
+  }
+  if(input.action==='preview'){
+   const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id);
+   if(!invite)return send({error:'invalid_invite'});
+   const w=spaces.get(invite.workspace),inviter=[...users.values()].find(u=>u.id===w.members[0]);
+   return send({workspace_id:w.id,label:w.label,inviter_name:inviter.display_name});
+  }
+  if(input.action==='join'){
+   const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id&&i.workspace===input.workspaceId);
+   if(!invite)return send({error:'invalid_invite'});
+   invite.used=true;spaces.get(invite.workspace).members.push(id);return send({workspace_id:invite.workspace,joined:true});
+  }
+  return send({error:'unavailable'});
+ }
+ if(url.pathname==='/rest/v1/rpc/personal_snapshot')return send({profile:{user_id:id,display_name:user.display_name},todos:todos.filter(t=>t.owner_id===id),revision:0});
+ if(url.pathname==='/rest/v1/rpc/workspace_snapshot_v2'){
+  await latency();
+  const w=spaces.get(input.p_workspace);if(!w?.members.includes(id))return send({code:'42501'},403);
+  const partner=[...users.values()].find(x=>x.id===w.members.find(m=>m!==id));
+  return send({membership:{workspace_id:w.id,display_name:user.display_name},revision:0,annual:goals.filter(g=>g.workspace_id===w.id),monthly:[],priorities:[],checkins:[],responses:[],todos:todos.filter(t=>t.owner_id===id),partner:{name:partner?.display_name??null,position:w.members.indexOf(id)+1},habits:[],schedule:[],plans:[],reviews:[],preferences:null,notices:[],links:[],detail:null,history:[],decisions:[],eventRows:[],quarterPriorities:[]});
+ }
+ if(url.pathname==='/rest/v1/workspace_change_signals')return send([{revision:0}]);
+ if(url.pathname==='/rest/v1/annual_goals'&&req.method()==='POST'){
+  if(input.owner_id!==id||!spaces.get(input.workspace_id)?.members.includes(id))return send({code:'42501'},403);
+  const row={...input,id:randomUUID()};goals.push(row);return send({id:row.id},201);
+ }
+ if(url.pathname==='/rest/v1/daily_todos'&&req.method()==='POST'){
+  if(input.owner_id!==id)return send({code:'42501'},403);
+  const row={...input,id:randomUUID(),created_at:new Date().toISOString(),completed_at:null};todos.push(row);return send({id:row.id},201);
+ }
+ return send({message:'Unhandled fixture request'},400);
+}
+const base=()=> 'http://127.0.0.1:'+server.httpServer.address().port;
+async function open(email,viewport){
+ const context=await browser.newContext({viewport});await context.route(api+'/**',fixture);const page=await context.newPage();page.setDefaultTimeout(12000);
+ await page.goto(base());await page.getByLabel('Email',{exact:true}).fill(email);await page.getByLabel('Password',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Your accountability'}).waitFor();return page;
+}
+const section=(page,name)=>page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})});
+async function create(page,label,email,code){
+ const form=section(page,'Create workspace');await form.getByLabel('Workspace name').fill(label);await form.getByLabel('Partner email').fill(email);await form.getByRole('button',{name:'Create & generate code'}).click();
+ await page.getByText(code,{exact:true}).waitFor();
+}
+async function join(page,code){
+ const form=section(page,'Join workspace');await form.getByLabel('Invitation code').fill(code);await form.getByRole('button',{name:'Preview invitation'}).click();await form.getByRole('button',{name:'Confirm and join'}).click();await page.getByRole('heading',{name:'This week'}).waitFor();
+}
+test('Flagged account hub creates and joins independent workspaces with the required short code',async()=>{
+ const alex=await open('alex@example.test',{width:1152,height:860});
+ const sam=await open('sam@example.test',{width:375,height:812});
+ const jordan=await open('jordan@example.test',{width:375,height:812});
+ for(const page of [alex,sam,jordan]){
+  assert.equal(new URL(page.url()).hash,'#home');
+  await page.getByText('No workspaces yet',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'Workspace setup'}).count(),0);
+  assert.equal(await page.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'Workspaces'}).getAttribute('aria-current'),'page');
+  assert.equal(await page.getByRole('navigation',{name:'Account navigation'}).locator('a[href="/privacy.html"],a[href="/terms.html"]').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }
+
+ await create(alex,'Career','sam@example.test','OD-1839');await join(sam,'OD-1839');
+ await create(alex,'Fitness','jordan@example.test','AB-2345');await join(jordan,'AB-2345');
+ await alex.getByRole('button',{name:'Sign out',exact:true}).count();
+ const tile=label=>alex.locator('.workspace-tile').filter({has:alex.getByRole('heading',{name:label,exact:true})});
+ await tile('Career').getByRole('link',{name:'Open workspace'}).click();
+ await alex.getByRole('heading',{name:'This week'}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
+ const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
+ // Wait past the delayed snapshot. A stale editor would lose the typed value.
+ await latency();assert.equal(await annual.getByLabel('Goal',{exact:true}).inputValue(),'Career goal only');
+ await annual.getByRole('button',{name:'Add annual goal',exact:true}).click();await alex.locator('.goal strong').filter({hasText:/^Career goal only$/}).waitFor();
+ assert.equal(goals.filter(g=>g.title==='Career goal only'&&g.workspace_id===[...spaces.values()].find(w=>w.label==='Career').id).length,1);
+ await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await tile('Fitness').getByRole('link',{name:'Open workspace'}).click();await alex.getByRole('heading',{name:'This week'}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
+ assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
+ const career=[...spaces.values()].find(w=>w.label==='Career').id;
+ await jordan.goto(base()+'/#w/'+career+'/goals');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
+ assert.equal(await jordan.getByText('Career goal only',{exact:true}).count(),0);
+ await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
+ await alex.getByRole('heading',{name:'Daily to-do'}).waitFor();
+ await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.locator('strong').filter({hasText:/^Private personal task$/}).waitFor();
+ assert.equal(todos.filter(t=>t.title==='Private personal task'&&t.owner_id===users.get('alex@example.test').id).length,1);
+ await alex.context().close();await sam.context().close();await jordan.context().close();
+});
+
+test('Multi-workspace registration uses verified signup and the recovery form',async()=>{
+ const context=await browser.newContext();await context.route(api+'/**',fixture);
+ try{
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  await page.goto(base()+'/#signup');
+  await page.getByRole('heading',{name:'Create your account'}).waitFor();
+  assert.equal(await page.getByLabel('Invite code').count(),0);
+  await page.getByLabel('Your name').fill('Release fixture');
+  await page.getByLabel('Email',{exact:true}).fill('release@example.test');
+  await page.getByLabel('Password',{exact:true}).fill('fixture-password');
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  await page.getByText('Check your email to verify your account.',{exact:true}).waitFor();
+  await page.goto(base()+'/#recover');
+  await page.getByRole('heading',{name:'Reset your password'}).waitFor();
+  await page.getByLabel('Email',{exact:true}).fill('release@example.test');
+  await page.getByRole('button',{name:'Send reset link',exact:true}).click();
+  await page.getByText('If the address is registered, a recovery link will be sent.',{exact:true}).waitFor();
+ }finally{await context.close();}
+});
+
+test('Disabled self-service signup cannot fall back to the legacy invitation form',async()=>{
+ const previous=process.env.VITE_SELF_SERVICE_ENABLED;
+ let disabledServer,context;
+ try{
+  process.env.VITE_SELF_SERVICE_ENABLED='false';
+  disabledServer=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await disabledServer.listen();
+  context=await browser.newContext();await context.route(api+'/**',fixture);
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  await page.goto('http://127.0.0.1:'+disabledServer.httpServer.address().port+'/#signup');
+  await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Invite code').count(),0);
+  assert.equal(await page.locator('form[data-form="signup"],form[data-form="public-signup"]').count(),0);
+  assert.equal(await page.locator('a[href="#signup"]').count(),0);
+  await page.getByRole('link',{name:'Forgot your password?'}).waitFor();
+ }finally{
+  await context?.close();await disabledServer?.close();
+  if(previous===undefined)delete process.env.VITE_SELF_SERVICE_ENABLED;else process.env.VITE_SELF_SERVICE_ENABLED=previous;
+ }
+});
+
+test('Branded email verification and recovery require explicit confirmation and never retain the token in the address bar',async()=>{
+ const context=await browser.newContext();
+ const calls=[];const fixtureUser={id:randomUUID(),email:'branded@example.test',aud:'authenticated',role:'authenticated'};
+ await context.route(api+'/**',async route=>{
+   const req=route.request(),url=new URL(req.url());
+   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PUT,OPTIONS'};
+   const send=(json,status=200)=>route.fulfill({json,status,headers});
+   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   calls.push({path:url.pathname,method:req.method(),body:req.postDataJSON()});
+   if(url.pathname==='/auth/v1/verify')return send({access_token:token(fixtureUser.id),refresh_token:'fixture-refresh',token_type:'bearer',expires_in:3600,user:fixtureUser});
+   if(url.pathname==='/auth/v1/user')return send(fixtureUser);
+   if(url.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers});
+   return send({message:'Unexpected fixture call'},400);
+ });
+ try{
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  const hash='a'.repeat(64);
+  await page.goto(base()+'/auth/confirm/#type=email&token_hash='+hash);
+  await page.getByRole('button',{name:'Verify email address',exact:true}).waitFor();
+  assert.equal(new URL(page.url()).hash,'');
+  assert.equal(calls.length,0);
+  await page.getByRole('button',{name:'Verify email address',exact:true}).click();
+  await page.getByRole('heading',{name:'Email verified',exact:true}).waitFor();
+  assert.equal(calls.filter(c=>c.path==='/auth/v1/verify').length,1);
+  assert.equal(calls.find(c=>c.path==='/auth/v1/verify').body.type,'email');
+  await page.goto(base()+'/auth/confirm/?fresh=1#type=recovery&token_hash='+hash);
+  await page.getByRole('button',{name:'Continue to password reset'}).waitFor();
+  assert.equal(calls.filter(c=>c.path==='/auth/v1/verify').length,1);
+  assert.equal(new URL(page.url()).hash,'');
+  await page.getByRole('button',{name:'Continue to password reset'}).click();
+  await page.getByRole('heading',{name:'Choose a new password'}).waitFor();
+  await page.getByLabel('New password',{exact:true}).fill('fixture-password-new');
+  await page.getByLabel('Confirm new password',{exact:true}).fill('fixture-password-mismatch');
+  await page.getByRole('button',{name:'Update password'}).click();
+  await page.getByText('Use at least 12 characters and make sure both passwords match.').waitFor();
+  assert.equal(calls.filter(c=>c.path==='/auth/v1/user'&&c.method==='PUT').length,0);
+  await page.getByLabel('Confirm new password',{exact:true}).fill('fixture-password-new');
+  await page.getByRole('button',{name:'Update password'}).click();
+  await page.getByRole('heading',{name:'Password updated',exact:true}).waitFor();
+  assert.equal(calls.filter(c=>c.path==='/auth/v1/verify').length,2);
+  assert.equal(calls.filter(c=>c.path==='/auth/v1/user'&&c.method==='PUT').length,1);
+ }finally{await context.close();}
+});
+
+test('Auth screens have direct navigation, full-width primary actions and legal links last on desktop and mobile',async()=>{
+ for(const viewport of [{width:1280,height:800},{width:360,height:640}]){
+  const context=await browser.newContext({viewport});await context.route(api+'/**',fixture);
+  try{
+   const page=await context.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base()+'/#signin');
+   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+   const card=page.locator('.auth-card'),form=card.locator('form[data-form="signin"]');
+   const layout=await card.evaluate(el=>{
+    const bottom=el.querySelector('form').getBoundingClientRect().bottom;
+    const actions=el.querySelector('.auth-actions').getBoundingClientRect();
+    const footer=document.querySelector('.auth-footer').getBoundingClientRect();
+    const submit=el.querySelector('button[type=submit]').getBoundingClientRect();
+    const input=el.querySelector('input').getBoundingClientRect();
+    return {ordered:bottom<=actions.top&&actions.bottom<=footer.top,fullWidth:Math.abs(submit.width-input.width)<2,overflow:document.documentElement.scrollWidth>innerWidth};
+   });
+   assert.deepEqual(layout,{ordered:true,fullWidth:true,overflow:false});
+   await form.getByLabel('Email',{exact:true}).fill('alex@example.test');
+   await form.getByLabel('Password',{exact:true}).fill('fixture-password');
+   await card.getByRole('link',{name:'Forgot your password?'}).click();
+   await page.getByRole('heading',{name:'Reset your password'}).waitFor();
+   assert.equal(await page.locator('#confirm-action[open]').count(),0);
+   await page.getByLabel('Email',{exact:true}).fill('alex@example.test');
+   await page.getByRole('link',{name:'Back to sign in'}).click();
+   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+   assert.equal(await page.locator('#confirm-action[open]').count(),0);
+   await page.getByRole('link',{name:'Create account',exact:true}).click();
+   await page.getByRole('heading',{name:'Create your account'}).waitFor();
+   await page.getByLabel('Your name').fill('Unsubmitted name');
+   await page.getByRole('link',{name:'Back to sign in'}).click();
+   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+   assert.equal(await page.locator('#confirm-action[open]').count(),0);
+  }finally{await context.close();}
+ }
+});
+
+test('Branded confirmation page has compact headings and full-width actions on desktop and mobile',async()=>{
+ for(const viewport of [{width:1280,height:800},{width:360,height:640}]){
+  const context=await browser.newContext({viewport});
+  try{
+   const page=await context.newPage();
+   await page.goto(base()+'/auth/confirm/#type=recovery&token_hash='+'a'.repeat(64));
+   await page.getByRole('heading',{name:'Reset your password',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Continue to password reset'}).waitFor();
+   assert.equal(await page.getByRole('link',{name:'Back to sign in'}).getAttribute('href'),'/#signin');
+   const layout=await page.locator('.auth-card').evaluate(el=>{
+    const b=el.getBoundingClientRect(),button=el.querySelector('#verify-action').getBoundingClientRect(),title=el.querySelector('h1'),style=getComputedStyle(el);
+    const width=b.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
+    return {fullWidth:Math.abs(button.width-width)<2,compact:parseFloat(getComputedStyle(title).fontSize)<=36,overflow:document.documentElement.scrollWidth>innerWidth,footer:document.querySelector('.auth-footer').getBoundingClientRect().top>=b.bottom};
+   });
+   assert.deepEqual(layout,{fullWidth:true,compact:true,overflow:false,footer:true});
+  }finally{await context.close();}
+ }
+});

@@ -1,14 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-import { bounds, desiredEvents, reconcile, types } from "./calendar-model.mjs";
-const app="https://better-weekly.vercel.app";
-const callback=app+"/api/google-calendar/callback";
+import { bounds, desiredAccountEvents, reconcile, types, calendarBrowserOrigin, calendarCallback } from "./calendar-model.mjs";
 const scope="https://www.googleapis.com/auth/calendar.app.created";
 const clientId=Deno.env.get("GOOGLE_CALENDAR_CLIENT_ID")||"";
 const clientSecret=Deno.env.get("GOOGLE_CALENDAR_CLIENT_SECRET")||"";
 const url=Deno.env.get("SUPABASE_URL")!;
 const admin=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
-const cors={"Access-Control-Allow-Origin":app,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
-const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64=(x:Uint8Array)=>btoa(String.fromCharCode(...x)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const unb64=(x:string)=>Uint8Array.from(atob(x.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(x.length/4)*4,"=")),c=>c.charCodeAt(0));
@@ -69,12 +66,24 @@ async function synchronize(owner:string){
       data(await admin.from("google_calendar_links").update({calendar_id:cal}).eq("owner_id",owner).eq("lease_id",link.lease_id));
     }
     const {monday,until}=bounds();
-    const [prefs,overrides,plans]=await Promise.all([
-      admin.from("workspace_preferences").select("reminder_time,event_reminders").eq("owner_id",owner).eq("workspace_id",link.workspace_id).maybeSingle(),
-      admin.from("schedule_overrides").select("week_start,kind,scheduled_for").eq("workspace_id",link.workspace_id).gte("week_start",monday).lte("week_start",until),
-      admin.from("shared_plans").select("id,timeline,period,state,title,scheduled_for,scheduled_time,last_agreed").eq("workspace_id",link.workspace_id).gte("period",new Date(Date.now()-100*86400000).toISOString().slice(0,10)).lte("period",until),
-    ]);
-    const wanted=desiredEvents({ownerId:owner,preferences:data(prefs),overrides:data(overrides),plans:data(plans),eventTypes:link.event_types,reminderMinutes:link.reminder_minutes});
+    // Fetch every membership for this account, never just the first row.
+    const members=data(await admin.from("workspace_members").select("workspace_id,workspaces!inner(ended_at)").eq("user_id",owner).is("archived_at",null).is("workspaces.ended_at",null));
+    const ids=members.map((m:any)=>m.workspace_id);
+    const workspaces:any[]=[];
+    // Bounded batches avoid excessive parallel provider/DB requests.
+    for(let offset=0;offset<ids.length;offset+=5){
+      const batch=await Promise.all(ids.slice(offset,offset+5).map(async(id:string)=>{
+        const [workspace,prefs,overrides,plans]=await Promise.all([
+          admin.from("workspaces").select("id,label").eq("id",id).single(),
+          admin.from("workspace_preferences").select("reminder_time,event_reminders").eq("owner_id",owner).eq("workspace_id",id).maybeSingle(),
+          admin.from("schedule_overrides").select("week_start,kind,scheduled_for").eq("workspace_id",id).gte("week_start",monday).lte("week_start",until),
+          admin.from("shared_plans").select("id,timeline,period,state,title,scheduled_for,scheduled_time,last_agreed").eq("workspace_id",id).gte("period",new Date(Date.now()-100*86400000).toISOString().slice(0,10)).lte("period",until),
+        ]);
+        return {...data(workspace),preferences:data(prefs),overrides:data(overrides),plans:data(plans)};
+      }));
+      workspaces.push(...batch);
+    }
+    const wanted=desiredAccountEvents({ownerId:owner,workspaces,anchorWorkspaceId:link.workspace_id,eventTypes:link.event_types,reminderMinutes:link.reminder_minutes});
     const path="/calendars/"+encodeURIComponent(cal)+"/events";
     let remote:any[]=[],page="";
     do{
@@ -111,6 +120,11 @@ async function synchronize(owner:string){
   }
 }
 Deno.serve(async request=>{
+  const origin=calendarBrowserOrigin(request.headers.get("Origin"));
+  const cors={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin",...(origin?{"Access-Control-Allow-Origin":origin}:{})};
+  const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+  if(!origin)return json({error:"forbidden"},403);
+  const callback=calendarCallback(origin)!;
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   if(request.method!=="POST")return json({error:"method"},405);
   let input:any;
@@ -125,20 +139,22 @@ Deno.serve(async request=>{
       await admin.from("google_calendar_oauth_states").delete().lt("expires_at",new Date().toISOString());
       return json({processed:links.length});
     }
-    if(request.headers.get("Origin")&&request.headers.get("Origin")!==app)return json({error:"forbidden"},403);
     const bearer=request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
     if(!bearer)return json({error:"unauthorized"},401);
     const auth=await admin.auth.getUser(bearer);
     if(auth.error||!auth.data.user)return json({error:"unauthorized"},401);
     const owner=auth.data.user.id;
-    const member=data(await admin.from("workspace_members").select("workspace_id").eq("user_id",owner).maybeSingle());
-    if(!member)return json({error:"forbidden"},403);
+    const members=data(await admin.from("workspace_members").select("workspace_id,workspaces!inner(ended_at)").eq("user_id",owner).is("archived_at",null).is("workspaces.ended_at",null).order("workspace_id"));
+    if(!members.length)return json({error:"forbidden"},403);
+    const member=input.workspaceId?members.find((m:any)=>m.workspace_id===input.workspaceId):members.length===1?members[0]:null;
+    if(input.workspaceId&&!member)return json({error:"forbidden"},403);
     const link=await linkFor(owner);
     if(input.action==="status")return json({ready:!!clientId&&!!clientSecret,connected:!!link?.refresh_cipher,
       calendarReady:!!link?.calendar_id,lastSync:link?.last_sync_at??null,error:link?.sync_error??null,
       eventTypes:link?.event_types??types,reminderMinutes:link?.reminder_minutes??10});
     if(!clientId||!clientSecret)return json({error:"not_configured"},503);
     if(input.action==="start"){
+      if(!member)return json({error:"workspace_required"},400);
       const state=random(),verifier=random();
       await admin.from("google_calendar_oauth_states").delete().eq("owner_id",owner);
       data(await admin.from("google_calendar_oauth_states").insert({digest:await hex(state),owner_id:owner,
@@ -150,8 +166,8 @@ Deno.serve(async request=>{
     if(input.action==="complete"){
       if(typeof input.state!=="string"||typeof input.code!=="string"||input.state.length>128||input.code.length>4096)return json({error:"invalid_callback"},400);
       const pending=data(await admin.from("google_calendar_oauth_states").delete().eq("digest",await hex(input.state)).eq("owner_id",owner)
-        .eq("workspace_id",member.workspace_id).gt("expires_at",new Date().toISOString()).select("verifier").maybeSingle());
-      if(!pending)return json({error:"expired_authorization"},400);
+        .gt("expires_at",new Date().toISOString()).select("verifier,workspace_id").maybeSingle());
+      if(!pending||!members.some((m:any)=>m.workspace_id===pending.workspace_id))return json({error:"expired_authorization"},400);
       const token=await googleToken({grant_type:"authorization_code",code:input.code,redirect_uri:callback,code_verifier:pending.verifier});
       if(!token.refresh_token)return json({error:"no_refresh_token"},400);
       if(typeof token.scope==="string"&&!token.scope.split(" ").includes(scope))return json({error:"missing_scope"},400);
@@ -160,7 +176,7 @@ Deno.serve(async request=>{
       if(calendarId){try{await google(token.access_token,"/calendars/"+encodeURIComponent(calendarId));}
         catch(error){if(error instanceof GoogleError&&[403,404].includes(error.status))calendarId=null;else throw error;}}
       if(link?.lease_until&&Date.parse(link.lease_until)>Date.now())return json({error:"busy"},409);
-      data(await admin.from("google_calendar_links").upsert({owner_id:owner,workspace_id:member.workspace_id,
+      data(await admin.from("google_calendar_links").upsert({owner_id:owner,workspace_id:link?.workspace_id??pending.workspace_id,
         refresh_cipher:await seal(token.refresh_token,owner),calendar_id:calendarId,sync_error:null,next_sync_at:new Date().toISOString(),lease_id:null,lease_until:null},{onConflict:"owner_id"}));
       return json({connected:true});
     }

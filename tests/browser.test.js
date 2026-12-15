@@ -63,6 +63,10 @@ const token = id => base64({ alg: 'HS256', typ: 'JWT' }) + '.' +
 before(async () => {
   process.env.VITE_SUPABASE_URL = api;
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'test-publishable-key';
+  // This suite exercises the legacy two-person routes. Pin its feature mode
+  // independently of deployment env; account-browser.test.js covers multi-workspace.
+  process.env.VITE_MULTI_WORKSPACE = 'false';
+  process.env.VITE_SELF_SERVICE_ENABLED = 'false';
   server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
   await server.listen();
   browser = await browserType.launch({
@@ -639,6 +643,7 @@ test('Account dropdown shows a chevron and closes outside, on Escape and after a
   assert.equal(await trigger.locator('.profile-chevron').isVisible(),true);
   await trigger.click();
   assert.equal(await profile.evaluate(el=>el.open),true);
+  assert.equal(await profile.locator('a[href="/privacy.html"],a[href="/terms.html"]').count(),0);
   await page.getByRole('heading',{name:'This week',exact:true}).click({position:{x:5,y:10}});
   assert.equal(await profile.evaluate(el=>el.open),false);
   await trigger.click();

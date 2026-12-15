@@ -4,8 +4,8 @@ export async function emailStatus(client){
   if(error)throw error;
   return data??{ready:false,test_status:null};
 }
-export async function testEmail(client){
-  const {error}=await client.rpc('test_email_delivery');
+export async function testEmail(client,workspace=null){
+  const {error}=workspace?await client.rpc('test_email_delivery_v2',{p_workspace:workspace}):await client.rpc('test_email_delivery');
   if(error)throw new Error('Could not queue a test email. Check availability or try again later (maximum five tests per day, one per minute).');
 }
 const dayOffsets = { wednesday:2, friday:4, sunday:6 };
@@ -18,12 +18,12 @@ export function preferencesFor(preferences,kind) {
     channels:event?.channels ?? preferences?.channels ?? ['in_app'] };
 }
 
-export function calendarFile(week, kind, date, time, workspace, origin) {
+export function calendarFile(week, kind, date, time, workspace, origin, scoped=false) {
   const slug = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time);
   if (!slug || !Object.hasOwn(dayOffsets,kind)) throw new Error('Invalid event date');
   const start = new Date(date + 'T' + time + ':00+01:00');
   const compact = value => value.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
-  const eventUrl = new URL('/#checkins/' + week + '/' + kind,origin).href;
+  const eventUrl = new URL('/#'+(scoped?'w/'+workspace+'/':'')+'checkins/' + week + '/' + kind,origin).href;
   return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Better Weekly//Check-ins//EN','CALSCALE:GREGORIAN',
     'BEGIN:VEVENT','UID:' + workspace + '-' + week + '-' + kind + '@better-weekly',
     'DTSTAMP:' + compact(new Date()),'DTSTART:' + compact(start),

@@ -1,6 +1,9 @@
 export const types=['wednesday','friday','sunday','activities','quarter'];
 export const titleByKind={wednesday:'Midweek check-in',friday:'Friday review',sunday:'Sunday reflection'};
 const app='https://better-weekly.vercel.app';
+const browserOrigins=new Set([app,'https://betterweekly.davidolukolatimi.cv','https://better-weekly-git-release-multi-workspace-gptplusgroup5-6319.vercel.app']);
+export function calendarBrowserOrigin(origin){return origin==null?app:browserOrigins.has(origin)?origin:null;}
+export function calendarCallback(origin){const allowed=calendarBrowserOrigin(origin);return allowed?allowed+'/api/google-calendar/callback':null;}
 const tz='Africa/Lagos';
 const day=(date,offset)=>{const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);};
 export function bounds(now=new Date()){
@@ -57,6 +60,7 @@ export function eventMatches(remote,desired){
   const moment=v=>v?.date??(v?.dateTime?new Date(v.dateTime).toISOString():null);
   const reminders=v=>JSON.stringify((v?.overrides??[]).map(x=>[x.method,x.minutes]).sort());
   return remote.summary===desired.summary&&remote.description===desired.description&&
+    remote.extendedProperties?.private?.bwWorkspace===desired.extendedProperties?.private?.bwWorkspace&&
     moment(remote.start)===moment(desired.start)&&moment(remote.end)===moment(desired.end)&&
     remote.reminders?.useDefault===false&&reminders(remote.reminders)===reminders(desired.reminders);
 }
@@ -74,4 +78,27 @@ export function reconcile(remote,wanted,ownerId,now=new Date()){
   }
   for(const [key,event] of wanted)if(!seen.has(key))actions.push({method:'POST',key,event});
   return actions;
+}
+
+// One connection per account, with stable workspace-specific event identities.
+// Keep the original workspace's keys so existing Google events are updated,
+// not recreated. Every other workspace uses its own prefix.
+export function desiredAccountEvents({ownerId,workspaces=[],anchorWorkspaceId,eventTypes=types,reminderMinutes=10,now=new Date()}){
+ const wanted=new Map(),seen=new Set();
+ for(const workspace of workspaces){
+  const id=workspace.id;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||seen.has(id))throw Error('Invalid workspace schedule');
+  seen.add(id);
+  const events=desiredEvents({ownerId,preferences:workspace.preferences,overrides:workspace.overrides,plans:workspace.plans,eventTypes,reminderMinutes,now});
+  for(const [oldKey,event] of events){
+   const key=id===anchorWorkspaceId?oldKey:'w:'+id+':'+oldKey;
+   const label=String(workspace.label??'Accountability').trim().slice(0,80)||'Accountability';
+   const scoped={...event,summary:event.summary.replace('Better Weekly · ','Better Weekly · '+label+' · '),
+    description:event.description.replace(app+'/#',app+'/#w/'+id+'/'),
+    extendedProperties:{private:{...event.extendedProperties.private,bwKey:key,bwWorkspace:id}}};
+   if(wanted.has(key))throw Error('Duplicate calendar event identity');
+   wanted.set(key,scoped);
+  }
+ }
+ return wanted;
 }

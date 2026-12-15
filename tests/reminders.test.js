@@ -31,3 +31,9 @@ test('Web Push key is decoded into the uncompressed P-256 public-key bytes',()=>
   assert.deepEqual([...decoded],[...bytes]);
   assert.throws(()=>decodePublicKey('bad'));
 });
+
+test('Workspace calendar downloads open the correct relationship',()=>{
+ const workspace='a0000000-0000-4000-8000-000000000001';
+ const calendar=calendarFile('2026-12-07','friday','2026-12-12','18:30',workspace,'https://example.com',true);
+ assert.ok(calendar.includes('URL:https://example.com/#w/'+workspace+'/checkins/2026-12-07/friday'));
+});

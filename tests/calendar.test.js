@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {bounds,desiredEvents,reconcile} from '../supabase/functions/google-calendar/calendar-model.mjs';
+import {bounds,desiredEvents,reconcile,desiredAccountEvents,calendarBrowserOrigin,calendarCallback} from '../supabase/functions/google-calendar/calendar-model.mjs';
 const now=new Date('2026-12-13T12:00:00Z'),ownerId='alex';
 test('Calendar schedule uses Lagos time and stable keys for moved check-ins',()=>{
  const a={ownerId,now,preferences:{reminder_time:'18:00',event_reminders:{sunday:{time:'20:30'}}}};
@@ -38,4 +38,33 @@ test('Reconciliation updates without duplicates, deletes only future owned event
  assert.ok(actions.some(a=>a.method==='DELETE'&&a.id==='cancelled-plan'));
  assert.ok(!actions.some(a=>a.id==='other'||a.id==='past'||a.key===key));
  assert.equal(reconcile([{...e,id:'existing'}],new Map([[key,e]]),ownerId,now).length,0);
+});
+
+test('Account calendar isolates simultaneous workspace events and updates original Google event IDs',()=>{
+ const first='a0000000-0000-4000-8000-000000000001',second='b0000000-0000-4000-8000-000000000001';
+ const input={ownerId,now,eventTypes:['wednesday'],anchorWorkspaceId:first,workspaces:[
+  {id:first,label:'Career',preferences:{reminder_time:'18:00'}},
+  {id:second,label:'Fitness',preferences:{reminder_time:'20:00'}}
+ ]};
+ const key='checkin:2026-12-14:wednesday',scoped='w:'+second+':'+key;
+ const result=desiredAccountEvents(input);
+ assert.equal(result.get(key).start.dateTime,'2026-12-16T17:00:00.000Z');
+ assert.equal(result.get(scoped).start.dateTime,'2026-12-16T19:00:00.000Z');
+ assert.match(result.get(key).description,new RegExp('/#w/'+first+'/checkins/'));
+ assert.match(result.get(scoped).summary,/Fitness/);
+ const legacy=desiredEvents({ownerId,now,eventTypes:['wednesday'],preferences:{reminder_time:'18:00'}}).get(key);
+ const actions=reconcile([{...legacy,id:'existing'}],result,ownerId,now);
+ assert.ok(actions.some(a=>a.method==='PUT'&&a.id==='existing'));
+ assert.ok(!actions.some(a=>a.method==='POST'&&a.key===key));
+ assert.ok(actions.some(a=>a.method==='POST'&&a.key===scoped));
+ assert.equal(reconcile([...result.values()].map((e,i)=>({...e,id:'event'+i})),result,ownerId,now).length,0);
+ assert.throws(()=>desiredAccountEvents({...input,workspaces:[input.workspaces[0],input.workspaces[0]]}));
+});
+
+
+test('Calendar permits only explicit browser origins and keeps OAuth callbacks on their own host',()=>{
+ const origins=['https://better-weekly.vercel.app','https://betterweekly.davidolukolatimi.cv','https://better-weekly-git-release-multi-workspace-gptplusgroup5-6319.vercel.app'];
+ for(const origin of origins){assert.equal(calendarBrowserOrigin(origin),origin);assert.equal(calendarCallback(origin),origin+'/api/google-calendar/callback');}
+ assert.equal(calendarCallback(null),origins[0]+'/api/google-calendar/callback');
+ for(const origin of ['https://better-weekly.vercel.app.attacker.test','http://better-weekly.vercel.app','https://untrusted.example.test','null']){assert.equal(calendarBrowserOrigin(origin),null);assert.equal(calendarCallback(origin),null);}
 });
