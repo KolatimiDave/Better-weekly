@@ -63,8 +63,7 @@ function draw() {
   } else if (!state.user) {
     if(MULTI){
       const auth=authView(page(),PUBLIC_SIGNUP);
-      root.innerHTML=auth??signIn('Your private accountability account.',true,false);
-      if(!auth){const host=root.querySelector('.start .panel');if(host)host.insertAdjacentHTML('beforeend','<p class="account-switch"><a href="#recover">Forgot your password?</a>'+(PUBLIC_SIGNUP?' · <a href="#signup">Create account</a>':'')+'</p>');}
+      root.innerHTML=auth??signIn('Welcome back to your accountability space.',true,false,{recovery:true,publicSignup:PUBLIC_SIGNUP});
     }else root.innerHTML=location.hash==='#signup'?signUp():signIn();
   } else if(MULTI&&page()==='reset'){
     root.innerHTML=authView('reset',PUBLIC_SIGNUP);
@@ -661,7 +660,8 @@ root.addEventListener('change', async event => {
   root.querySelector('#checkin-kind')?.focus();
 });
 
-function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
+const authForms=new Set(['signin','signup','public-signup','recover','reset-password']);
+function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&!authForms.has(form.dataset.form)&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
 root.addEventListener('change',markDirty,true);
 root.addEventListener('input',markDirty,true);
 root.addEventListener('focusout',()=>setTimeout(settle,50));
