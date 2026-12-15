@@ -67,6 +67,8 @@ function draw() {
     }else root.innerHTML=location.hash==='#signup'?signUp():signIn();
   } else if(MULTI&&page()==='reset'){
     root.innerHTML=authView('reset',PUBLIC_SIGNUP);
+  } else if(MULTI&&state.accountError){
+    root.innerHTML=accountShell(state,'<section class="panel account-error"><h1>Couldn’t load your account</h1><p class="caption">Your account data is unavailable right now. Try again, or sign out and sign back in.</p><div class="actions"><button class="btn" data-action="refresh">Try again</button><button class="btn text" data-action="signout">Sign out</button></div></section>');
   } else if(MULTI&&!state.workspaceId){
     const current=page();
     root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):accountHome(state));
@@ -151,7 +153,9 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
 function resetContext(){state.data=null;loadedKey=null;settingsAt=0;state.scope='own';state.weekScope='own';state.goalScope='own';state.reviewPeriod=null;state.routeKind=null;state.week=lagosWeek();state.invite=null;state.calendar=null;state.email=null;state.pushAvailable=false;state.pushConnected=false;connectLive();}
 async function refresh(options={}){
  if(!MULTI)return refreshLegacy(options);
- if(!state.user){recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;return refreshLegacy(options);}
+ if(!state.user){state.accountError=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;return refreshLegacy(options);}
+ if(['signin','signup','recover'].includes(page())||!location.hash)history.replaceState(null,'','#home');
+ state.accountError=false;
  const version=++requestVersion,account=state.user,hash=location.hash;
  if(options.background)loading=true;
  if(recoveryOwner===account.id&&page()!=='reset')history.replaceState(null,'','#reset');
@@ -188,9 +192,9 @@ async function refresh(options={}){
   if(version!==requestVersion||state.user?.id!==account.id)return;
   loading=false;
   if(options.background&&error.code!=='42501'&&error.status!==401&&error.status!==403){livePending=true;banners();return;}
-  if(error.code==='42501'||error.status===401||error.status===403){state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
+  if(error.code==='42501'||error.status===401||error.status===403){state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
   // Online authorization failures never reveal cached workspace content.
-  state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
+  state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
  }
 }
 const scopedHash=route=>MULTI&&state.workspaceId?workspaceRoute(state.workspaceId,route):'#'+route;
@@ -521,7 +525,7 @@ root.addEventListener('click', async event => {
         await accountabilityAction(supabase,'revoke',{workspaceId:id});state.inviteReceipt=null;await refresh();message('Invitation revoked.');
       }else{
         const invite=state.inviteReceipt;if(!invite)throw new Error('Generate a fresh invitation first.');
-        const text='Join me on Better Weekly: '+location.origin+'/#home\nInvitation code: '+invite.code+'\nUse your invited email address. Expires after seven days.';
+        const text='Join me on Better Weekly: https://betterweekly.davidolukolatimi.cv/#home\nInvitation code: '+invite.code+'\nUse your invited email address. Expires after seven days.';
         if(action==='invite-share'&&navigator.share){await navigator.share({title:'Better Weekly invitation',text});message('Invitation shared.');}
         else{await navigator.clipboard.writeText(action==='invite-copy'?invite.code:text);message(action==='invite-copy'?'Code copied.':'Invitation copied.');}
       }
