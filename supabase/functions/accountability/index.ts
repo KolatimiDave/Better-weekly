@@ -68,7 +68,7 @@ Deno.serve(async req=>{
    let accepted=false;
    try{
     const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+config.email_key,"Content-Type":"application/json","Idempotency-Key":"bw-invite-v2-"+invite.id},
-     body:JSON.stringify({from:config.email_from,to:[invite.email],subject:"You're invited to Better Weekly",text:"You've been invited to an accountability workspace on Better Weekly.\n\nOpen https://better-weekly.vercel.app/ and sign in or create an account when registration is available. Use your invited email and the invitation code "+code+" to preview and join the workspace.\n\nThis code can be used once and expires on "+new Date(invite.expires_at).toISOString().slice(0,10)+". Do not forward it. If unexpected, ignore this email."}),signal:AbortSignal.timeout(12000)});
+     body:JSON.stringify({from:config.email_from,to:[invite.email],subject:"You're invited to Better Weekly",text:"You've been invited to an accountability workspace on Better Weekly.\n\nOpen https://betterweekly.davidolukolatimi.cv/ and sign in or create an account. Use your invited email and the invitation code "+code+" to preview and join the workspace.\n\nThis code can be used once and expires on "+new Date(invite.expires_at).toISOString().slice(0,10)+". Do not forward it. If unexpected, ignore this email."}),signal:AbortSignal.timeout(12000)});
     accepted=response.ok;
    }catch{/* Never log provider responses, raw codes or secrets. */}
    const {data:finished,error:finishError}=await admin.rpc("accountability_finish_email",{p_id:invite.id,p_attempt:invite.attempt_id,p_accepted:accepted});
