@@ -1,6 +1,9 @@
 export const types=['wednesday','friday','sunday','activities','quarter'];
 export const titleByKind={wednesday:'Midweek check-in',friday:'Friday review',sunday:'Sunday reflection'};
 const app='https://better-weekly.vercel.app';
+const browserOrigins=new Set([app,'https://betterweekly.davidolukolatimi.cv','https://better-weekly-git-release-multi-workspace-gptplusgroup5-6319.vercel.app']);
+export function calendarBrowserOrigin(origin){return origin==null?app:browserOrigins.has(origin)?origin:null;}
+export function calendarCallback(origin){const allowed=calendarBrowserOrigin(origin);return allowed?allowed+'/api/google-calendar/callback':null;}
 const tz='Africa/Lagos';
 const day=(date,offset)=>{const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);};
 export function bounds(now=new Date()){
