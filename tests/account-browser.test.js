@@ -97,6 +97,6 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
  await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
  await alex.getByRole('heading',{name:'Daily to-do'}).waitFor();
- await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.getByText('Private personal task',{exact:true}).waitFor();
+ await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.locator('strong').filter({hasText:/^Private personal task$/}).waitFor();
  await alex.context().close();await sam.context().close();await jordan.context().close();
 });
