@@ -14,7 +14,12 @@ function requireData(response) {
   return response.data;
 }
 
-export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null) {
+export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null, workspaceId = null) {
+  if(workspaceId){
+    const snapshot=requireData(await client.rpc('workspace_snapshot_v2',{p_workspace:workspaceId,p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)}));
+    if(snapshot?.membership?.workspace_id!==workspaceId)throw Object.assign(new Error('Workspace unavailable'),{code:'42501'});
+    return snapshot;
+  }
   const snapshot=await client.rpc('workspace_snapshot',{p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)});
   if(!snapshot.error)return snapshot.data;
   if(!['PGRST202','42883'].includes(snapshot.error.code))throw snapshot.error;
@@ -76,10 +81,12 @@ export async function removeTodo(client, id) {
   return requireData(await client.from('daily_todos').delete().eq('id', id).select('id').single());
 }
 
-export async function saveRecord(client, table, values, id) {
-  const query = id
+export async function saveRecord(client, table, values, id, workspaceId = null) {
+  if(workspaceId&&table!=='daily_todos'&&!id&&values.workspace_id!==workspaceId)throw new Error('Workspace mismatch');
+  let query = id
     ? client.from(table).update(values).eq('id', id)
     : client.from(table).insert(values);
+  if(id&&workspaceId&&table!=='daily_todos')query=query.eq('workspace_id',workspaceId);
   return requireData(await query.select('id').single());
 }
 
@@ -90,10 +97,18 @@ export async function redeemInvite(client, signup) {
   throw Object.assign(new Error('Invite signup failed'), { code: response?.code });
 }
 
-export async function workspaceAction(client, action, payload = {}) {
-  return requireData(await client.rpc('workspace_action', { action, payload }));
+export async function workspaceAction(client, action, payload = {},workspaceId=null) {
+  return requireData(await client.rpc('workspace_action', { action, payload:workspaceId?{...payload,workspace_id:workspaceId}:payload }));
 }
 
 export async function commitGoalDecision(client, values) {
   return requireData(await client.rpc('commit_goal_decision',values));
+}
+
+export async function loadPersonal(client){return requireData(await client.rpc('personal_snapshot'));}
+export async function accountabilityAction(client,action,payload={}){
+ const {data,error}=await client.functions.invoke('accountability',{body:{...payload,action}});
+ if(error){const result=await error.context?.json?.().catch(()=>null);throw Object.assign(new Error('Accountability request failed'),{code:result?.error??'service_unavailable'});}
+ if(data?.error)throw Object.assign(new Error('Accountability request failed'),{code:data.error});
+ return data;
 }

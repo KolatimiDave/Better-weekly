@@ -5,7 +5,7 @@ function readDrafts() {
   catch { return {}; }
 }
 
-const draftKey = ({ user, week }) => user.id + ':' + week;
+const draftKey = ({ user, week,workspaceId }) => user.id + ':' + (workspaceId?workspaceId+':':'') + week;
 
 function writeDrafts(drafts) {
   try { sessionStorage.setItem(storageKey, JSON.stringify(drafts)); }
@@ -50,3 +50,12 @@ export function clearAccountDrafts(userId) {
   }
   writeDrafts(drafts);
 }
+
+// Only transfer old drafts when the caller has established the original scope.
+export function adoptLegacyDrafts(user,workspace){
+ const drafts=readDrafts();for(const key of Object.keys(drafts)){
+  const m=key.match(/^([^:]+):(\d{4}-\d{2}-\d{2})$/);if(!m||m[1]!==user)continue;
+  const target=user+':'+workspace+':'+m[2];if(!drafts[target])drafts[target]=drafts[key];delete drafts[key];
+ }writeDrafts(drafts);
+}
+export function clearScopedDrafts(user,workspace){const drafts=readDrafts();for(const key of Object.keys(drafts))if(key.startsWith(user+':'+workspace+':'))delete drafts[key];writeDrafts(drafts);}
