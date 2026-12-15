@@ -17,12 +17,12 @@ Exactly two uppercase letters, one hyphen and four digits (seven characters), e.
 
 - Production commit 48aa59caec1cca041c351040be8970dc7e7004cc remains READY, unchanged.
 - Preview foundation 68/68 passed; explicit context 70/70 passed; personal account foundation 72/72 passed.
-- Latest tested revision 745685a17f0d25295b86849148f2e46e6bf6850a: 75 of 76 automated tests passed; preview dpl_AYEewt9kndPzPYDLsSAgS7Pzzscs failed. New multi-workspace Chromium test timed out waiting for the saved Career goal label. Earlier runs reached the personal to-do step, but had ambiguous test locators. Investigate the intermittent save/refresh behavior and rerun the complete suite. Do not mark it passed.
+- Latest tested revision 82771131102ad519b209ff183da6613e01c126a1: 76/76 automated tests passed, zero failures or skips; preview dpl_639MW3NadbDMXG62GvFrWayQAXKH READY. Fixed a stale-editor refresh race; added delayed directory and snapshot responses and persistence assertions to the multi-workspace browser test. This is fixture-based evidence, not hosted multi-workspace acceptance.
 - These test counts are not the original 100 or expanded 140 acceptance checks. No checklist item is closed solely from code review or fixture tests.
 
 ## Remaining release gates
 
-- Diagnose browser failure; ensure request version and refresh handling cannot discard a successful update; run full browser matrix with real staged backend.
+- Run full browser matrix with real staged backend; verify refresh and concurrency under hosted conditions.
 - Complete verified public auth/recovery, server-side rollout gate, anti-abuse controls, restricted recovery state, old-invite transition and production mail setup.
 - Complete workspace lifecycle (leave, archive, block/remove), export/deletion, Wrapped, multi-workspace reminders/email/push/calendar/settings, legal changes and account realtime.
 - Harden offline invalidation, revoked workspace quarantine, account switching, cross-workspace RLS and relationship checks. Verify all legacy RPCs and background jobs, including security-definer grants, before migration.
