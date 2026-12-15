@@ -61,8 +61,11 @@ function draw() {
   if (!supabase) {
     root.innerHTML = signIn('The private workspace hasn’t been connected yet.', false);
   } else if (!state.user) {
-    root.innerHTML = MULTI?(authView(page(),PUBLIC_SIGNUP)??(page()==='signup'?signUp():signIn())):(location.hash === '#signup' ? signUp() : signIn());
-    if(MULTI&&page()!=='signup'&&page()!=='recover'&&page()!=='reset'){const host=root.querySelector('.start .panel');if(host)host.insertAdjacentHTML('beforeend','<p class="account-switch"><a href="#recover">Forgot your password?</a>'+(PUBLIC_SIGNUP?' · <a href="#signup">Create account</a>':'')+'</p>');}
+    if(MULTI){
+      const auth=authView(page(),PUBLIC_SIGNUP);
+      root.innerHTML=auth??signIn('Your private accountability account.',true,false);
+      if(!auth){const host=root.querySelector('.start .panel');if(host)host.insertAdjacentHTML('beforeend','<p class="account-switch"><a href="#recover">Forgot your password?</a>'+(PUBLIC_SIGNUP?' · <a href="#signup">Create account</a>':'')+'</p>');}
+    }else root.innerHTML=location.hash==='#signup'?signUp():signIn();
   } else if(MULTI&&page()==='reset'){
     root.innerHTML=authView('reset',PUBLIC_SIGNUP);
   } else if(MULTI&&!state.workspaceId){
@@ -251,6 +254,7 @@ async function handleForm(form) {
     recoveryOwner=null;history.replaceState(null,'','#home');await refresh();message('Password updated.');return;
   }
   if (mode === 'signin' || mode === 'signup') {
+    if(MULTI&&mode==='signup')throw new Error('Use verified account registration when it is enabled.');
     const credentials = { email: field('email'), password: String(fields.get('password')) };
     if (mode === 'signup') {
       await redeemInvite(supabase, { ...credentials, name: field('name'), code: field('code') });
