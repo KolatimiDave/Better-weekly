@@ -1,6 +1,6 @@
 # Multi-workspace release staging
 
-**Status: INCOMPLETE — 89/89 automated tests pass; production cutover is not authorized by test evidence alone. Do not merge or apply staged migrations until the release gates pass.**
+**Status: BACKEND MIGRATED; RELEASE INCOMPLETE. 89/89 previously reported automated tests pass. Production frontend promotion remains gated on hosted end-to-end acceptance.**
 
 ## Binding invitation requirement
 
@@ -31,16 +31,23 @@ Exactly two uppercase letters, one hyphen and four digits (seven characters), e.
 
 Latest preview READY, Vite build successful. Browser tests use fixtures; migration tests use disposable database; no hosted multi-workspace acceptance implied. Test count is not the 140 acceptance-check count.
 
-Production alias independently verified READY at commit 48aa59caec1cca041c351040be8970dc7e7004cc, deployment dpl_DxAM4Ekm71oBzmnA4qXR2E9YCKgT. No production migration, Edge Function update or flag change performed.
+Production alias was previously verified at commit 48aa59caec1cca041c351040be8970dc7e7004cc, deployment dpl_DxAM4Ekm71oBzmnA4qXR2E9YCKgT. No new frontend promotion performed in the hosted migration and integration passes.
 
-Production read-only preflight: migrations 001–023 present; old one-membership restriction still enforced; zero detected cross-workspace reference mismatches or orphan reminder owners. One valid unused legacy invitation and one existing calendar connection must survive. No verified production backup or restored rehearsal exists. Free plan; no paid branch created. Security advisor returned a leaked-password-protection warning, not a comprehensive security audit.
+## Hosted cutover evidence — 2026-12-15
 
-## Remaining cutover gates
+- Owner explicitly waived full backup and restored-copy rehearsal for this test-only deployment, accepting possible loss of test data. No local setup, new project or paid branch was required.
+- All nine exact staged migration scripts from f542c23 were rehearsed in a single rollback-only transaction against hosted PostgreSQL 17.12; post-rollback checks confirmed the old schema and counts. All nine were then applied individually and recorded in migration history (001–032 present). Do not reapply them.
+- Before/after inventory: 1 auth user, 3 workspaces, 1 membership, 1 valid legacy invite, 1 calendar connection; all preserved. 1 account profile created; zero public tables without RLS. 
+- Verified all 11 public accountability_* functions denied EXECUTE to anon and authenticated roles.
+- Hosted rollback-only synthetic database integration test passed: profile trigger, two concurrent accountability memberships, wrong recipient rejection, single-use invite, separate goal snapshots, authorized partner read, outsider denial, personal todo privacy, archive/restore, end and history retention. Used database roles and fixture identities, not live GoTrue login sessions. Confirmed zero residual fixture accounts and unchanged production inventory.
+- Deployed reviewed Edge Function files from f542c23: accountability v1 (gateway JWT verification on, additionally verifies user in handler); redeem-invite v10 and google-calendar v6 (retained existing gateway settings and handler-level checks). Deployment ACTIVE is not runtime acceptance.
+- Email provider key and sender are present (boolean checks only; no secrets read into the record); actual delivery and custom Auth SMTP are not verified. Calendar, push delivery and reminder cron jobs active at five-minute, one-minute and one-minute schedules; delivery and successful worker execution require separate evidence.
+- Leaked-password protection is a Pro-plan feature per Supabase password-security documentation; no upgrade authorized. Record risk on Free, verify strong password policy and verified email before public signup. Restricted-table no-policy advisor findings are informational; do not add permissive policies to silence them.
 
-1. Create and verify a secure database backup and restore rehearsal. Free plan requires manual backup: https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore . Use a private local environment or another authorized secure environment. Never paste database passwords, backup contents, tokens or peppers into chat or GitHub. Include Auth and application schemas, migration history, necessary extension/role configuration; inventory Edge configuration, secrets and external integrations separately. Database dump alone is not a full disaster-recovery plan.
-2. Rehearse 024–032 in order on a restored disposable environment; compare row counts, relationships, legacy invitations, existing calendar identity, constraints, RLS and grants; exercise rollback/restore. Confirm recovery procedure before production writes.
-3. Run real backend end-to-end with synthetic verified accounts: create/join multiple workspaces, cross-workspace denial, archive/end/block, concurrent actions, offline reconnect, export/deletion request, push/calendar scheduling and legacy client handling. Do not use a separate paid project without approval. Verify aggregate account overview, stress tests, performance, accessibility, responsive layouts and physical devices.
-4. Prepare server secret and rollout config, independent invite HMAC pepper, legacy migration compatibility and restricted auth/recovery. Keep ACCOUNTABILITY_ENABLED and ACCOUNTABILITY_PUBLIC_SIGNUP disabled until corresponding gates pass; frontend VITE_MULTI_WORKSPACE and VITE_SELF_SERVICE_ENABLED likewise disabled. A frontend flag is not an authorization control. Verify actual hosted signup settings, anti-abuse protections, verified email, password reset and old signup retirement; configure and test custom SMTP before enabling public signup.
-5. Once the backup/rehearsal and remaining applicable acceptance gates pass, schedule a coordinated maintenance window, stop incompatible writers, apply validated migrations and matching Edge Functions, verify integrity and hosted smoke tests before enabling multi-workspace access and promoting the release. Verify legacy clients upgrade safely or fail closed. Do not simply reverse DDL after new writes; restore or use a tested forward recovery with reconciliation.
-6. Complete domain/DNS, Resend production email, Google branding/approval and real delivery tests; do not claim optional email sent until provider confirms acceptance, or claim receipt without real mailbox evidence.
-7. Reassess the original 100 plus 40 additional acceptance requirements individually, attach evidence, and retain current production until all applicable release gates pass. No partial promotion.
+## Remaining gates
+
+1. Configure the server-only independently generated invitation HMAC pepper and rollout flags using secure Supabase project secret management; the connected interface does not expose secret or Auth settings writes. Never put secret values in Git, browser builds or chat. Keep public signup disabled until native verified signup, SMTP, recovery and legacy-path retirement pass. Verify the actual settings rather than assuming default flags reflect dashboard configuration.
+2. Run actual Auth/Edge/browser integration against controlled synthetic accounts: login, create/join, concurrent redemption, expiry/rotation, workspace isolation, lifecycle, offline reconnect, export/deletion request, push/calendar and legacy clients. The SQL-role rehearsal is partial evidence only.
+3. Verify real delivery, domain/DNS, sender identity and Google branding/approval as applicable; test actual inbox receipts and calendar event lifecycle. Verify secure operator deletion workflow.
+4. Re-run clean test/build, verify current Vercel preview and frontend flags, performance/accessibility and physical devices. Reassess original 100 plus additional 40 acceptance checks individually. Promote the tested production revision only after applicable release gates pass; no partial frontend promotion.
+5. Full backup/restore was waived, not passed. Revisit recovery before onboarding real users. Do not reverse DDL after new writes without a tested recovery strategy.
