@@ -16,6 +16,7 @@ before(async()=>{
  await db.query("insert into workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Legacy A'),($1,$3,2,'Legacy B')",[legacy.rows[0].id,a,b]);
  await db.exec(await read('db/staged/024_multi_workspace_foundation.sql'));
  await db.exec(await read('db/staged/025_explicit_workspace_context.sql'));
+ await db.exec(await read('db/staged/026_account_profiles_and_personal_todos.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -116,4 +117,32 @@ test('Cross-workspace predecessor and offline mutations fail without changing th
  await asUser(a,'select public.sync_workspace_edit($1)',[{...op,workspace_id:w1}]);
  await assert.rejects(asUser(a,'select public.sync_workspace_edit($1)',[{...op,workspace_id:w2}]),{code:'23514'});
  assert.equal((await asUser(a,'select title from weekly_priorities where id=$1',[two.priority]))[0].title,'Second');
+});
+
+test('Personal profile and to-dos remain private and usable without any workspace',async()=>{
+ const outsider='b0000000-0000-4000-8000-000000000006';
+ await db.query("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,'solo@example.test',now(),$2)",[outsider,{display_name:'Solo'}]);
+ assert.equal((await asUser(outsider,'select public.personal_snapshot() result'))[0].result.profile.display_name,'Solo');
+ const todo=(await asUser(outsider,"insert into daily_todos(owner_id,title) values($1,'Private list') returning id",[outsider]))[0].id;
+ assert.equal((await asUser(a,'select id from daily_todos where id=$1',[todo])).length,0);
+ const op={id:crypto.randomUUID(),action:'todo-add',target:crypto.randomUUID(),values:{title:'Offline solo'},editedAt:new Date().toISOString()};
+ await asUser(outsider,'select public.sync_workspace_edit($1)',[op]);
+ await asUser(outsider,'select public.sync_workspace_edit($1)',[op]);
+ assert.equal((await asUser(outsider,'select public.personal_snapshot() result'))[0].result.todos.length,2);
+ await assert.rejects(asUser(outsider,'select public.sync_workspace_edit($1)',[{...op,target:crypto.randomUUID()}]),{code:'23514'});
+ const edit={...op,id:crypto.randomUUID(),action:'todo-edit',target:todo,values:{title:'Changed by other'}};
+ await assert.rejects(asUser(a,'select public.sync_workspace_edit($1)',[edit]),{code:'23514'});
+ assert.equal((await asUser(outsider,'select title from daily_todos where id=$1',[todo]))[0].title,'Private list');
+ assert.ok(Number((await asUser(outsider,'select public.personal_snapshot() result'))[0].result.revision)>0);
+});
+test('One personal to-do list follows the account across multiple workspaces',async()=>{
+ const paired=(await svc('accountability_list',a)).workspaces.filter(w=>w.partner_name==='Partner');
+ const todo=(await asUser(a,"insert into daily_todos(owner_id,title) values($1,'Personal everywhere') returning id",[a]))[0].id;
+ for(const w of paired){
+  const snap=(await asUser(a,"select public.workspace_snapshot_v2($1,'2026-12-07') result",[w.id]))[0].result;
+  assert.ok(snap.todos.some(t=>t.id===todo));
+ }
+ await asUser(a,"update account_profiles set display_name='Updated name' where user_id=$1",[a]);
+ const names=(await db.query('select distinct display_name from workspace_members where user_id=$1',[a])).rows;
+ assert.deepEqual(names,[{display_name:'Updated name'}]);
 });
