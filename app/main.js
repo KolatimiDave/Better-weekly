@@ -115,8 +115,8 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
     // An edit may have started while the background request was in flight.
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){livePending=true;return;}
     state.offline=false;state.data=data;
-    if(!MULTI&&screen==='settings'&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
-      const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status').catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
+    if(screen==='settings'&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
+      const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status',MULTI?{workspaceId:state.workspaceId}:{}).catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),MULTI?Promise.resolve(null):supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
       if(version!==requestVersion||state.user?.id!==account.id)return;
       state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;state.email=email;state.invite=invite;settingsAt=Date.now();
     }
@@ -481,7 +481,7 @@ root.addEventListener('click', async event => {
     } else if (action === 'signout') {
       const userId = state.user.id;
       if ((queuedEdits(userId).length||dirty.size) && !await confirmAction({title:'Sign out with unsaved changes?',description:'Unsynced edits and unsaved drafts on this device will be removed.',label:'Sign out'})) return;
-      try { if(!MULTI)await setPush(supabase,state,false); } catch {}
+      try { await setPush(supabase,state,false); } catch {}
       const { error } = await supabase.auth.signOut({scope:'local'});
       if (error && navigator.onLine) throw error;
       if (error && authStorageKey) localStorage.removeItem(authStorageKey);
@@ -510,13 +510,13 @@ root.addEventListener('click', async event => {
       if(error||!data?.accepted){const messages={rate_limited:'Try again later. Invitation emails are limited to one per minute and five per day.',delivery_failed:'The email provider rejected the invitation. Check the sending domain and API key, then retry.',sender_unverified:'Configure a sender on your verified domain first.',email_not_configured:'Email delivery is not configured.',status_unavailable:'Could not confirm delivery status. Check the provider before retrying.'};throw new Error(messages[data?.error]??'Could not send the invitation.');}
       message('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.');
     } else if(action==='email-test'){
-      await testEmail(supabase);
+      await testEmail(supabase,MULTI?state.workspaceId:null);
       state.email={ready:true,test_status:'pending'};draw();
       message('Test email queued to your account address. Check your inbox and spam folder.');
     } else if(action==='email-status'){
       await refresh({settingsForce:true});
     } else if(action==='calendar-connect'){
-      const result=await calendarAction(supabase,'start');
+      const result=await calendarAction(supabase,'start',MULTI?{workspaceId:state.workspaceId}:{});
       const target=new URL(result.url);
       if(target.origin!=='https://accounts.google.com')throw new Error('Invalid authorization destination.');
       location.assign(target.href);
@@ -529,7 +529,7 @@ root.addEventListener('click', async event => {
     } else if (action === 'calendar') {
       const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
       const time = preferencesFor(state.data.preferences,value).time;
-      const calendar = calendarFile(state.week,value,day,time,state.data.membership.workspace_id,location.origin);
+      const calendar = calendarFile(state.week,value,day,time,state.data.membership.workspace_id,location.origin,MULTI);
       const url = URL.createObjectURL(new Blob([calendar],{type:'text/calendar'}));
       const a = document.createElement('a');
       a.href = url;

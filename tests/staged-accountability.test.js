@@ -17,6 +17,7 @@ before(async()=>{
  await db.exec(await read('db/staged/024_multi_workspace_foundation.sql'));
  await db.exec(await read('db/staged/025_explicit_workspace_context.sql'));
  await db.exec(await read('db/staged/026_account_profiles_and_personal_todos.sql'));
+ await db.exec(await read('db/staged/027_workspace_integrations.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -145,4 +146,23 @@ test('One personal to-do list follows the account across multiple workspaces',as
  await asUser(a,"update account_profiles set display_name='Updated name' where user_id=$1",[a]);
  const names=(await db.query('select distinct display_name from workspace_members where user_id=$1',[a])).rows;
  assert.deepEqual(names,[{display_name:'Updated name'}]);
+});
+
+test('One registered device receives notices from each workspace and delivery links retain context',async()=>{
+ const pairs=(await svc('accountability_list',a)).workspaces.filter(w=>w.partner_name==='Partner');
+ const [w1,w2]=pairs;
+ const endpoint='https://fcm.googleapis.com/fcm/send/fixture';
+ await db.query("insert into push_devices(workspace_id,owner_id,endpoint,subscription) values($1,$2,$3,$4)",[w1.id,a,endpoint,{endpoint}]);
+ for(const w of pairs){
+  const partner=(await db.query('select user_id from workspace_members where workspace_id=$1 and position=2',[w.id])).rows[0].user_id;
+  await asUser(partner,"select public.workspace_action('nudge',$1)",[{workspace_id:w.id,note:'Test nudge'}]);
+ }
+ const jobs=await svc('claim_delivery_jobs');
+ const selected=jobs.filter(j=>j.title.startsWith('Note from'));
+ assert.equal(selected.length,2);
+ assert.deepEqual(new Set(selected.map(j=>j.destination)),new Set(['w/'+w1.id+'/week','w/'+w2.id+'/week']));
+ assert.equal(new Set(selected.map(j=>j.device)).size,1);
+ assert.equal((await svc('claim_delivery_jobs')).length,0);
+ await assert.rejects(asUser(a,'select public.test_email_delivery()'),{code:'42501'});
+ await assert.rejects(asUser(c,'select public.test_email_delivery_v2($1)',[w2.id]),{code:'42501'});
 });
