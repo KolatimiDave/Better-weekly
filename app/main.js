@@ -243,15 +243,15 @@ async function handleForm(form) {
     if(mode==='public-signup'){
       if(!PUBLIC_SIGNUP)throw new Error('Registration is not enabled yet.');
       const {error}=await supabase.auth.signUp({email:field('email'),password:String(fields.get('password')),options:{data:{display_name:field('name')},emailRedirectTo:new URL('/',location.origin).href}});
-      if(error)throw error;message('Check your email to verify your account.');return;
+      if(error)throw error;dirty.delete(form);form.reset();message('Check your email to verify your account.');return;
     }
     if(mode==='recover'){
       const {error}=await supabase.auth.resetPasswordForEmail(field('email'),{redirectTo:new URL('/',location.origin).href});
-      if(error)throw error;message('If the address is registered, a recovery link will be sent.');return;
+      if(error)throw error;dirty.delete(form);form.reset();message('If the address is registered, a recovery link will be sent.');return;
     }
     if(!state.user||recoveryOwner!==state.user.id)throw new Error('Open a valid password recovery link first.');
     const {error}=await supabase.auth.updateUser({password:String(fields.get('password'))});if(error)throw error;
-    recoveryOwner=null;history.replaceState(null,'','#home');await refresh();message('Password updated.');return;
+    dirty.delete(form);form.reset();recoveryOwner=null;history.replaceState(null,'','#home');await refresh();message('Password updated.');return;
   }
   if (mode === 'signin' || mode === 'signup') {
     if(MULTI&&mode==='signup')throw new Error('Use verified account registration when it is enabled.');
