@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rememberWorkspace,cachedWorkspace,queueEdit,queuedEdits,flushEdits,adoptLegacyEdits,clearWorkspace,rememberPersonal,cachedPersonal} from '../app/offline.js';
+import {rememberWorkspace,cachedWorkspace,queueEdit,queuedEdits,flushEdits,adoptLegacyEdits,clearWorkspace,rememberPersonal,cachedPersonal,purgeInaccessibleWorkspaces} from '../app/offline.js';
 import {parseRoute,resolveRoute,workspaceRoute} from '../app/workspace-routes.js';
 const a='a0000000-0000-4000-8000-000000000001',b='b0000000-0000-4000-8000-000000000001',owner='c0000000-0000-4000-8000-000000000001';
 function storage(){const map={};return Object.assign(map,{getItem(k){return Object.hasOwn(map,k)?map[k]:null;},setItem(k,v){map[k]=String(v);},removeItem(k){delete map[k];}});}
@@ -41,4 +41,19 @@ test('Legacy offline edits are adopted only when the original cached record prov
  assert.deepEqual(adoptLegacyEdits(owner,[a,b]),{adopted:1,quarantined:1});
  assert.equal(queuedEdits(owner)[0].workspace_id,a);
  assert.equal(cachedWorkspace(owner,week,null,b),null);
+});
+
+test('Ended workspaces lose cached shared data while unsent edits are quarantined',()=>{
+ globalThis.localStorage=storage();
+ const user={id:owner},week='2026-12-07';
+ rememberWorkspace(user,week,{membership:{workspace_id:a},priorities:[{id:'p1',title:'Shared'}],todos:[]},a);
+ rememberWorkspace(user,week,{membership:{workspace_id:b},priorities:[{id:'p2',title:'Other'}],todos:[]},b);
+ queueEdit(owner,'priority','p1',{title:'My unsent edit'},a);
+ queueEdit(owner,'todo-add','todo',{title:'Personal'},a);
+ assert.equal(purgeInaccessibleWorkspaces(owner,[b],[a]),1);
+ assert.equal(cachedWorkspace(owner,week,null,a),null);
+ assert.ok(cachedWorkspace(owner,week,null,b));
+ assert.equal(queuedEdits(owner).length,1);
+ assert.equal(resolveRoute(workspaceRoute(a),[{id:a,ended_at:'2026-12-15'},{id:b}]).denied,true);
+ assert.equal(resolveRoute(workspaceRoute(a),[{id:a,archived_at:'2026-12-15'}]).denied,true);
 });

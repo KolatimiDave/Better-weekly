@@ -19,6 +19,7 @@ before(async()=>{
  await db.exec(await read('db/staged/026_account_profiles_and_personal_todos.sql'));
  await db.exec(await read('db/staged/027_workspace_integrations.sql'));
  await db.exec(await read('db/staged/028_workspace_lifecycle.sql'));
+ await db.exec(await read('db/staged/029_account_export.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -192,4 +193,17 @@ test('Archive is personal; ending revokes shared access without deleting records
  assert.equal((await svc('accountability_manage',a,w.id,'unblock',null)).ok,true);
  assert.equal((await svc('accountability_list',a)).workspaces.find(x=>x.id===w.id).blocked,false);
  assert.ok((await svc('accountability_list',a)).workspaces.find(x=>x.id===w.id).ended_at);
+});
+
+test('Personal export includes own authored history but excludes other users, tokens and invitation digests',async()=>{
+ const aExport=await svc('accountability_export',a),bExport=await svc('accountability_export',b);
+ assert.equal(aExport.profile.user_id,a);assert.equal(bExport.profile.user_id,b);
+ assert.ok(aExport.daily_todos.some(t=>t.title==='Personal everywhere'));
+ assert.ok(!bExport.daily_todos.some(t=>t.title==='Personal everywhere'));
+ assert.ok(aExport.annual_goals.some(t=>t.title==='Retained goal'));
+ assert.ok(!bExport.annual_goals.some(t=>t.title==='Retained goal'));
+ assert.ok(!JSON.stringify(aExport).includes('refresh_cipher'));
+ assert.ok(!JSON.stringify(aExport).includes('digest'));
+ assert.equal((await svc('accountability_export',e)).error,'verification_required');
+ await assert.rejects(rpc('authenticated','accountability_export',[b]),{code:'42501'});
 });

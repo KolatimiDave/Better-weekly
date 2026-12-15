@@ -244,13 +244,18 @@ $$;
 
 create function private.accountability_manage(p_actor uuid,p_workspace uuid,p_action text,p_label text) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare w public.workspaces%rowtype; m public.workspace_members%rowtype; other_id uuid;
+declare w public.workspaces%rowtype; m public.workspace_members%rowtype; other_id uuid; locked_other uuid;
 begin
  if private.accountability_verified_email(p_actor) is null then return jsonb_build_object('error','verification_required'); end if;
  select * into m from public.workspace_members where user_id=p_actor and workspace_id=p_workspace;
  if not found then return jsonb_build_object('error','unavailable'); end if;
+ select user_id into locked_other from public.workspace_members where workspace_id=p_workspace and user_id<>p_actor;
+ if locked_other is not null and p_action in ('end','block','unblock') then
+  perform pg_advisory_xact_lock(hashtextextended(least(p_actor::text,locked_other::text)||':'||greatest(p_actor::text,locked_other::text),0));
+ end if;
  select * into w from public.workspaces where id=p_workspace for update;
  select user_id into other_id from public.workspace_members where workspace_id=p_workspace and user_id<>p_actor;
+ if p_action in ('end','block','unblock') and other_id is distinct from locked_other then return jsonb_build_object('error','retry'); end if;
  if p_action='unblock' then
   if other_id is null then return jsonb_build_object('error','unavailable'); end if;
   delete from private.accountability_blocks where blocker=p_actor and blocked=other_id;

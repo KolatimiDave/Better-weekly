@@ -27,7 +27,9 @@ export function accountHome(state){
 }
 export function profileView(state){
  return '<header class="heading"><h1>Your profile</h1><p class="caption">Your identity is shared across your accountability workspaces. Your personal to-dos remain private.</p></header>'+
- card('Personal details',form('profile-name',field('Display name','<input name="name" maxlength="60" required value="'+esc(state.personal?.profile?.display_name)+'">')+'<p class="caption">'+esc(state.user?.email??'')+'</p>','Save name'));
+ card('Personal details',form('profile-name',field('Display name','<input name="name" maxlength="60" required value="'+esc(state.personal?.profile?.display_name)+'">')+'<p class="caption">'+esc(state.user?.email??'')+'</p>','Save name'))+
+ card('Password',form('account-password',field('Current password','<input type="password" name="current_password" autocomplete="current-password" required>')+field('New password','<input type="password" name="password" autocomplete="new-password" minlength="12" required>'),'Change password'))+
+ card('Your data','<p class="caption">Download your profile, private to-dos and records you authored, including ended relationships. Partner private data, shared collaborative records and credentials are excluded.</p>'+btn('Export my data','data-action="account-export"','quiet')+'<p class="caption">To request account deletion, contact the support channel listed in our <a href="/privacy.html">privacy policy</a>.</p>');
 }
 export function authView(page,allowSignup){
  const base='<main class="start"><section class="panel"><div class="brand"><span class="mark" aria-hidden="true"></span>Better Weekly</div>';

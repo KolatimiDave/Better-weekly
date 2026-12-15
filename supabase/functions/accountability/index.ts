@@ -12,6 +12,8 @@ Deno.serve(async req=>{
  if(origin&&!origins.has(origin))return reply({error:"forbidden"},403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply({error:"method"},405);
+ // Server-side rollout gate. A browser build flag alone is not authorization.
+ if(Deno.env.get("ACCOUNTABILITY_ENABLED")!=="true")return reply({error:"release_disabled"},503);
  const token=req.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
  if(!token)return reply({error:"unauthorized"},401);
  const {data:auth,error:authError}=await admin.auth.getUser(token);
@@ -26,6 +28,10 @@ Deno.serve(async req=>{
  const label=typeof input.label==="string"?input.label.trim():"";
  const secret=Deno.env.get("ACCOUNTABILITY_INVITE_PEPPER")??"";
  try {
+  if(input.action==="export"){
+   const {data,error}=await admin.rpc("accountability_export",{p_actor:user.id});
+   return error?reply({error:"service_unavailable"},503):reply(data);
+  }
   if(input.action==="list"){
    const {data,error}=await admin.rpc("accountability_list",{p_actor:user.id});
    return error?reply({error:"service_unavailable"},503):reply(data);
