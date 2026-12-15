@@ -69,7 +69,7 @@ function draw() {
     root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView(state):accountHome(state));
   } else if(MULTI&&parseRoute(location.hash).workspace!==state.workspaceId){
     root.innerHTML=accountShell(state,'<p role="status">Opening workspace…</p>');
-  } else if (loading && loadedKey!==contextKey()) {
+  } else if (loading && (MULTI || loadedKey!==contextKey())) {
     root.innerHTML = shell(state,page(),loadingView(page()),weekLabel);
   } else if (!state.data) {
     root.innerHTML = shell(state, page(), '<section class="panel"><h1>Workspace setup</h1><p>Your account needs to be paired before you can open Better Weekly.</p></section>', weekLabel);
@@ -150,6 +150,7 @@ async function refresh(options={}){
  if(!MULTI)return refreshLegacy(options);
  if(!state.user){state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;return refreshLegacy(options);}
  const version=++requestVersion,account=state.user,hash=location.hash;
+ if(options.background)loading=true;
  if(page()==='reset'){loading=false;draw();return;}
  // Directory data is private and scoped to the current authenticated account.
  if(!options.background){loading=true;draw();}
@@ -169,6 +170,7 @@ async function refresh(options={}){
    try{state.workspaces=JSON.parse(localStorage.getItem('better-weekly-directory:'+account.id)??'[]');}catch{state.workspaces=[];}
   }
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
+  if(options.background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){loading=false;livePending=true;banners();return;}
   const target=resolveRoute(location.hash,state.workspaces);
   if(target.canonical)history.replaceState(null,'',target.canonical);
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
@@ -179,7 +181,8 @@ async function refresh(options={}){
  }catch(error){
   if(version!==requestVersion||state.user?.id!==account.id)return;
   loading=false;
-  if(error.code==='42501'||error.status===401){state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
+  if(options.background&&error.code!=='42501'&&error.status!==401&&error.status!==403){livePending=true;banners();return;}
+  if(error.code==='42501'||error.status===401||error.status===403){state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
   // Online authorization failures never reveal cached workspace content.
   state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
  }

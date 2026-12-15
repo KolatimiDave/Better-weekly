@@ -7,6 +7,9 @@ import {createServer} from 'vite';
 const api='https://accountability-fixture.supabase.co';
 const users=new Map(['alex','sam','jordan'].map(name=>[name+'@example.test',{id:randomUUID(),display_name:name[0].toUpperCase()+name.slice(1)}]));
 const spaces=new Map(),goals=[],todos=[],invites=[];
+// Make the asynchronous directory and snapshot requests predictably slower
+// than a user's navigation. The editor must not appear until data is ready.
+const latency=()=>new Promise(resolve=>setTimeout(resolve,350));
 let browser,server;
 const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
 const token=id=>encode({alg:'HS256',typ:'JWT'})+'.'+encode({exp:Math.floor(Date.now()/1000)+3600,sub:id})+'.test';
@@ -32,7 +35,7 @@ async function fixture(route){
  const user=[...users.values()].find(x=>x.id===id);if(!user)return send({message:'Unauthorized'},401);
  const input=req.method()==='POST'||req.method()==='PATCH'?req.postDataJSON():{};
  if(url.pathname==='/functions/v1/accountability'){
-  if(input.action==='list')return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&!i.used)}))});
+  if(input.action==='list'){await latency();return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&!i.used)}))});}
   if(input.action==='create'){
    const w={id:randomUUID(),label:input.label,members:[id]};spaces.set(w.id,w);
    const code=invites.length===0?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
@@ -47,6 +50,7 @@ async function fixture(route){
  }
  if(url.pathname==='/rest/v1/rpc/personal_snapshot')return send({profile:{user_id:id,display_name:user.display_name},todos:todos.filter(t=>t.owner_id===id),revision:0});
  if(url.pathname==='/rest/v1/rpc/workspace_snapshot_v2'){
+  await latency();
   const w=spaces.get(input.p_workspace);if(!w?.members.includes(id))return send({code:'42501'},403);
   const partner=[...users.values()].find(x=>x.id===w.members.find(m=>m!==id));
   return send({membership:{workspace_id:w.id,display_name:user.display_name},revision:0,annual:goals.filter(g=>g.workspace_id===w.id),monthly:[],priorities:[],checkins:[],responses:[],todos:todos.filter(t=>t.owner_id===id),partner:{name:partner?.display_name??null,position:w.members.indexOf(id)+1},habits:[],schedule:[],plans:[],reviews:[],preferences:null,notices:[],links:[],detail:null,history:[],decisions:[],eventRows:[],quarterPriorities:[]});
@@ -86,10 +90,14 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await tile('Career').getByRole('link',{name:'Open workspace'}).click();
  await alex.getByRole('heading',{name:'This week'}).waitFor();
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
- const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');await annual.getByRole('button',{name:/add/i}).click();await alex.locator('strong').filter({hasText:/^Career goal only$/}).waitFor();
+ const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
+ // Wait past the delayed snapshot. A stale editor would lose the typed value.
+ await latency();assert.equal(await annual.getByLabel('Goal',{exact:true}).inputValue(),'Career goal only');
+ await annual.getByRole('button',{name:'Add annual goal',exact:true}).click();await alex.locator('.goal strong').filter({hasText:/^Career goal only$/}).waitFor();
+ assert.equal(goals.filter(g=>g.title==='Career goal only'&&g.workspace_id===[...spaces.values()].find(w=>w.label==='Career').id).length,1);
  await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
  await tile('Fitness').getByRole('link',{name:'Open workspace'}).click();await alex.getByRole('heading',{name:'This week'}).waitFor();
- await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await alex.getByRole('heading',{name:'Goals'}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
  assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
  const career=[...spaces.values()].find(w=>w.label==='Career').id;
  await jordan.goto(base()+'/#w/'+career+'/goals');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
@@ -98,5 +106,6 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
  await alex.getByRole('heading',{name:'Daily to-do'}).waitFor();
  await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.locator('strong').filter({hasText:/^Private personal task$/}).waitFor();
+ assert.equal(todos.filter(t=>t.title==='Private personal task'&&t.owner_id===users.get('alex@example.test').id).length,1);
  await alex.context().close();await sam.context().close();await jordan.context().close();
 });
