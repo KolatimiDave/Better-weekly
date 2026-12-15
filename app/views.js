@@ -15,7 +15,7 @@ const panel = (title, body, extra = '') => '<section class="panel '+extra+'"><h2
 const heading = (title, subtitle) => '<header class="heading"><h1>' + title + '</h1>' + caption(subtitle) + '</header>';
 const brand = '<span class="mark" aria-hidden="true"></span><span>Better Weekly</span>';
 const button = (label, attributes = '', style = '') => '<button type="button" class="btn ' + style + '" ' + attributes + '>' + escape(label) + '</button>';
-const legalLinks = '<nav aria-label="Legal information" class="legal-links"><a href="/privacy.html">Privacy Policy</a><span aria-hidden="true"> · </span><a href="/terms.html">Terms of Service</a></nav>';
+const legalLinks = '<nav aria-label="Legal information" class="legal-links"><a href="/about.html">About Better Weekly</a><span aria-hidden="true"> · </span><a href="/privacy.html">Privacy Policy</a><span aria-hidden="true"> · </span><a href="/terms.html">Terms of Service</a></nav>';
 const installButton = button('Install app', 'data-install-app', 'quiet install-app');
 const submit = label => '<button type="submit" class="btn">' + escape(label) + '</button>';
 const option = (value, label, selected = false) => '<option value="' + escape(value) + '"' +
