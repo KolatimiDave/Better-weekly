@@ -55,6 +55,26 @@ Deno.serve(async req=>{
    const {data,error}=await admin.rpc("accountability_revoke",{p_actor:user.id,p_workspace:input.workspaceId});
    return error?reply({error:"service_unavailable"},503):reply(data);
   }
+  if(input.action==="email"){
+   const target=normalizeEmail(input.email),code=normalizeCode(input.code);
+   if(!target||!code||!uuid(input.workspaceId))return reply({error:"invalid_input"},400);
+   const {data:config,error:configError}=await admin.rpc("reminder_delivery_config");
+   if(configError||!config?.email_key||!config?.email_from)return reply({error:"email_not_configured"});
+   if(/@(gmail\.com|outlook\.com|yahoo\.com|hotmail\.com)>?\s*$/i.test(config.email_from))return reply({error:"sender_unverified"});
+   const digest=await inviteDigest(secret,target,code);
+   const {data:invite,error:reservationError}=await admin.rpc("accountability_reserve_email",{p_actor:user.id,p_workspace:input.workspaceId,p_digest:digest});
+   if(reservationError||!invite)return reply({error:"service_unavailable"},503);
+   if(invite.error||invite.already_accepted)return reply(invite);
+   let accepted=false;
+   try{
+    const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+config.email_key,"Content-Type":"application/json","Idempotency-Key":"bw-invite-v2-"+invite.id},
+     body:JSON.stringify({from:config.email_from,to:[invite.email],subject:"You're invited to Better Weekly",text:"You've been invited to an accountability workspace on Better Weekly.\n\nOpen https://better-weekly.vercel.app/ and sign in or create an account when registration is available. Use your invited email and the invitation code "+code+" to preview and join the workspace.\n\nThis code can be used once and expires on "+new Date(invite.expires_at).toISOString().slice(0,10)+". Do not forward it. If unexpected, ignore this email."}),signal:AbortSignal.timeout(12000)});
+    accepted=response.ok;
+   }catch{/* Never log provider responses, raw codes or secrets. */}
+   const {data:finished,error:finishError}=await admin.rpc("accountability_finish_email",{p_id:invite.id,p_attempt:invite.attempt_id,p_accepted:accepted});
+   if(finishError||!finished)return reply({error:"status_unavailable"});
+   return accepted?reply({accepted:true}):reply({error:"delivery_failed"});
+  }
   if(input.action==="create"||input.action==="rotate"){
    const target=normalizeEmail(input.email),rotate=input.action==="rotate";
    if(!target||target===email||(rotate&&!uuid(input.workspaceId))||(!rotate&&(!name||name.length>60||!label||label.length>80)))return reply({error:"invalid_input"},400);

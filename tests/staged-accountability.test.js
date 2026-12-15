@@ -22,6 +22,7 @@ before(async()=>{
  await db.exec(await read('db/staged/029_account_export.sql'));
  await db.exec(await read('db/staged/030_wrapped_and_deletion_requests.sql'));
  await db.exec(await read('db/staged/031_invite_transition.sql'));
+ await db.exec(await read('db/staged/032_invite_email.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -262,5 +263,29 @@ test('Rotating a pending legacy invitation explicitly retires the old code',asyn
  await db.query("insert into workspace_invites(workspace_id,position,email,code_hash,expires_at) values($1,2,$2,$3,now()+interval '7 days')",[w,email,await legacyInviteDigest(email,'AA-6666')]);
  const result=await svc('accountability_issue',creator,w,'Waiting','Creator',email,await inviteDigest(key,email,'BB-6666'));
  assert.equal(result.workspace_id,w);
+ assert.equal((await db.query('select expires_at<=now() expired from workspace_invites where workspace_id=$1',[w])).rows[0].expired,true);
+});
+
+test('Optional invitation email reservation binds the exact issuer, code and recipient, and is rate limited',async()=>{
+ const creator='b0000000-0000-4000-8000-000000000006',email='mail-recipient@example.test';
+ const digest=await inviteDigest(key,email,'EF-5678');
+ const x=await svc('accountability_issue',creator,null,'Mail test','Creator',email,digest);
+ assert.ok(x.workspace_id);
+ assert.equal((await svc('accountability_reserve_email',a,x.workspace_id,digest)).error,'unavailable');
+ assert.equal((await svc('accountability_reserve_email',creator,x.workspace_id,'0'.repeat(64))).error,'unavailable');
+ const reserved=await svc('accountability_reserve_email',creator,x.workspace_id,digest);
+ assert.equal(reserved.email,email);assert.ok(reserved.attempt_id);
+ assert.equal((await svc('accountability_reserve_email',creator,x.workspace_id,digest)).error,'rate_limited');
+ assert.equal(await svc('accountability_finish_email',reserved.id,crypto.randomUUID(),true),false);
+ assert.equal(await svc('accountability_finish_email',reserved.id,reserved.attempt_id,true),true);
+ assert.equal((await svc('accountability_reserve_email',creator,x.workspace_id,digest)).already_accepted,true);
+ await assert.rejects(rpc('authenticated','accountability_reserve_email',[creator,x.workspace_id,digest]),{code:'42501'});
+});
+test('Revoking a pending legacy invitation also invalidates the original code',async()=>{
+ const creator='b0000000-0000-4000-8000-000000000006',email='revoked@example.test';
+ const w=(await db.query("insert into workspaces(label,created_by) values('Waiting',$1) returning id",[creator])).rows[0].id;
+ await db.query("insert into workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Creator')",[w,creator]);
+ await db.query("insert into workspace_invites(workspace_id,position,email,code_hash,expires_at) values($1,2,$2,$3,now()+interval '7 days')",[w,email,await legacyInviteDigest(email,'AB-5678')]);
+ assert.equal((await svc('accountability_revoke',creator,w)).revoked,true);
  assert.equal((await db.query('select expires_at<=now() expired from workspace_invites where workspace_id=$1',[w])).rows[0].expired,true);
 });

@@ -507,6 +507,11 @@ root.addEventListener('click', async event => {
       if(!await confirmAction({title:button.textContent.trim()+'?',description:descriptions[value],label:button.textContent.trim(),danger:['end','block'].includes(value)}))return;
       await accountabilityAction(supabase,'manage',{workspaceId:id,operation:value});
       state.inviteReceipt=null;await refresh();message('Workspace updated.');
+    } else if(MULTI&&action==='invite-email'){
+      const invite=state.inviteReceipt;if(!invite)throw new Error('Generate an invitation first.');
+      if(!await confirmAction({title:'Email this invitation?',description:'Send this code only to the intended partner email address.',label:'Send invitation',danger:false}))return;
+      try{const result=await accountabilityAction(supabase,'email',{workspaceId:invite.workspaceId,email:invite.email,code:invite.code});if(!result.accepted)throw new Error('Delivery could not be confirmed.');message('Email accepted by the provider. You can still copy or share the code.');}
+      catch(error){const reasons={email_not_configured:'Email delivery is not configured yet.',sender_unverified:'The sender domain is not verified yet.',delivery_failed:'The email provider rejected the message.',rate_limited:'Wait before sending another invitation email.'};message((reasons[error.code]??'Invitation email could not be confirmed.')+' Copy or share the code manually.',true);}
     } else if(MULTI&&['invite-copy','invite-share','invite-revoke'].includes(action)){
       if(action==='invite-revoke'){
         if(!await confirmAction({title:'Revoke this invitation?',description:'The unused code will stop working immediately.',label:'Revoke invitation'}))return;
