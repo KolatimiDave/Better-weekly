@@ -1,14 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-import { bounds, desiredAccountEvents, reconcile, types } from "./calendar-model.mjs";
-const app="https://better-weekly.vercel.app";
-const callback=app+"/api/google-calendar/callback";
+import { bounds, desiredAccountEvents, reconcile, types, calendarBrowserOrigin, calendarCallback } from "./calendar-model.mjs";
 const scope="https://www.googleapis.com/auth/calendar.app.created";
 const clientId=Deno.env.get("GOOGLE_CALENDAR_CLIENT_ID")||"";
 const clientSecret=Deno.env.get("GOOGLE_CALENDAR_CLIENT_SECRET")||"";
 const url=Deno.env.get("SUPABASE_URL")!;
 const admin=createClient(url,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
-const cors={"Access-Control-Allow-Origin":app,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
-const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+
 const enc=new TextEncoder(),dec=new TextDecoder();
 const b64=(x:Uint8Array)=>btoa(String.fromCharCode(...x)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const unb64=(x:string)=>Uint8Array.from(atob(x.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(x.length/4)*4,"=")),c=>c.charCodeAt(0));
@@ -123,6 +120,11 @@ async function synchronize(owner:string){
   }
 }
 Deno.serve(async request=>{
+  const origin=calendarBrowserOrigin(request.headers.get("Origin"));
+  const cors={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin",...(origin?{"Access-Control-Allow-Origin":origin}:{})};
+  const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+  if(!origin)return json({error:"forbidden"},403);
+  const callback=calendarCallback(origin)!;
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   if(request.method!=="POST")return json({error:"method"},405);
   let input:any;
@@ -137,7 +139,6 @@ Deno.serve(async request=>{
       await admin.from("google_calendar_oauth_states").delete().lt("expires_at",new Date().toISOString());
       return json({processed:links.length});
     }
-    if(request.headers.get("Origin")&&request.headers.get("Origin")!==app)return json({error:"forbidden"},403);
     const bearer=request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1];
     if(!bearer)return json({error:"unauthorized"},401);
     const auth=await admin.auth.getUser(bearer);
