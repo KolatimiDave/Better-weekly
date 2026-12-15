@@ -15,6 +15,7 @@ before(async()=>{
  const legacy=await db.query('insert into workspaces default values returning id');
  await db.query("insert into workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Legacy A'),($1,$3,2,'Legacy B')",[legacy.rows[0].id,a,b]);
  await db.exec(await read('db/staged/024_multi_workspace_foundation.sql'));
+ await db.exec(await read('db/staged/025_explicit_workspace_context.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -72,4 +73,47 @@ test('Expired and repeated guesses cannot redeem; rate limit survives rejected t
  assert.equal((await join(c,'ZZ-9999')).error,'invalid_invite');
  assert.equal((await join(c,'ZZ-9998')).error,'rate_limited');
  assert.equal((await svc('accountability_list',e)).error,'verification_required');
+});
+
+async function asUser(user,sql,params=[]){
+ return db.transaction(async tx=>{
+  await tx.exec('set local role authenticated');
+  await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[user]);
+  return (await tx.query(sql,params)).rows;
+ });
+}
+test('Multi-member snapshots and actions require explicit authorized workspace context',async()=>{
+ const all=(await svc('accountability_list',a)).workspaces;
+ const paired=all.filter(w=>w.partner_name==='Partner');
+ assert.equal(paired.length,2);
+ const first=paired[0].id,second=paired[1].id;
+ const goal=(await asUser(a,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'First only',2026) returning id",[first,a]))[0].id;
+ const readSnapshot=async(user,workspace)=>(await asUser(user,"select public.workspace_snapshot_v2($1,'2026-12-07') result",[workspace]))[0].result;
+ assert.equal((await readSnapshot(a,first)).annual[0].id,goal);
+ assert.equal((await readSnapshot(a,second)).annual.length,0);
+ const firstPartner=(await db.query('select user_id from workspace_members where workspace_id=$1 and position=2',[first])).rows[0].user_id;
+ const secondPartner=(await db.query('select user_id from workspace_members where workspace_id=$1 and position=2',[second])).rows[0].user_id;
+ assert.equal((await readSnapshot(firstPartner,first)).annual[0].id,goal);
+ await assert.rejects(readSnapshot(secondPartner,first),{code:'42501'});
+ await assert.rejects(asUser(a,"select public.workspace_snapshot('2026-12-07')"),{code:'42501'});
+ await assert.rejects(asUser(a,"select public.workspace_action('partner','{}')"),{code:'42501'});
+ assert.equal((await asUser(secondPartner,'select id from annual_goals where id=$1',[goal])).length,0);
+ const own=(await asUser(a,"select public.workspace_action('partner',$1) result",[{workspace_id:first}]))[0].result;
+ assert.equal(own.name,'Partner');
+});
+test('Cross-workspace predecessor and offline mutations fail without changing the original record',async()=>{
+ const paired=(await svc('accountability_list',a)).workspaces.filter(w=>w.partner_name==='Partner');
+ const w1=paired[0].id,w2=paired[1].id;
+ async function createPriority(w,title){
+  const annual=(await asUser(a,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,$3,2026) returning id",[w,a,title]))[0].id;
+  const monthly=(await asUser(a,"insert into monthly_goals(workspace_id,owner_id,annual_goal_id,title,month) values($1,$2,$3,$4,'2026-12-01') returning id",[w,a,annual,title]))[0].id;
+  return {monthly,priority:(await asUser(a,"insert into weekly_priorities(workspace_id,owner_id,monthly_goal_id,title,week_start,slot) values($1,$2,$3,$4,'2026-12-07',1) returning id",[w,a,monthly,title]))[0].id};
+ }
+ const one=await createPriority(w1,'First'),two=await createPriority(w2,'Second');
+ await assert.rejects(asUser(a,"insert into weekly_priorities(workspace_id,owner_id,monthly_goal_id,title,week_start,slot,predecessor_id) values($1,$2,$3,'Invalid','2026-12-07',2,$4)",[w2,a,two.monthly,one.priority]),{code:'23503'});
+ const op={id:crypto.randomUUID(),action:'priority',target:one.priority,values:{title:'Edited'},editedAt:new Date().toISOString()};
+ await assert.rejects(asUser(a,'select public.sync_workspace_edit($1)',[{...op,workspace_id:w2}]),{code:'23514'});
+ await asUser(a,'select public.sync_workspace_edit($1)',[{...op,workspace_id:w1}]);
+ await assert.rejects(asUser(a,'select public.sync_workspace_edit($1)',[{...op,workspace_id:w2}]),{code:'23514'});
+ assert.equal((await asUser(a,'select title from weekly_priorities where id=$1',[two.priority]))[0].title,'Second');
 });
