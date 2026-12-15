@@ -11,8 +11,8 @@
   <title>Secure account verification · Better Weekly</title>
 </head>
 <body>
-  <main class="start">
-    <section class="panel" aria-labelledby="auth-title">
+  <main class="start auth-screen">
+    <section class="panel auth-card" aria-labelledby="auth-title">
       <div class="brand"><span class="mark" aria-hidden="true"></span>Better Weekly</div>
       <h1 id="auth-title">Secure account verification</h1>
       <p id="auth-status" role="status" aria-live="polite">Checking your link…</p>
@@ -22,8 +22,9 @@
         <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
         <button class="btn" type="submit">Update password</button>
       </form>
-      <p><a href="/">Return to Better Weekly</a></p>
+      <div class="auth-actions"><a class="auth-back" href="/"><span aria-hidden="true">←</span> Return to Better Weekly</a></div>
     </section>
+    <footer class="auth-footer"><nav class="legal-links" aria-label="Legal information"><a href="/about.html">About Better Weekly</a><span aria-hidden="true">·</span><a href="/privacy.html">Privacy Policy</a><span aria-hidden="true">·</span><a href="/terms.html">Terms of Service</a></nav></footer>
   </main>
   <noscript>Enable JavaScript to complete account verification.</noscript>
   <script type="module" src="/app/branded-auth.js"></script>
