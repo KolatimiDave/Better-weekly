@@ -4,7 +4,7 @@ import {createClient} from "npm:@supabase/supabase-js@2.120.0";
 import {generateCode,normalizeCode,normalizeEmail,inviteDigest,legacyInviteDigest} from "./invite-model.mjs";
 import {recentlyPasswordAuthenticated} from "./account-security.mjs";
 const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
-const origins=new Set(["https://better-weekly.vercel.app","https://betterweekly.davidolukolatimi.cv"]);
+const origins=new Set(["https://better-weekly.vercel.app","https://betterweekly.davidolukolatimi.cv","https://better-weekly-git-release-multi-workspace-gptplusgroup5-6319.vercel.app"]);
 const uuid=(x:unknown)=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 Deno.serve(async req=>{
  const origin=req.headers.get("Origin");
