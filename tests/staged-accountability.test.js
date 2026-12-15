@@ -1,0 +1,75 @@
+import {after,before,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import {inviteDigest} from '../supabase/functions/accountability/invite-model.mjs';
+const db=new PGlite(),key='k'.repeat(64);
+const ids=Array.from({length:5},(_,i)=>'b0000000-0000-4000-8000-00000000000'+(i+1));
+const [a,b,c,d,e]=ids;
+const addresses=Object.fromEntries(ids.map((id,i)=>[id,'person'+i+'@example.test']));
+const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
+before(async()=>{
+ await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create schema vault; create table vault.secrets(name text primary key); create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_app_meta_data jsonb,raw_user_meta_data jsonb); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$; grant usage on schema auth to authenticated;");
+ for(const id of ids)await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,case when $3 then now() else null end)',[id,addresses[id],id!==e]);
+ for(const path of ['001_weekly_loop','002_invite_signup','003_auth_metadata_signup','004_daily_todos','005_short_invites','006_workspace_flows','007_offline_actions','008_reminders','010_review_decisions','011_review_events','012_default_reminders','013_link_requests','014_private_quarter_review','016_shared_reflections','017_google_calendar','019_workspace_live_snapshot','021_weekly_shared_activity_only','022_email_reminders','023_partner_invite_email'])await db.exec(await read('db/'+path+'.sql'));
+ const legacy=await db.query('insert into workspaces default values returning id');
+ await db.query("insert into workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Legacy A'),($1,$3,2,'Legacy B')",[legacy.rows[0].id,a,b]);
+ await db.exec(await read('db/staged/024_multi_workspace_foundation.sql'));
+});
+after(()=>db.close());
+async function rpc(role,name,params){
+ return db.transaction(async tx=>{
+  await tx.exec('set local role '+role);
+  const r=await tx.query('select public.'+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+') result',params);
+  return r.rows[0].result;
+ });
+}
+const svc=(name,...params)=>rpc('service_role',name,params);
+const digest=(who,code)=>inviteDigest(key,addresses[who],code);
+async function issue(who,target,code,workspace=null){
+ return svc('accountability_issue',who,workspace,'New workspace','Owner',addresses[target],await digest(target,code));
+}
+async function join(who,code){return svc('accountability_redeem',who,'Partner',await digest(who,code));}
+test('Staged migration preserves legacy membership and supports multiple independent pairs',async()=>{
+ const first=await issue(a,c,'AA-1234');
+ assert.ok(first.workspace_id);
+ const joined=await join(c,'AA-1234');assert.equal(joined.workspace_id,first.workspace_id);
+ const second=await issue(a,d,'AB-1234');assert.ok(second.workspace_id);
+ assert.equal((await join(d,'AB-1234')).workspace_id,second.workspace_id);
+ const owner=(await svc('accountability_list',a)).workspaces;
+ assert.equal(owner.length,3);
+ assert.equal((await svc('accountability_list',c)).workspaces.length,1);
+ assert.equal((await svc('accountability_list',d)).workspaces.length,1);
+ assert.equal((await join(c,'AA-1234')).error,'invalid_invite');
+ const signals=(await db.query('select workspace_id from workspace_change_signals where owner_id=$1',[a])).rows;
+ assert.equal(signals.length,3);
+ const expiry=(await db.query('select extract(epoch from expires_at-created_at) seconds from private.accountability_invites where workspace_id=$1',[second.workspace_id])).rows[0];
+ assert.equal(Number(expiry.seconds),604800);
+ await assert.rejects(rpc('authenticated','accountability_list',[a]),{code:'42501'});
+ await assert.rejects(rpc('anon','accountability_list',[a]),{code:'42501'});
+});
+test('Only the intended verified account may join; duplicate pair is rejected',async()=>{
+ const x=await issue(a,c,'AC-1234');assert.ok(x.workspace_id);
+ assert.equal((await join(d,'AC-1234')).error,'invalid_invite');
+ assert.equal((await join(c,'AC-1234')).error,'already_connected');
+ assert.equal((await issue(a,a,'AD-1234')).error,'invalid_input');
+ assert.equal((await issue(e,a,'AE-1234')).error,'verification_required');
+ assert.equal((await join(e,'AB-1234')).error,'verification_required');
+});
+test('Revocation and rotation invalidate previous codes without enabling third members',async()=>{
+ const x=await issue(b,d,'BA-1234');assert.ok(x.workspace_id);
+ assert.equal((await svc('accountability_revoke',a,x.workspace_id)).error,'unavailable');
+ assert.equal((await issue(b,d,'BB-1234',x.workspace_id)).workspace_id,x.workspace_id);
+ assert.equal((await join(d,'BA-1234')).error,'invalid_invite');
+ assert.equal((await svc('accountability_revoke',b,x.workspace_id)).revoked,true);
+ assert.equal((await join(d,'BB-1234')).error,'invalid_invite');
+ assert.equal((await issue(a,d,'BC-1234',(await svc('accountability_list',a)).workspaces.find(w=>w.partner_name==='Partner'&&w.id!==x.workspace_id).id)).error,'unavailable');
+});
+test('Expired and repeated guesses cannot redeem; rate limit survives rejected transactions',async()=>{
+ const x=await issue(b,c,'CA-1234');
+ await db.query("update private.accountability_invites set expires_at=now()-interval '1 second' where workspace_id=$1",[x.workspace_id]);
+ assert.equal((await join(c,'CA-1234')).error,'invalid_invite');
+ assert.equal((await join(c,'ZZ-9999')).error,'invalid_invite');
+ assert.equal((await join(c,'ZZ-9998')).error,'rate_limited');
+ assert.equal((await svc('accountability_list',e)).error,'verification_required');
+});
