@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import webPush from "npm:web-push@3.6.7";
 
-const app = "https://better-weekly.vercel.app";
+const app = "https://betterweekly.davidolukolatimi.cv";
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
