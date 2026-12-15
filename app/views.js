@@ -32,13 +32,13 @@ const hidden = (name, value) => '<input type="hidden" name="' + name + '" value=
 const countUnread = state => state.data?.notices?.filter(item => !item.read_at).length ?? 0;
 const thisWeek = ({ data, week }) => data.priorities.filter(item => item.week_start === week);
 
-export function signIn(text = 'A private workspace for you and your partner.', enabled = true) {
+export function signIn(text = 'A private workspace for you and your partner.', enabled = true, showLegacySignup = true) {
   const fields = field('Email', '<input name="email" type="email" autocomplete="username" required>') +
     field('Password', '<input name="password" type="password" autocomplete="current-password" required>');
   return '<main class="start"><section class="panel"><div class="brand">' + brand + '</div>' +
     heading(enabled ? 'Sign in' : 'Workspace setup', text) +
     (enabled ? form('signin', fields, 'Sign in') +
-      '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' +
+      (showLegacySignup ? '<p class="account-switch">Have an invite? <a href="#signup">Create an account</a></p>' : '') +
       '<div class="install-entry">' + installButton + '</div>' : '') + '<p class="caption">Plan individual goals, weekly priorities and check-ins with your invited accountability partner. Optionally sync your schedule to Google Calendar.</p>' + legalLinks + '</section></main>';
 }
 
