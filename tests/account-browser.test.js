@@ -89,6 +89,15 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  const alex=await open('alex@example.test',{width:1152,height:860});
  const sam=await open('sam@example.test',{width:375,height:812});
  const jordan=await open('jordan@example.test',{width:375,height:812});
+ for(const page of [alex,sam,jordan]){
+  assert.equal(new URL(page.url()).hash,'#home');
+  await page.getByText('No workspaces yet',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('heading',{name:'Workspace setup'}).count(),0);
+  assert.equal(await page.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'Workspaces'}).getAttribute('aria-current'),'page');
+  assert.equal(await page.getByRole('navigation',{name:'Account navigation'}).locator('a[href="/privacy.html"],a[href="/terms.html"]').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }
+
  await create(alex,'Career','sam@example.test','OD-1839');await join(sam,'OD-1839');
  await create(alex,'Fitness','jordan@example.test','AB-2345');await join(jordan,'AB-2345');
  await alex.getByRole('button',{name:'Sign out',exact:true}).count();
