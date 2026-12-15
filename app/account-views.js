@@ -1,3 +1,4 @@
+import {authFrame} from './views.js';
 import {workspaceRoute} from './workspace-routes.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const btn=(title,attrs='',style='')=>'<button type="button" class="btn '+style+'" '+attrs+'>'+esc(title)+'</button>';
@@ -34,11 +35,10 @@ export function profileView(state){
  card('Account deletion',state.deletion?.state==='pending'?'<p class="caption">Your deletion request is pending processing. Your account remains active until the administrator completes it.</p>'+form('account-deletion','<input type="hidden" name="operation" value="cancel">'+field('Current password','<input type="password" name="current_password" autocomplete="current-password" required>'),'Cancel deletion request'):'<p class="caption">Request permanent deletion of your account. Export your data first. The administrator will securely process the request, including connected services and retained shared records, under the <a href="/privacy.html">privacy policy</a>. This does not immediately delete your account.</p><details><summary>Request account deletion</summary>'+form('account-deletion','<input type="hidden" name="operation" value="request">'+field('Current password','<input type="password" name="current_password" autocomplete="current-password" required>')+field('Type DELETE to confirm','<input name="confirmation" required pattern="DELETE" autocomplete="off">'),'Submit deletion request')+'</details>');
 }
 export function authView(page,allowSignup){
- const base='<main class="start"><section class="panel"><div class="brand"><span class="mark" aria-hidden="true"></span>Better Weekly</div>';
- const links='<nav class="legal-links"><a href="/about.html">About</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a></nav></section></main>';
- if(page==='recover')return base+'<h1>Reset your password</h1>'+form('recover',field('Email',emailInput),'Send reset link')+'<p><a href="#signin">Back to sign in</a></p>'+links;
- if(page==='reset')return base+'<h1>Choose a new password</h1>'+form('reset-password',field('New password','<input name="password" type="password" autocomplete="new-password" minlength="12" required>'),'Update password')+links;
- if(page==='signup'&&allowSignup)return base+'<h1>Create your account</h1><p class="caption">Verify your email, then create or join a workspace.</p>'+form('public-signup',field('Your name','<input name="name" maxlength="60" required>')+field('Email',emailInput)+field('Password','<input name="password" type="password" autocomplete="new-password" minlength="12" required>'),'Create account')+'<p><a href="#signin">Already registered? Sign in</a></p>'+links;
+ const back='<a class="auth-back" href="#signin"><span aria-hidden="true">←</span> Back to sign in</a>';
+ if(page==='recover')return authFrame('Reset your password','Enter your account email and we’ll send you a secure reset link.',form('recover',field('Email',emailInput),'Send reset link'),{actions:back});
+ if(page==='reset')return authFrame('Choose a new password','Use at least 12 characters.',form('reset-password',field('New password','<input name="password" type="password" autocomplete="new-password" minlength="12" required>'),'Update password'));
+ if(page==='signup'&&allowSignup)return authFrame('Create your account','Verify your email, then create or join a workspace.',form('public-signup',field('Your name','<input name="name" autocomplete="given-name" maxlength="60" required>')+field('Email',emailInput)+field('Password','<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="signup-password-help">')+'<p id="signup-password-help" class="caption auth-hint">Use at least 12 characters.</p>','Create account'),{actions:back});
  return null;
 }
 export function scopeWorkspaceLinks(root,workspace){
