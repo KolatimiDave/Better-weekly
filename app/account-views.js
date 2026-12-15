@@ -1,0 +1,46 @@
+import {workspaceRoute} from './workspace-routes.js';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const btn=(title,attrs='',style='')=>'<button type="button" class="btn '+style+'" '+attrs+'>'+esc(title)+'</button>';
+const field=(title,html)=>'<label>'+esc(title)+html+'</label>';
+const form=(mode,html,title)=>'<form data-form="'+mode+'">'+html+'<button class="btn" type="submit">'+esc(title)+'</button></form>';
+const card=(title,html)=>'<section class="panel"><h2>'+esc(title)+'</h2>'+html+'</section>';
+const emailInput='<input name="email" type="email" autocomplete="email" required maxlength="254">';
+const codeInput='<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z]{2}-[0-9]{4}" placeholder="OD-1839" maxlength="7" required>';
+export function accountShell(state,content){
+ return '<div class="account-layout"><header class="account-header"><a class="brand" href="#home"><span class="mark" aria-hidden="true"></span>Better Weekly</a><nav aria-label="Account navigation"><a href="#home">Workspaces</a><a href="#personal">To-do</a><a href="#profile">Profile</a></nav>'+btn('Sign out','data-action="signout"','text')+'</header><main id="content" class="account-content" tabindex="-1"><div id="live-banners"></div>'+content+'</main></div>';
+}
+export function accountHome(state){
+ const workspaces=state.workspaces??[],profile=state.personal?.profile;
+ const cards=workspaces.map(w=>'<article class="workspace-tile"><div class="workspace-tile-heading"><span class="workspace-letter" aria-hidden="true">'+esc((w.partner_name||w.label||'W').slice(0,1).toUpperCase())+'</span><div><h3>'+esc(w.label)+'</h3><p class="caption">'+esc(w.partner_name?'With '+w.partner_name:(w.invite_pending?'Invitation pending':'Waiting for partner'))+'</p></div></div><a class="btn quiet" href="'+workspaceRoute(w.id)+'">Open workspace</a>'+
+ (!w.partner_name&&w.position===1?'<details><summary>Manage invitation</summary>'+form('invite-rotate','<input type="hidden" name="workspace" value="'+esc(w.id)+'">'+field('Partner email',emailInput),'Generate new code')+(w.invite_pending?btn('Revoke unused invitation','data-action="invite-revoke" data-id="'+esc(w.id)+'"','text danger'):'')+'</details>':'')+'</article>').join('');
+ const receipt=state.inviteReceipt;
+ return '<header class="heading"><h1>Your accountability</h1><p class="caption">One personal account. A separate space for each accountability relationship.</p></header>'+
+ '<div class="account-summary"><div><span>Signed in as</span><strong>'+esc(profile?.display_name??'Member')+'</strong></div><div><span>Workspaces</span><strong>'+workspaces.length+'</strong></div><div><span>Open personal to-dos</span><strong>'+((state.personal?.todos??[]).filter(t=>!t.completed_at).length)+'</strong></div></div>'+
+ (receipt?card('Your invitation code','<p class="caption">Share only with the intended recipient. This code can be used once and expires after seven days. It will not be shown again after a reload.</p><div class="invite-code" aria-label="Invitation code">'+esc(receipt.code)+'</div><div class="actions">'+btn('Copy code','data-action="invite-copy"','quiet')+btn('Share invitation','data-action="invite-share"')+'</div>'):'')+
+ '<section class="account-workspaces"><h2>Your workspaces</h2>'+(cards?'<div class="workspace-tiles">'+cards+'</div>':'<p class="caption">Create a workspace or use a code from an accountability partner.</p>')+'</section>'+
+ '<div class="split">'+card('Create workspace',form('workspace-create',field('Workspace name','<input name="label" required maxlength="80" placeholder="Career growth">')+field('Partner email',emailInput),'Create & generate code'))+
+ card('Join workspace',form('workspace-join',field('Invitation code',codeInput),'Join workspace'))+'</div>';
+}
+export function profileView(state){
+ return '<header class="heading"><h1>Your profile</h1><p class="caption">Your identity is shared across your accountability workspaces. Your personal to-dos remain private.</p></header>'+
+ card('Personal details',form('profile-name',field('Display name','<input name="name" maxlength="60" required value="'+esc(state.personal?.profile?.display_name)+'">')+'<p class="caption">'+esc(state.user?.email??'')+'</p>','Save name'));
+}
+export function authView(page,allowSignup){
+ const base='<main class="start"><section class="panel"><div class="brand"><span class="mark" aria-hidden="true"></span>Better Weekly</div>';
+ const links='<nav class="legal-links"><a href="/about.html">About</a> · <a href="/privacy.html">Privacy Policy</a> · <a href="/terms.html">Terms of Service</a></nav></section></main>';
+ if(page==='recover')return base+'<h1>Reset your password</h1>'+form('recover',field('Email',emailInput),'Send reset link')+'<p><a href="#signin">Back to sign in</a></p>'+links;
+ if(page==='reset')return base+'<h1>Choose a new password</h1>'+form('reset-password',field('New password','<input name="password" type="password" autocomplete="new-password" minlength="12" required>'),'Update password')+links;
+ if(page==='signup'&&allowSignup)return base+'<h1>Create your account</h1><p class="caption">Verify your email, then create or join a workspace.</p>'+form('public-signup',field('Your name','<input name="name" maxlength="60" required>')+field('Email',emailInput)+field('Password','<input name="password" type="password" autocomplete="new-password" minlength="12" required>'),'Create account')+'<p><a href="#signin">Already registered? Sign in</a></p>'+links;
+ return null;
+}
+export function scopeWorkspaceLinks(root,workspace){
+ for(const anchor of root.querySelectorAll('a[href^="#"]')){
+  const href=anchor.getAttribute('href'),route=href.slice(1);
+  if(anchor.classList.contains('brand')){anchor.href='#home';continue;}
+  if(route==='todos'){anchor.href='#personal';continue;}
+  if(['home','workspaces','personal','profile','signup','signin','recover','reset'].includes(route))continue;
+  try{anchor.href=workspaceRoute(workspace,route);}catch{}
+ }
+ const header=root.querySelector('.topbar');
+ if(header){const link=document.createElement('a');link.className='btn quiet workspace-switch';link.href='#home';link.textContent='Switch workspace';header.insertBefore(link,header.querySelector('.profile'));}
+}
