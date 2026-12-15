@@ -23,7 +23,7 @@ export function accountHome(state){
  '<section class="account-workspaces"><h2>Your workspaces</h2>'+(cards?'<div class="workspace-tiles">'+cards+'</div>':'<p class="caption">Create a workspace or use a code from an accountability partner.</p>')+'</section>'+
  (archived?'<section class="account-workspaces"><h2>Archived workspaces</h2><div class="workspace-tiles">'+archived+'</div></section>':'')+(ended?'<section class="account-workspaces"><h2>Ended relationships</h2><div class="workspace-tiles">'+ended+'</div></section>':'')+
  '<div class="split">'+card('Create workspace',form('workspace-create',field('Workspace name','<input name="label" required maxlength="80" placeholder="Career growth">')+field('Partner email',emailInput),'Create & generate code'))+
- card('Join workspace',form('workspace-join',field('Invitation code',codeInput),'Join workspace'))+'</div>';
+ card('Join workspace',state.joinPreview?'<p class="caption">You have been invited by <strong>'+esc(state.joinPreview.inviter_name)+'</strong> to <strong>'+esc(state.joinPreview.label)+'</strong>. Only records in this workspace will be shared.</p>'+form('workspace-join','<p class="caption">Confirm this relationship.</p>','Confirm and join')+btn('Use a different code','data-action="join-cancel"','text'):form('workspace-preview',field('Invitation code',codeInput),'Preview invitation'))+'</div>';
 }
 export function profileView(state){
  return '<header class="heading"><h1>Your profile</h1><p class="caption">Your identity is shared across your accountability workspaces. Your personal to-dos remain private.</p></header>'+

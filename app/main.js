@@ -24,7 +24,7 @@ const announcement = document.getElementById('announcement');
 const feedback=createFeedback(root,announcement);
 let renderedRoute=null,renderedOwner=null;
 const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings, sync };
-const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false, workspaceId:null,workspaces:[],personal:null,inviteReceipt:null };
+const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false, workspaceId:null,workspaces:[],personal:null,inviteReceipt:null,joinPreview:null };
 let requestVersion = 0;
 let busy = false;
 let loading=false,loadedKey=null,loadedAt=0,settingsAt=0,liveOwner=null,stopLive=null,liveTimer=null,liveRevision=-1,livePending=false,updatePending=false,callbackInProgress=false;
@@ -210,7 +210,7 @@ async function route(event){
     if(event?.oldURL&&(busy||dirty.size)&&new URL(event.oldURL).hash!==location.hash){
       if(busy||!await confirmAction({title:'Leave this screen?',description:'Unsaved form changes may be lost. Saved check-in drafts and queued offline edits are retained.',label:'Leave screen',danger:false})){history.replaceState(null,'',new URL(event.oldURL).hash);return;}
     }
-    message('');dirty.clear();if(parseRoute(location.hash).page!=='home')state.inviteReceipt=null;
+    message('');dirty.clear();if(parseRoute(location.hash).page!=='home'){state.inviteReceipt=null;state.joinPreview=null;}
     await refresh();root.querySelector('main')?.focus({preventScroll:true});settle();return;
   }
   message('');dirty.clear();
@@ -289,14 +289,18 @@ async function handleForm(form) {
     const {error}=await supabase.auth.updateUser(mode==='account-email'?{email:field('email')}:{password:String(fields.get('password'))});if(error)throw error;
     dirty.delete(form);await refresh();message(mode==='account-email'?'Check your email to confirm the address change.':'Password updated.');return;
   }
-  if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename'].includes(mode)){
+  if(MULTI&&['workspace-create','workspace-preview','workspace-join','invite-rotate','profile-name','workspace-rename'].includes(mode)){
     const name=state.personal?.profile?.display_name;
     if(mode==='workspace-rename'){
       await accountabilityAction(supabase,'manage',{workspaceId:field('workspace'),operation:'rename',label:field('label')});
     }else if(mode==='profile-name'){
       const {error}=await supabase.from('account_profiles').update({display_name:field('name')}).eq('user_id',state.user.id);if(error)throw error;
+    }else if(mode==='workspace-preview'){
+      const code=field('code');const result=await accountabilityAction(supabase,'preview',{code});
+      state.joinPreview={...result,code};dirty.delete(form);draw();message('Review the invitation before joining.');return;
     }else if(mode==='workspace-join'){
-      const result=await accountabilityAction(supabase,'join',{code:field('code'),name});state.inviteReceipt=null;
+      if(!state.joinPreview)throw new Error('Preview the invitation first.');
+      const result=await accountabilityAction(supabase,'join',{code:state.joinPreview.code,workspaceId:state.joinPreview.workspace_id,name});state.inviteReceipt=null;state.joinPreview=null;
       history.replaceState(null,'',workspaceRoute(result.workspace_id));
     }else{
       const result=await accountabilityAction(supabase,mode==='workspace-create'?'create':'rotate',{name,label:field('label'),email:field('email'),workspaceId:field('workspace')});
@@ -447,7 +451,7 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
-    if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password'].includes(form.dataset.form)){
+    if(MULTI&&['workspace-create','workspace-preview','workspace-join','invite-rotate','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password'].includes(form.dataset.form)){
       const messages={invalid_invite:'The code is invalid, expired, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',reauthentication_required:'Sign in again with your current password.',invalid_input:'Check your entries and try again.',legacy_invitation:'This legacy invitation needs migration.'};message(messages[error.code]??'Could not complete that request. Check your connection and try again.',true);return;
     }
     const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
@@ -488,6 +492,8 @@ root.addEventListener('click', async event => {
     } else if (action === 'open-quarter-review') {
       const target=root.querySelector('#quarter-draft');
       if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
+    } else if(MULTI&&action==='join-cancel'){
+      state.joinPreview=null;draw();
     } else if(MULTI&&action==='account-export'){
       if(!navigator.onLine)throw new Error('Reconnect to export your data.');
       const exported=await accountabilityAction(supabase,'export');
@@ -520,7 +526,7 @@ root.addEventListener('click', async event => {
       if (error && authStorageKey) localStorage.removeItem(authStorageKey);
       clearAccountDrafts(userId);
       clearWorkspace(userId);try{localStorage.removeItem('better-weekly-directory:'+userId);}catch{}
-      state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;recoveryOwner=null;
+      state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.joinPreview=null;state.joinPreview=null;recoveryOwner=null;
       state.user = null;dirty.clear();loadedKey=null;settingsAt=0;connectLive();
       state.pushAvailable=false;state.pushConnected=false;state.calendar=null;state.email=null;state.invite=null;
       state.todoSearch = '';
@@ -682,12 +688,12 @@ if (supabase) {
     setTimeout(() => {
       const user = session?.user ?? (event === 'INITIAL_SESSION' && !navigator.onLine ? offlineUser() : null);
       if (event !== 'INITIAL_SESSION' && event!=='PASSWORD_RECOVERY' && user?.id === state.user?.id) return;
-      if(MULTI&&event==='PASSWORD_RECOVERY'&&user){if(state.user&&state.user.id!==user.id){clearAccountDrafts(state.user.id);clearWorkspace(state.user.id);}++requestVersion;loading=false;recoveryOwner=user.id;state.user=user;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;dirty.clear();stopLive?.();stopLive=null;liveOwner=null;history.replaceState(null,'','#reset');draw();return;}
+      if(MULTI&&event==='PASSWORD_RECOVERY'&&user){if(state.user&&state.user.id!==user.id){clearAccountDrafts(state.user.id);clearWorkspace(state.user.id);}++requestVersion;loading=false;recoveryOwner=user.id;state.user=user;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.joinPreview=null;dirty.clear();stopLive?.();stopLive=null;liveOwner=null;history.replaceState(null,'','#reset');draw();return;}
       if (state.user && state.user.id !== user?.id) {
         message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);try{localStorage.removeItem('better-weekly-directory:'+state.user.id);}catch{}
-        state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;
+        state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.joinPreview=null;
         state.data = null;state.email=null;state.invite=null;dirty.clear();loadedKey=null;settingsAt=0;
       }
       state.user = user;if(recoveryOwner!==user?.id)recoveryOwner=null;connectLive();

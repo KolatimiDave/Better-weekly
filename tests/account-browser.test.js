@@ -41,8 +41,14 @@ async function fixture(route){
    const code=invites.length===0?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
    return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
   }
-  if(input.action==='join'){
+  if(input.action==='preview'){
    const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id);
+   if(!invite)return send({error:'invalid_invite'});
+   const w=spaces.get(invite.workspace),inviter=[...users.values()].find(u=>u.id===w.members[0]);
+   return send({workspace_id:w.id,label:w.label,inviter_name:inviter.display_name});
+  }
+  if(input.action==='join'){
+   const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id&&i.workspace===input.workspaceId);
    if(!invite)return send({error:'invalid_invite'});
    invite.used=true;spaces.get(invite.workspace).members.push(id);return send({workspace_id:invite.workspace,joined:true});
   }
@@ -77,7 +83,7 @@ async function create(page,label,email,code){
  await page.getByText(code,{exact:true}).waitFor();
 }
 async function join(page,code){
- const form=section(page,'Join workspace');await form.getByLabel('Invitation code').fill(code);await form.getByRole('button',{name:'Join workspace'}).click();await page.getByRole('heading',{name:'This week'}).waitFor();
+ const form=section(page,'Join workspace');await form.getByLabel('Invitation code').fill(code);await form.getByRole('button',{name:'Preview invitation'}).click();await form.getByRole('button',{name:'Confirm and join'}).click();await page.getByRole('heading',{name:'This week'}).waitFor();
 }
 test('Flagged account hub creates and joins independent workspaces with the required short code',async()=>{
  const alex=await open('alex@example.test',{width:1152,height:860});

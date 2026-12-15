@@ -1,7 +1,7 @@
 // STAGED: deploy only after the matching migration and workspace-aware client
 // and every existing single-workspace RPC have been migrated together.
 import {createClient} from "npm:@supabase/supabase-js@2.120.0";
-import {generateCode,normalizeCode,normalizeEmail,inviteDigest} from "./invite-model.mjs";
+import {generateCode,normalizeCode,normalizeEmail,inviteDigest,legacyInviteDigest} from "./invite-model.mjs";
 import {recentlyPasswordAuthenticated} from "./account-security.mjs";
 const admin=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origins=new Set(["https://better-weekly.vercel.app","https://betterweekly.davidolukolatimi.cv"]);
@@ -68,11 +68,12 @@ Deno.serve(async req=>{
    }
    return reply({error:"service_unavailable"},503);
   }
-  if(input.action==="join"){
+  if(input.action==="preview"||input.action==="join"){
    const code=normalizeCode(input.code);
-   if(!code||!name||name.length>60)return reply({error:"invalid_input"},400);
-   const digest=await inviteDigest(secret,email,code);
-   const {data,error}=await admin.rpc("accountability_redeem",{p_actor:user.id,p_name:name,p_digest:digest});
+   if(!code||(input.action==="join"&&(!name||name.length>60||!uuid(input.workspaceId))))return reply({error:"invalid_input"},400);
+   const [digest,legacy]=await Promise.all([inviteDigest(secret,email,code),legacyInviteDigest(email,code)]);
+   const params={p_actor:user.id,p_digest:digest,p_legacy_hash:legacy};
+   const {data,error}=input.action==="preview"?await admin.rpc("accountability_preview",params):await admin.rpc("accountability_join_confirmed",{...params,p_name:name,p_workspace:input.workspaceId});
    return error?reply({error:"service_unavailable"},503):reply(data);
   }
   return reply({error:"invalid_input"},400);

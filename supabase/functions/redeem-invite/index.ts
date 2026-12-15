@@ -22,6 +22,8 @@ async function hashCode(code: string) {
 Deno.serve(async request => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (request.method !== "POST") return error("method", 405);
+  // Disable old pre-approved auto-confirm registration when native verified public signup is enabled.
+  if (Deno.env.get("ACCOUNTABILITY_PUBLIC_SIGNUP")==="true") return error("verified_signup_required", 403);
 
   let input: Record<string, unknown>;
   try {

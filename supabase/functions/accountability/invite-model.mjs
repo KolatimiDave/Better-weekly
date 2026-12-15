@@ -22,3 +22,12 @@ export async function inviteDigest(secret,email,code) {
  const digest=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('better-weekly-invite-v2\0'+address+'\0'+normalized));
  return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
 }
+
+// Transition only: existing admin-issued short codes used SHA256(email:code).
+// New codes always use the secret-keyed HMAC above.
+export async function legacyInviteDigest(email,code){
+ const address=normalizeEmail(email),normalized=normalizeCode(code);
+ if(!address||!normalized)throw new Error('Invalid invitation');
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(address+':'+normalized));
+ return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+}

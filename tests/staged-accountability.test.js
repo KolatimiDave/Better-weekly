@@ -2,7 +2,7 @@ import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {inviteDigest} from '../supabase/functions/accountability/invite-model.mjs';
+import {inviteDigest,legacyInviteDigest} from '../supabase/functions/accountability/invite-model.mjs';
 const db=new PGlite(),key='k'.repeat(64);
 const ids=Array.from({length:5},(_,i)=>'b0000000-0000-4000-8000-00000000000'+(i+1));
 const [a,b,c,d,e]=ids;
@@ -21,6 +21,7 @@ before(async()=>{
  await db.exec(await read('db/staged/028_workspace_lifecycle.sql'));
  await db.exec(await read('db/staged/029_account_export.sql'));
  await db.exec(await read('db/staged/030_wrapped_and_deletion_requests.sql'));
+ await db.exec(await read('db/staged/031_invite_transition.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -235,4 +236,31 @@ test('Deletion request persists, can be cancelled, is account-bound and does not
  assert.ok((await svc('accountability_export',a)).profile);
  await assert.rejects(rpc('authenticated','accountability_deletion',[b,'request']),{code:'42501'});
  assert.equal((await svc('accountability_deletion',a,'cancel')).state,'cancelled');
+});
+
+test('Verified users preview and confirm an existing legacy invitation without losing the reserved seat',async()=>{
+ const creator='b0000000-0000-4000-8000-000000000006',recipient='b0000000-0000-4000-8000-000000000007';
+ const email='legacy-recipient@example.test',code='OD-1839';
+ await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())",[recipient,email]);
+ const w=(await db.query("insert into workspaces(label,created_by) values('Legacy reserved workspace',$1) returning id",[creator])).rows[0].id;
+ await db.query("insert into workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Legacy creator')",[w,creator]);
+ const modern=await inviteDigest(key,email,code),legacy=await legacyInviteDigest(email,code);
+ await db.query("insert into workspace_invites(workspace_id,position,email,code_hash,expires_at) values($1,2,$2,$3,now()+interval '7 days')",[w,email,legacy]);
+ assert.ok((await svc('accountability_list',creator)).workspaces.find(x=>x.id===w).invite_pending);
+ const preview=await svc('accountability_preview',recipient,modern,legacy);
+ assert.equal(preview.workspace_id,w);assert.equal(preview.inviter_name,'Legacy creator');
+ assert.equal((await svc('accountability_preview',b,modern,legacy)).error,'invalid_invite');
+ assert.equal((await svc('accountability_join_confirmed',recipient,'Recipient',modern,legacy,crypto.randomUUID())).error,'invalid_invite');
+ assert.equal((await svc('accountability_join_confirmed',recipient,'Recipient',modern,legacy,w)).joined,true);
+ assert.equal((await svc('accountability_join_confirmed',recipient,'Recipient',modern,legacy,w)).error,'invalid_invite');
+ await assert.rejects(rpc('authenticated','accountability_preview',[recipient,modern,legacy]),{code:'42501'});
+});
+test('Rotating a pending legacy invitation explicitly retires the old code',async()=>{
+ const creator='b0000000-0000-4000-8000-000000000006',email='new-invite@example.test';
+ const w=(await db.query("insert into workspaces(label,created_by) values('Waiting',$1) returning id",[creator])).rows[0].id;
+ await db.query("insert into workspace_members(workspace_id,user_id,position,display_name) values($1,$2,1,'Creator')",[w,creator]);
+ await db.query("insert into workspace_invites(workspace_id,position,email,code_hash,expires_at) values($1,2,$2,$3,now()+interval '7 days')",[w,email,await legacyInviteDigest(email,'AA-6666')]);
+ const result=await svc('accountability_issue',creator,w,'Waiting','Creator',email,await inviteDigest(key,email,'BB-6666'));
+ assert.equal(result.workspace_id,w);
+ assert.equal((await db.query('select expires_at<=now() expired from workspace_invites where workspace_id=$1',[w])).rows[0].expired,true);
 });
