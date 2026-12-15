@@ -77,7 +77,7 @@ function draw() {
   } else if (loading && (MULTI || loadedKey!==contextKey())) {
     root.innerHTML = shell(state,page(),loadingView(page()),weekLabel);
   } else if (!state.data) {
-    root.innerHTML = shell(state, page(), '<section class="panel"><h1>Workspace setup</h1><p>Your account needs to be paired before you can open Better Weekly.</p></section>', weekLabel);
+    root.innerHTML = MULTI ? accountShell(state,'<section class="panel account-error"><h1>Workspace unavailable</h1><p class="caption">Try opening the workspace again, or return to your account to choose another.</p><div class="actions"><button class="btn" data-action="refresh">Try again</button><a class="btn text" href="#home">Back to workspaces</a></div></section>') : shell(state, page(), '<section class="panel"><h1>Workspace setup</h1><p>Your account needs to be paired before you can open Better Weekly.</p></section>', weekLabel);
   } else {
     const current = page();
     const pending = queuedEdits(state.user.id,MULTI?state.workspaceId:undefined).length;
