@@ -13,6 +13,7 @@ export function parseRoute(hash){
   if(!UUID.test(parts[1]??'')||!workspacePages.has(parts[2])||!/^[a-z0-9/-]+$/i.test(parts.slice(2).join('/')))return {page:'home',workspace:null,invalid:true};
   return {workspace:parts[1],page:parts[2],args:parts.slice(3),route:parts.slice(2).join('/')};
  }
+ if(raw==='todos')return {page:'personal',workspace:null,args:[],canonical:'#personal'};
  if(accountPages.has(parts[0])&&parts.length===1)return {page:parts[0],workspace:null,args:[]};
  if(workspacePages.has(parts[0])&&/^[a-z0-9/-]+$/i.test(raw))return {page:parts[0],workspace:null,legacy:true,args:parts.slice(1),route:raw};
  return {page:'home',workspace:null,args:[],invalid:Boolean(raw)};

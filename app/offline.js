@@ -41,6 +41,7 @@ export function clearWorkspace(id) {
       if (item.startsWith(prefix + 'week:' + id + ':') || item.startsWith(prefix + 'queue:' + id + ':') || item.startsWith(prefix + 'failed:' + id + ':')) localStorage.removeItem(item);
     }
     localStorage.removeItem(prefix+'personal:'+id);
+    localStorage.removeItem('better-weekly-directory:'+id);
     if (offlineUser()?.id === id) localStorage.removeItem(activeOfflineKey);
   } catch {}
 }
@@ -122,5 +123,5 @@ export function adoptLegacyEdits(user,verifiedWorkspaces){
 export function clearScopedWorkspace(user,workspace){
  try{for(const item of Object.keys(localStorage)){const base=prefix+'week:'+user+':';if(!item.startsWith(base))continue;const data=read(item.slice(prefix.length),null);if(data?.membership?.workspace_id===workspace)localStorage.removeItem(item);}}catch{}
 }
-export function rememberPersonal(user,data){if(data?.profile?.user_id===user)write('personal:'+user,data);}
+export function rememberPersonal(user,data){if(data?.profile?.user_id!==user)return;try{const previous=offlineUser();if(previous&&previous.id!==user)clearWorkspace(previous.id);write('active',{id:user});write('personal:'+user,data);}catch{}}
 export function cachedPersonal(user){const data=read('personal:'+user,null);return data?.profile?.user_id===user?projectEdits(data,queuedEdits(user).filter(e=>e.action.startsWith('todo-'))):null;}

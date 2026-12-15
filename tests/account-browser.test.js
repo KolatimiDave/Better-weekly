@@ -1,0 +1,102 @@
+import {after,before,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium as browserType} from 'playwright-core';
+import chromium from '@sparticuz/chromium';
+import {createServer} from 'vite';
+const api='https://accountability-fixture.supabase.co';
+const users=new Map(['alex','sam','jordan'].map(name=>[name+'@example.test',{id:randomUUID(),display_name:name[0].toUpperCase()+name.slice(1)}]));
+const spaces=new Map(),goals=[],todos=[],invites=[];
+let browser,server;
+const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const token=id=>encode({alg:'HS256',typ:'JWT'})+'.'+encode({exp:Math.floor(Date.now()/1000)+3600,sub:id})+'.test';
+before(async()=>{
+ process.env.VITE_SUPABASE_URL=api;process.env.VITE_SUPABASE_PUBLISHABLE_KEY='test-key';process.env.VITE_MULTI_WORKSPACE='true';process.env.VITE_SELF_SERVICE_ENABLED='true';
+ server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});await server.listen();
+ browser=await browserType.launch({executablePath:await chromium.executablePath(),args:chromium.args.filter(arg=>arg!=='--single-process')});
+});
+after(async()=>{await browser?.close();await server?.close();});
+async function fixture(route){
+ const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'};
+ const send=(json,status=200)=>route.fulfill({json,status,headers});
+ if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+ if(url.pathname==='/auth/v1/token'){
+  const input=req.postDataJSON(),user=users.get(input.email);
+  if(!user)return send({message:'Invalid credentials'},400);
+  return send({access_token:token(user.id),refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:user.id,email:input.email,email_confirmed_at:'2026-12-01T12:00:00Z',aud:'authenticated',role:'authenticated'}});
+ }
+ if(url.pathname==='/auth/v1/signup'){const input=req.postDataJSON();return send({id:randomUUID(),email:input.email,identities:[{}],aud:'authenticated',role:'authenticated'});}
+ if(url.pathname==='/auth/v1/recover')return send({});
+ if(url.pathname==='/auth/v1/logout')return route.fulfill({status:204,headers});
+ const jwt=req.headers().authorization?.split(' ')[1],id=jwt?JSON.parse(Buffer.from(jwt.split('.')[1],'base64url')).sub:null;
+ const user=[...users.values()].find(x=>x.id===id);if(!user)return send({message:'Unauthorized'},401);
+ const input=req.method()==='POST'||req.method()==='PATCH'?req.postDataJSON():{};
+ if(url.pathname==='/functions/v1/accountability'){
+  if(input.action==='list')return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&!i.used)}))});
+  if(input.action==='create'){
+   const w={id:randomUUID(),label:input.label,members:[id]};spaces.set(w.id,w);
+   const code=invites.length===0?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
+   return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
+  }
+  if(input.action==='join'){
+   const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id);
+   if(!invite)return send({error:'invalid_invite'});
+   invite.used=true;spaces.get(invite.workspace).members.push(id);return send({workspace_id:invite.workspace,joined:true});
+  }
+  return send({error:'unavailable'});
+ }
+ if(url.pathname==='/rest/v1/rpc/personal_snapshot')return send({profile:{user_id:id,display_name:user.display_name},todos:todos.filter(t=>t.owner_id===id),revision:0});
+ if(url.pathname==='/rest/v1/rpc/workspace_snapshot_v2'){
+  const w=spaces.get(input.p_workspace);if(!w?.members.includes(id))return send({code:'42501'},403);
+  const partner=[...users.values()].find(x=>x.id===w.members.find(m=>m!==id));
+  return send({membership:{workspace_id:w.id,display_name:user.display_name},revision:0,annual:goals.filter(g=>g.workspace_id===w.id),monthly:[],priorities:[],checkins:[],responses:[],todos:todos.filter(t=>t.owner_id===id),partner:{name:partner?.display_name??null,position:w.members.indexOf(id)+1},habits:[],schedule:[],plans:[],reviews:[],preferences:null,notices:[],links:[],detail:null,history:[],decisions:[],eventRows:[],quarterPriorities:[]});
+ }
+ if(url.pathname==='/rest/v1/workspace_change_signals')return send([{revision:0}]);
+ if(url.pathname==='/rest/v1/annual_goals'&&req.method()==='POST'){
+  if(input.owner_id!==id||!spaces.get(input.workspace_id)?.members.includes(id))return send({code:'42501'},403);
+  const row={...input,id:randomUUID()};goals.push(row);return send({id:row.id},201);
+ }
+ if(url.pathname==='/rest/v1/daily_todos'&&req.method()==='POST'){
+  if(input.owner_id!==id)return send({code:'42501'},403);
+  const row={...input,id:randomUUID(),created_at:new Date().toISOString(),completed_at:null};todos.push(row);return send({id:row.id},201);
+ }
+ return send({message:'Unhandled fixture request'},400);
+}
+const base=()=> 'http://127.0.0.1:'+server.httpServer.address().port;
+async function open(email,viewport){
+ const context=await browser.newContext({viewport});await context.route(api+'/**',fixture);const page=await context.newPage();page.setDefaultTimeout(12000);
+ await page.goto(base());await page.getByLabel('Email',{exact:true}).fill(email);await page.getByLabel('Password',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Your accountability'}).waitFor();return page;
+}
+const section=(page,name)=>page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})});
+async function create(page,label,email,code){
+ const form=section(page,'Create workspace');await form.getByLabel('Workspace name').fill(label);await form.getByLabel('Partner email').fill(email);await form.getByRole('button',{name:'Create & generate code'}).click();
+ await page.getByText(code,{exact:true}).waitFor();
+}
+async function join(page,code){
+ const form=section(page,'Join workspace');await form.getByLabel('Invitation code').fill(code);await form.getByRole('button',{name:'Join workspace'}).click();await page.getByRole('heading',{name:'This week'}).waitFor();
+}
+test('Flagged account hub creates and joins independent workspaces with the required short code',async()=>{
+ const alex=await open('alex@example.test',{width:1152,height:860});
+ const sam=await open('sam@example.test',{width:375,height:812});
+ const jordan=await open('jordan@example.test',{width:375,height:812});
+ await create(alex,'Career','sam@example.test','OD-1839');await join(sam,'OD-1839');
+ await create(alex,'Fitness','jordan@example.test','AB-2345');await join(jordan,'AB-2345');
+ await alex.getByRole('button',{name:'Sign out',exact:true}).count();
+ const tile=label=>alex.locator('.workspace-tile').filter({has:alex.getByRole('heading',{name:label,exact:true})});
+ await tile('Career').getByRole('link',{name:'Open workspace'}).click();
+ await alex.getByRole('heading',{name:'This week'}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
+ const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');await annual.getByRole('button',{name:/add/i}).click();await alex.getByText('Career goal only',{exact:true}).waitFor();
+ await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await tile('Fitness').getByRole('link',{name:'Open workspace'}).click();await alex.getByRole('heading',{name:'This week'}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await alex.getByRole('heading',{name:'Goals'}).waitFor();
+ assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
+ const career=[...spaces.values()].find(w=>w.label==='Career').id;
+ await jordan.goto(base()+'/#w/'+career+'/goals');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
+ assert.equal(await jordan.getByText('Career goal only',{exact:true}).count(),0);
+ await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
+ await alex.getByRole('heading',{name:'Daily to-do'}).waitFor();
+ await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.getByText('Private personal task',{exact:true}).waitFor();
+ await alex.context().close();await sam.context().close();await jordan.context().close();
+});
