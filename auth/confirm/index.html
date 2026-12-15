@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#f7f6fa">
+  <link rel="icon" href="/app-icon-192.png">
+  <link rel="stylesheet" href="/app/style.css">
+  <title>Secure account verification · Better Weekly</title>
+</head>
+<body>
+  <main class="start">
+    <section class="panel" aria-labelledby="auth-title">
+      <div class="brand"><span class="mark" aria-hidden="true"></span>Better Weekly</div>
+      <h1 id="auth-title">Secure account verification</h1>
+      <p id="auth-status" role="status" aria-live="polite">Checking your link…</p>
+      <button id="verify-action" class="btn" type="button" hidden>Continue</button>
+      <form id="reset-form" hidden>
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+        <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="12" required></label>
+        <button class="btn" type="submit">Update password</button>
+      </form>
+      <p><a href="/">Return to Better Weekly</a></p>
+    </section>
+  </main>
+  <noscript>Enable JavaScript to complete account verification.</noscript>
+  <script type="module" src="/app/branded-auth.js"></script>
+</body>
+</html>
