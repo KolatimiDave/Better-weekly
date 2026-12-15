@@ -2,7 +2,7 @@ import {defineConfig} from 'vite';
 import {createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-export default defineConfig({plugins:[{
+export default defineConfig({build:{rolldownOptions:{input:{app:resolve('index.html'),authConfirm:resolve('auth/confirm/index.html')}}},plugins:[{
   name:'version-service-worker',
   async writeBundle(options,bundle){
     const file=resolve(options.dir??'dist','sw.js');
