@@ -63,6 +63,10 @@ const token = id => base64({ alg: 'HS256', typ: 'JWT' }) + '.' +
 before(async () => {
   process.env.VITE_SUPABASE_URL = api;
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'test-publishable-key';
+  // This suite exercises the legacy two-person routes. Pin its feature mode
+  // independently of deployment env; account-browser.test.js covers multi-workspace.
+  process.env.VITE_MULTI_WORKSPACE = 'false';
+  process.env.VITE_SELF_SERVICE_ENABLED = 'false';
   server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
   await server.listen();
   browser = await browserType.launch({
