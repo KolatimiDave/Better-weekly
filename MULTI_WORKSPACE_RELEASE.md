@@ -69,3 +69,11 @@ Production alias was previously verified at commit 48aa59caec1cca041c351040be897
 - Supabase confirmation and recovery templates must remain unchanged until this route is publicly available on `https://betterweekly.davidolukolatimi.cv/auth/confirm` and live verification has been tested. Do not switch templates to a route missing from production.
 - Proposed template hrefs: `https://betterweekly.davidolukolatimi.cv/auth/confirm#type=email&token_hash={{ .TokenHash }}` and `https://betterweekly.davidolukolatimi.cv/auth/confirm#type=recovery&token_hash={{ .TokenHash }}`. Keep the existing subject and body. Existing links issued before the switch remain usable until expiration, subject to prior redirect configuration.
 - New unit and fixture-browser tests staged; Vercel clean build started for fd349a9, deployment dpl_41QG1uXWoVtzcAbHd66LTMVsSVfy. No production promotion or Auth template change performed. Actual fresh messages must be checked in Resend Insights and recipient inboxes after cutover; inbox placement not guaranteed. Avoid sharing screenshots containing live token hashes.
+
+## Authentication UI refinement — 2026-12-15
+
+- User confirmed the branded-email fix reached the inbox. Public hotfix at 4c880dd (deployment dpl_972SemundpzTtJS1QaLR6AMUz9sW) passed 65/65 tests and public verification route returned HTTP 200. Supabase template changes made by owner; no further email configuration changes in this UI pass.
+- Shared auth card for sign-in, signup, recovery and reset; consistent branded verification layout; full-width primary actions, recovery/signup links directly after the form, low-emphasis install action, legal links in a compact footer, clear back-to-sign-in action. Scoped CSS avoids modifying workspace forms.
+- Excluded only authentication forms from dirty-work tracking; existing in-app edit warnings and busy-submit guard retained.
+- Added desktop and mobile browser regression coverage for navigation after typed credentials, signup/recovery back links, form button sizing, legal footer order and no horizontal overflow.
+- Release preview build at 4abafaf (dpl_8njH242D1eZJgVsKsSCJT5XPSLFV) triggered with full npm test/build gate. No production promotion or Supabase/Resend configuration changes in this pass.
