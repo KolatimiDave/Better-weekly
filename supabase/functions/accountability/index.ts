@@ -30,6 +30,11 @@ Deno.serve(async req=>{
    const {data,error}=await admin.rpc("accountability_list",{p_actor:user.id});
    return error?reply({error:"service_unavailable"},503):reply(data);
   }
+  if(input.action==="manage"){
+   if(!uuid(input.workspaceId)||!["rename","archive","restore","end","block","unblock"].includes(input.operation))return reply({error:"invalid_input"},400);
+   const {data,error}=await admin.rpc("accountability_manage",{p_actor:user.id,p_workspace:input.workspaceId,p_action:input.operation,p_label:label||null});
+   return error?reply({error:"service_unavailable"},503):reply(data);
+  }
   if(input.action==="revoke"){
    if(!uuid(input.workspaceId))return reply({error:"invalid_input"},400);
    const {data,error}=await admin.rpc("accountability_revoke",{p_actor:user.id,p_workspace:input.workspaceId});

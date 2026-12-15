@@ -18,6 +18,7 @@ before(async()=>{
  await db.exec(await read('db/staged/025_explicit_workspace_context.sql'));
  await db.exec(await read('db/staged/026_account_profiles_and_personal_todos.sql'));
  await db.exec(await read('db/staged/027_workspace_integrations.sql'));
+ await db.exec(await read('db/staged/028_workspace_lifecycle.sql'));
 });
 after(()=>db.close());
 async function rpc(role,name,params){
@@ -165,4 +166,30 @@ test('One registered device receives notices from each workspace and delivery li
  assert.equal((await svc('claim_delivery_jobs')).length,0);
  await assert.rejects(asUser(a,'select public.test_email_delivery()'),{code:'42501'});
  await assert.rejects(asUser(c,'select public.test_email_delivery_v2($1)',[w2.id]),{code:'42501'});
+});
+
+test('Archive is personal; ending revokes shared access without deleting records',async()=>{
+ const pairs=(await svc('accountability_list',a)).workspaces.filter(w=>w.partner_name==='Updated name'||w.partner_name==='Partner');
+ const w=pairs[0],partner=(await db.query('select user_id from workspace_members where workspace_id=$1 and position=2',[w.id])).rows[0].user_id;
+ const goal=(await asUser(a,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Retained goal',2026) returning id",[w.id,a]))[0].id;
+ assert.equal((await svc('accountability_manage',partner,w.id,'archive',null)).ok,true);
+ assert.ok((await svc('accountability_list',partner)).workspaces.find(x=>x.id===w.id).archived_at);
+ assert.equal((await svc('accountability_list',a)).workspaces.find(x=>x.id===w.id).archived_at,null);
+ assert.equal((await svc('accountability_manage',partner,w.id,'restore',null)).ok,true);
+ assert.equal((await svc('accountability_manage',e,w.id,'end',null)).error,'verification_required');
+ assert.equal((await svc('accountability_manage',b,w.id,'end',null)).error,'unavailable');
+ await assert.rejects(rpc('authenticated','accountability_manage',[a,w.id,'end',null]),{code:'42501'});
+ assert.equal((await svc('accountability_manage',a,w.id,'rename','Renamed')).ok,true);
+ assert.equal((await svc('accountability_list',partner)).workspaces.find(x=>x.id===w.id).label,'Renamed');
+ assert.equal((await svc('accountability_manage',a,w.id,'block',null)).ok,true);
+ assert.ok((await svc('accountability_list',a)).workspaces.find(x=>x.id===w.id).blocked);
+ assert.equal((await asUser(a,'select id from annual_goals where id=$1',[goal])).length,0);
+ assert.equal((await asUser(partner,'select id from annual_goals where id=$1',[goal])).length,0);
+ assert.equal((await db.query('select id from annual_goals where id=$1',[goal])).rows.length,1);
+ await assert.rejects(asUser(a,"select public.workspace_snapshot_v2($1,'2026-12-07')",[w.id]),{code:'42501'});
+ await assert.rejects(asUser(a,"select public.commit_goal_decision($1,'2026-10-01','Bad','')",[goal]),{code:'42501'});
+ assert.equal((await issue(a,partner,'EE-1234',w.id)).error,'unavailable');
+ assert.equal((await svc('accountability_manage',a,w.id,'unblock',null)).ok,true);
+ assert.equal((await svc('accountability_list',a)).workspaces.find(x=>x.id===w.id).blocked,false);
+ assert.ok((await svc('accountability_list',a)).workspaces.find(x=>x.id===w.id).ended_at);
 });

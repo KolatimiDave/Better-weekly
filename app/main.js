@@ -2,7 +2,7 @@ import './install.js';
 import {accountShell,accountHome,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
 import {parseRoute,resolveRoute,workspaceRoute} from './workspace-routes.js';
 import {loadPersonal,accountabilityAction} from './data.js';
-import {adoptLegacyEdits,rememberPersonal,cachedPersonal,clearScopedWorkspace} from './offline.js';
+import {adoptLegacyEdits,rememberPersonal,cachedPersonal,clearScopedWorkspace,purgeInaccessibleWorkspaces} from './offline.js';
 const MULTI=import.meta.env.VITE_MULTI_WORKSPACE==='true';
 const PUBLIC_SIGNUP=MULTI&&import.meta.env.VITE_SELF_SERVICE_ENABLED==='true';
 import {subscribeWorkspace} from './live.js';
@@ -11,7 +11,7 @@ import {manageUpdates} from './updates.js';
 import {createFeedback,captureDisclosures,restoreDisclosures} from './feedback.js';
 import {calendarAction,readCalendarCallback} from './google-calendar.js';
 let calendarCallback=readCalendarCallback();
-import { clearAccountDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
+import { clearAccountDrafts, clearScopedDrafts, clearCheckinDraft, readCheckinForm, saveCheckinDraft } from './checkin-draft.js';
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail } from './reminders.js';
@@ -162,7 +162,9 @@ async function refresh(options={}){
    state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;
    rememberPersonal(account.id,personal);
    try{localStorage.setItem('better-weekly-directory:'+account.id,JSON.stringify(state.workspaces));}catch{}
-   adoptLegacyEdits(account.id,state.workspaces.map(w=>w.id));
+   adoptLegacyEdits(account.id,state.workspaces.filter(w=>!w.ended_at).map(w=>w.id));
+   purgeInaccessibleWorkspaces(account.id,state.workspaces.filter(w=>!w.ended_at&&!w.archived_at).map(w=>w.id),state.workspaces.filter(w=>w.ended_at).map(w=>w.id));
+   for(const w of state.workspaces)if(w.ended_at)clearScopedDrafts(account.id,w.id);
    if(queuedEdits(account.id).length){await flushEdits(supabase,account.id);if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await loadPersonal(supabase);rememberPersonal(account.id,state.personal);}
   }else{
    state.offline=true;
@@ -271,9 +273,11 @@ async function handleForm(form) {
   if ((state.offline || !navigator.onLine) && !['priority-edit','todo-add','todo-edit'].includes(mode)) {
     throw new Error('Reconnect to make this change.');
   }
-  if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name'].includes(mode)){
+  if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename'].includes(mode)){
     const name=state.personal?.profile?.display_name;
-    if(mode==='profile-name'){
+    if(mode==='workspace-rename'){
+      await accountabilityAction(supabase,'manage',{workspaceId:field('workspace'),operation:'rename',label:field('label')});
+    }else if(mode==='profile-name'){
       const {error}=await supabase.from('account_profiles').update({display_name:field('name')}).eq('user_id',state.user.id);if(error)throw error;
     }else if(mode==='workspace-join'){
       const result=await accountabilityAction(supabase,'join',{code:field('code'),name});state.inviteReceipt=null;
@@ -283,7 +287,7 @@ async function handleForm(form) {
       state.inviteReceipt={code:result.code,workspaceId:result.workspace_id,expiresAt:result.expires_at,email:field('email')};
       history.replaceState(null,'','#home');
     }
-    dirty.delete(form);await refresh();message(mode==='workspace-join'?'Workspace joined.':mode==='profile-name'?'Profile saved.':'Invitation code created. Copy or share it now.');return;
+    dirty.delete(form);await refresh();message(mode==='workspace-join'?'Workspace joined.':mode==='profile-name'?'Profile saved.':mode==='workspace-rename'?'Workspace renamed.':'Invitation code created. Copy or share it now.');return;
   }
   const shared = { ...(MULTI&&!state.workspaceId?{}:{workspace_id:state.data.membership.workspace_id}), owner_id: state.user.id };
   switch (mode) {
@@ -427,7 +431,7 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
-    if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','public-signup','recover','reset-password'].includes(form.dataset.form)){
+    if(MULTI&&['workspace-create','workspace-join','invite-rotate','profile-name','workspace-rename','public-signup','recover','reset-password'].includes(form.dataset.form)){
       const messages={invalid_invite:'The code is invalid, expired, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',invalid_input:'Check your entries and try again.',legacy_invitation:'This legacy invitation needs migration.'};message(messages[error.code]??'Could not complete that request. Check your connection and try again.',true);return;
     }
     const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
@@ -468,6 +472,12 @@ root.addEventListener('click', async event => {
     } else if (action === 'open-quarter-review') {
       const target=root.querySelector('#quarter-draft');
       if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
+    } else if(MULTI&&action==='workspace-manage'){
+      const descriptions={archive:'Hide this workspace and pause your notifications. Your partner can still use it.',restore:'Show this workspace and resume your notifications.',end:'End the relationship for both members. Neither member will be able to open shared records again. Existing records are retained securely.',block:'End the relationship and prevent either account from joining a new relationship with the other until you unblock.',unblock:'Allow future invitations from this account. The ended relationship stays closed.'};
+      if(!Object.hasOwn(descriptions,value))return;
+      if(!await confirmAction({title:button.textContent.trim()+'?',description:descriptions[value],label:button.textContent.trim(),danger:['end','block'].includes(value)}))return;
+      await accountabilityAction(supabase,'manage',{workspaceId:id,operation:value});
+      state.inviteReceipt=null;await refresh();message('Workspace updated.');
     } else if(MULTI&&['invite-copy','invite-share','invite-revoke'].includes(action)){
       if(action==='invite-revoke'){
         if(!await confirmAction({title:'Revoke this invitation?',description:'The unused code will stop working immediately.',label:'Revoke invitation'}))return;

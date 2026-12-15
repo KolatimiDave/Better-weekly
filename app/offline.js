@@ -88,7 +88,7 @@ export async function flushEdits(client,user) {
   let rejected = 0;
   for (const edit of queuedEdits(user)) {
     const { data, error } = await client.rpc('sync_workspace_edit',{mutation:edit});
-    if (error && !['23503','23514','22007','22P02'].includes(error.code)) throw error;
+    if (error && !['23503','23514','22007','22P02','42501'].includes(error.code)) throw error;
     if (!data) {
       write('failed:' + user + ':' + edit.id,edit);
       rejected++;
@@ -125,3 +125,21 @@ export function clearScopedWorkspace(user,workspace){
 }
 export function rememberPersonal(user,data){if(data?.profile?.user_id!==user)return;try{const previous=offlineUser();if(previous&&previous.id!==user)clearWorkspace(previous.id);write('active',{id:user});write('personal:'+user,data);}catch{}}
 export function cachedPersonal(user){const data=read('personal:'+user,null);return data?.profile?.user_id===user?projectEdits(data,queuedEdits(user).filter(e=>e.action.startsWith('todo-'))):null;}
+
+// Drop inaccessible shared snapshots while preserving the author's pending text
+// in recovery, never replaying it in a different relationship.
+export function purgeInaccessibleWorkspaces(user,active,ended=[]){
+ const allowed=new Set(active),closed=new Set(ended);
+ try{for(const item of Object.keys(localStorage)){
+  const base=prefix+'week:'+user+':';if(!item.startsWith(base))continue;
+  const data=read(item.slice(prefix.length),null),id=data?.membership?.workspace_id;
+  if(id&&!allowed.has(id))localStorage.removeItem(item);
+ }}catch{}
+ let count=0;
+ for(const edit of queuedEdits(user)){
+  if(edit.action.startsWith('todo-')||!edit.workspace_id||!closed.has(edit.workspace_id))continue;
+  write('failed:'+user+':'+edit.id,{...edit,recoveryReason:'Relationship ended; original workspace unavailable'});
+  localStorage.removeItem(prefix+'queue:'+user+':'+edit.id);count++;
+ }
+ return count;
+}

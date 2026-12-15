@@ -20,6 +20,7 @@ export function parseRoute(hash){
 }
 export function resolveRoute(hash,memberships){
  const route=parseRoute(hash);
+ memberships=memberships.filter(row=>!row.ended_at&&!row.archived_at);
  const allowed=new Set(memberships.map(row=>row.id));
  if(route.workspace&&!allowed.has(route.workspace))return {page:'home',workspace:null,denied:true};
  if(route.legacy){

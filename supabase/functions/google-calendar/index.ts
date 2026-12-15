@@ -70,7 +70,7 @@ async function synchronize(owner:string){
     }
     const {monday,until}=bounds();
     // Fetch every membership for this account, never just the first row.
-    const members=data(await admin.from("workspace_members").select("workspace_id").eq("user_id",owner));
+    const members=data(await admin.from("workspace_members").select("workspace_id,workspaces!inner(ended_at)").eq("user_id",owner).is("archived_at",null).is("workspaces.ended_at",null));
     const ids=members.map((m:any)=>m.workspace_id);
     const workspaces:any[]=[];
     // Bounded batches avoid excessive parallel provider/DB requests.
@@ -143,7 +143,7 @@ Deno.serve(async request=>{
     const auth=await admin.auth.getUser(bearer);
     if(auth.error||!auth.data.user)return json({error:"unauthorized"},401);
     const owner=auth.data.user.id;
-    const members=data(await admin.from("workspace_members").select("workspace_id").eq("user_id",owner).order("workspace_id"));
+    const members=data(await admin.from("workspace_members").select("workspace_id,workspaces!inner(ended_at)").eq("user_id",owner).is("archived_at",null).is("workspaces.ended_at",null).order("workspace_id"));
     if(!members.length)return json({error:"forbidden"},403);
     const member=input.workspaceId?members.find((m:any)=>m.workspace_id===input.workspaceId):members.length===1?members[0]:null;
     if(input.workspaceId&&!member)return json({error:"forbidden"},403);
