@@ -199,3 +199,39 @@ test('Branded email verification and recovery require explicit confirmation and 
   assert.equal(calls.filter(c=>c.path==='/auth/v1/user'&&c.method==='PUT').length,1);
  }finally{await context.close();}
 });
+
+test('Auth screens have direct navigation, full-width primary actions and legal links last on desktop and mobile',async()=>{
+ for(const viewport of [{width:1280,height:800},{width:360,height:640}]){
+  const context=await browser.newContext({viewport});await context.route(api+'/**',fixture);
+  try{
+   const page=await context.newPage();page.setDefaultTimeout(12000);
+   await page.goto(base()+'/#signin');
+   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+   const card=page.locator('.auth-card'),form=card.locator('form[data-form="signin"]');
+   const layout=await card.evaluate(el=>{
+    const bottom=el.querySelector('form').getBoundingClientRect().bottom;
+    const actions=el.querySelector('.auth-actions').getBoundingClientRect();
+    const footer=document.querySelector('.auth-footer').getBoundingClientRect();
+    const submit=el.querySelector('button[type=submit]').getBoundingClientRect();
+    const input=el.querySelector('input').getBoundingClientRect();
+    return {ordered:bottom<=actions.top&&actions.bottom<=footer.top,fullWidth:Math.abs(submit.width-input.width)<2,overflow:document.documentElement.scrollWidth>innerWidth};
+   });
+   assert.deepEqual(layout,{ordered:true,fullWidth:true,overflow:false});
+   await form.getByLabel('Email',{exact:true}).fill('alex@example.test');
+   await form.getByLabel('Password',{exact:true}).fill('fixture-password');
+   await card.getByRole('link',{name:'Forgot your password?'}).click();
+   await page.getByRole('heading',{name:'Reset your password'}).waitFor();
+   assert.equal(await page.locator('#confirm-action[open]').count(),0);
+   await page.getByLabel('Email',{exact:true}).fill('alex@example.test');
+   await page.getByRole('link',{name:'Back to sign in'}).click();
+   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+   assert.equal(await page.locator('#confirm-action[open]').count(),0);
+   await page.getByRole('link',{name:'Create account',exact:true}).click();
+   await page.getByRole('heading',{name:'Create your account'}).waitFor();
+   await page.getByLabel('Your name').fill('Unsubmitted name');
+   await page.getByRole('link',{name:'Back to sign in'}).click();
+   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+   assert.equal(await page.locator('#confirm-action[open]').count(),0);
+  }finally{await context.close();}
+ }
+});
