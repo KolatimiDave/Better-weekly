@@ -57,3 +57,10 @@ test('Ended workspaces lose cached shared data while unsent edits are quarantine
  assert.equal(resolveRoute(workspaceRoute(a),[{id:a,ended_at:'2026-12-15'},{id:b}]).denied,true);
  assert.equal(resolveRoute(workspaceRoute(a),[{id:a,archived_at:'2026-12-15'}]).denied,true);
 });
+
+test('Create and join flows are account routes regardless of workspace membership',()=>{
+ for(const route of ['create-workspace','join-workspace'])for(const memberships of [[],[{id:a}],[{id:a},{id:b}]]){
+  const result=resolveRoute('#'+route,memberships);
+  assert.equal(result.page,route);assert.equal(result.workspace,null);assert.equal(result.denied,undefined);
+ }
+});
