@@ -38,7 +38,7 @@ export function createFeedback(root,node){
   return {show,detach,place,begin(element){show('');target=feedbackAnchor(element);}};
 }
 export function disclosureKeys(root){
-  const entries=[...root.querySelectorAll('details:not(.profile)')];
+  const entries=[...root.querySelectorAll('details:not(.profile):not(.workspace-picker)')];
   return entries.map((el,index)=>{
     const form=el.querySelector('form[data-form]');
     const summary=el.querySelector('summary')?.textContent?.trim()??'';
