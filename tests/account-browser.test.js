@@ -79,10 +79,15 @@ async function open(email,viewport){
 }
 const section=(page,name)=>page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})});
 async function create(page,label,email,code){
+ await page.getByRole('link',{name:'Create a workspace',exact:true}).click();
  const form=section(page,'Create workspace');await form.getByLabel('Workspace name').fill(label);await form.getByLabel('Partner email').fill(email);await form.getByRole('button',{name:'Create & generate code'}).click();
  await page.getByText(code,{exact:true}).waitFor();
+ await page.getByRole('heading',{name:'Workspace created'}).waitFor();
+ await page.getByRole('link',{name:'All workspaces',exact:true}).click();
+ await page.getByRole('heading',{name:'Your accountability'}).waitFor();
 }
 async function join(page,code){
+ await page.getByRole('link',{name:'Join a workspace',exact:true}).click();
  const form=section(page,'Join workspace');await form.getByLabel('Invitation code').fill(code);await form.getByRole('button',{name:'Preview invitation'}).click();await form.getByRole('button',{name:'Confirm and join'}).click();await page.getByRole('heading',{name:'This week'}).waitFor();
 }
 test('Flagged account hub creates and joins independent workspaces with the required short code',async()=>{
@@ -92,6 +97,9 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  for(const page of [alex,sam,jordan]){
   assert.equal(new URL(page.url()).hash,'#home');
   await page.getByText('No workspaces yet',{exact:true}).waitFor();
+  assert.equal(await page.locator('form[data-form="workspace-create"],form[data-form="workspace-preview"]').count(),0);
+  assert.equal(await page.locator('.account-summary').count(),0);
+  assert.equal(await page.locator('.personal-shortcut').count(),1);
   assert.equal(await page.getByRole('heading',{name:'Workspace setup'}).count(),0);
   assert.equal(await page.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'Workspaces'}).getAttribute('aria-current'),'page');
   assert.equal(await page.getByRole('navigation',{name:'Account navigation'}).locator('a[href="/privacy.html"],a[href="/terms.html"]').count(),0);
@@ -110,18 +118,41 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await latency();assert.equal(await annual.getByLabel('Goal',{exact:true}).inputValue(),'Career goal only');
  await annual.getByRole('button',{name:'Add annual goal',exact:true}).click();await alex.locator('.goal strong').filter({hasText:/^Career goal only$/}).waitFor();
  assert.equal(goals.filter(g=>g.title==='Career goal only'&&g.workspace_id===[...spaces.values()].find(w=>w.label==='Career').id).length,1);
- await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
- await tile('Fitness').getByRole('link',{name:'Open workspace'}).click();await alex.getByRole('heading',{name:'This week'}).waitFor();
+ const picker=alex.locator('.workspace-picker');
+ await picker.locator('summary').click();
+ assert.equal(await picker.evaluate(el=>el.open),true);
+ assert.equal(await picker.locator('.workspace-option[aria-current]').innerText().then(s=>s.includes('Career')),true);
+ assert.deepEqual(await picker.locator('.picker-actions a').allTextContents(),['↗ Join a workspace','+ Create a workspace']);
+ await alex.keyboard.press('Escape');assert.equal(await picker.evaluate(el=>el.open),false);
+ await picker.locator('summary').click();await alex.getByRole('heading',{name:'Goals',exact:true}).click();assert.equal(await picker.evaluate(el=>el.open),false);
+ await picker.locator('summary').click();
+ await picker.locator('.workspace-option').filter({hasText:'Fitness'}).click();
+ await alex.getByRole('heading',{name:'This week'}).waitFor();
+ assert.equal(new URL(alex.url()).hash,'#w/'+[...spaces.values()].find(w=>w.label==='Fitness').id+'/week');
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
  assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
  const career=[...spaces.values()].find(w=>w.label==='Career').id;
  await jordan.goto(base()+'/#w/'+career+'/goals');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
  assert.equal(await jordan.getByText('Career goal only',{exact:true}).count(),0);
- await alex.getByRole('link',{name:'Switch workspace'}).click();await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await picker.locator('summary').click();
+ await picker.getByRole('link',{name:'Create a workspace',exact:true}).click();
+ await alex.getByRole('heading',{name:'Create workspace',exact:true}).waitFor();
+ assert.equal(await alex.getByRole('heading',{name:'Join workspace',exact:true}).count(),0);
+ await alex.getByRole('link',{name:'All workspaces',exact:true}).click();
+ await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
  await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
  await alex.getByRole('heading',{name:'Daily to-do'}).waitFor();
  await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.locator('strong').filter({hasText:/^Private personal task$/}).waitFor();
  assert.equal(todos.filter(t=>t.title==='Private personal task'&&t.owner_id===users.get('alex@example.test').id).length,1);
+ const mobilePicker=sam.locator('.workspace-picker');
+ await mobilePicker.locator('summary').click();
+ const bounds=await mobilePicker.locator('.workspace-menu').boundingBox();
+ assert.ok(bounds.x>=0&&bounds.x+bounds.width<=375);
+ await mobilePicker.getByRole('link',{name:'Join a workspace',exact:true}).click();
+ await sam.getByRole('heading',{name:'Join workspace',exact:true}).waitFor();
+ assert.equal(await sam.getByRole('heading',{name:'Create workspace',exact:true}).count(),0);
+ await sam.getByRole('link',{name:'All workspaces',exact:true}).click();
+ await sam.getByRole('heading',{name:'Your accountability'}).waitFor();
  await alex.context().close();await sam.context().close();await jordan.context().close();
 });
 
