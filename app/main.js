@@ -1,5 +1,5 @@
 import './install.js';
-import {accountShell,accountHome,workspaceFlow,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
+import {accountShell,accountHome,workspaceFlow,workspaceSettings,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
 import {parseRoute,resolveRoute,workspaceRoute} from './workspace-routes.js';
 import {loadPersonal,accountabilityAction} from './data.js';
 import {adoptLegacyEdits,rememberPersonal,cachedPersonal,clearScopedWorkspace,purgeInaccessibleWorkspaces} from './offline.js';
@@ -23,7 +23,7 @@ const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
 const feedback=createFeedback(root,announcement);
 let renderedRoute=null,renderedOwner=null;
-const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings, sync };
+const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings, 'workspace-settings':workspaceSettings, sync };
 const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false, workspaceId:null,workspaces:[],personal:null,inviteReceipt:null,joinPreview:null };
 let requestVersion = 0;
 let busy = false;
@@ -216,7 +216,7 @@ async function route(event){
     if(event?.oldURL&&(busy||dirty.size)&&new URL(event.oldURL).hash!==location.hash){
       if(busy||!await confirmAction({title:'Leave this screen?',description:'Unsaved form changes may be lost. Saved check-in drafts and queued offline edits are retained.',label:'Leave screen',danger:false})){history.replaceState(null,'',new URL(event.oldURL).hash);return;}
     }
-    message('');dirty.clear();const destination=parseRoute(location.hash).page;const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash).page:null;if(destination!==previous){state.inviteReceipt=null;state.joinPreview=null;}
+    message('');dirty.clear();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;state.joinPreview=null;}
     await refresh();root.querySelector('main')?.focus({preventScroll:true});window.scrollTo(0,0);settle();return;
   }
   message('');dirty.clear();
@@ -312,7 +312,7 @@ async function handleForm(form) {
     }else{
       const result=await accountabilityAction(supabase,mode==='workspace-create'?'create':'rotate',{name,label:field('label'),email:field('email'),workspaceId:field('workspace')});
       state.inviteReceipt={code:result.code,workspaceId:result.workspace_id,expiresAt:result.expires_at,email:field('email')};
-      history.replaceState(null,'',mode==='workspace-create'?'#create-workspace':'#home');
+      history.replaceState(null,'',mode==='workspace-create'?'#create-workspace':workspaceRoute(result.workspace_id,'workspace-settings'));
     }
     dirty.delete(form);await refresh();message(mode==='workspace-join'?'Workspace joined.':mode==='profile-name'?'Profile saved.':mode==='workspace-rename'?'Workspace renamed.':'Invitation code created. Copy or share it now.');return;
   }
