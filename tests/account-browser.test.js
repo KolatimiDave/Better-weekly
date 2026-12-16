@@ -38,7 +38,7 @@ async function fixture(route){
   if(input.action==='list'){await latency();return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&!i.used)}))});}
   if(input.action==='create'){
    const w={id:randomUUID(),label:input.label,members:[id]};spaces.set(w.id,w);
-   const code=invites.length===0?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
+   const code=spaces.size===1?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
    return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
   }
   if(input.action==='preview'){
@@ -46,6 +46,19 @@ async function fixture(route){
    if(!invite)return send({error:'invalid_invite'});
    const w=spaces.get(invite.workspace),inviter=[...users.values()].find(u=>u.id===w.members[0]);
    return send({workspace_id:w.id,label:w.label,inviter_name:inviter.display_name});
+  }
+  if(input.action==='manage'){
+   const w=spaces.get(input.workspaceId);
+   if(!w?.members.includes(id))return send({error:'forbidden'},403);
+   if(input.operation==='rename'){w.label=input.label;return send({ok:true});}
+   return send({error:'unavailable'});
+  }
+  if(input.action==='rotate'){
+   const w=spaces.get(input.workspaceId);
+   if(!w||w.members[0]!==id||w.members.length!==1)return send({error:'forbidden'},403);
+   for(const invite of invites.filter(i=>i.workspace===w.id))invite.used=true;
+   const code='CD-3456';invites.push({code,email:input.email,workspace:w.id,used:false});
+   return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
   }
   if(input.action==='join'){
    const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id&&i.workspace===input.workspaceId);
@@ -106,7 +119,20 @@ test('Flagged account hub creates and joins independent workspaces with the requ
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }
 
- await create(alex,'Career','sam@example.test','OD-1839');await join(sam,'OD-1839');
+ await create(alex,'Career','sam@example.test','OD-1839');
+ await alex.getByRole('link',{name:'Manage Career',exact:true}).click();
+ await alex.getByRole('heading',{name:'Workspace settings',exact:true}).waitFor();
+ assert.equal(await alex.locator('.active-workspace-name').innerText(),'Career');
+ await section(alex,'Partner invitation').getByLabel('Partner email').fill('sam@example.test');
+ await alex.getByRole('button',{name:'Generate new code',exact:true}).click();
+ await alex.getByText('CD-3456',{exact:true}).waitFor();
+ assert.ok(new URL(alex.url()).hash.endsWith('/workspace-settings'));
+ await alex.getByRole('link',{name:'Back to workspace',exact:true}).click();
+ await alex.getByRole('heading',{name:'This week'}).waitFor();
+ await alex.locator('.workspace-picker summary').click();
+ await alex.locator('.workspace-picker').getByRole('link',{name:'All workspaces',exact:true}).click();
+ await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await join(sam,'CD-3456');
  await create(alex,'Fitness','jordan@example.test','AB-2345');await join(jordan,'AB-2345');
  await alex.getByRole('button',{name:'Sign out',exact:true}).count();
  const tile=label=>alex.locator('.workspace-tile').filter({has:alex.getByRole('heading',{name:label,exact:true})});
@@ -122,9 +148,29 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await picker.locator('summary').click();
  assert.equal(await picker.evaluate(el=>el.open),true);
  assert.equal(await picker.locator('.workspace-option[aria-current]').innerText().then(s=>s.includes('Career')),true);
+ assert.equal(await picker.locator('.active-workspace-name').innerText(),'Career');
+ assert.equal(await picker.locator('.workspace-gear').count(),2);
+ assert.equal(await picker.getByRole('link',{name:'Manage Fitness',exact:true}).innerText(),'');
  assert.deepEqual(await picker.locator('.picker-actions a').allTextContents(),['↗ Join a workspace','+ Create a workspace']);
  await alex.keyboard.press('Escape');assert.equal(await picker.evaluate(el=>el.open),false);
  await picker.locator('summary').click();await alex.getByRole('heading',{name:'Goals',exact:true}).click();assert.equal(await picker.evaluate(el=>el.open),false);
+ await picker.locator('summary').click();
+ await picker.getByRole('link',{name:'Manage Fitness',exact:true}).click();
+ await alex.getByRole('heading',{name:'Workspace settings',exact:true}).waitFor();
+ const fitness=[...spaces.values()].find(w=>w.label==='Fitness').id;
+ assert.equal(new URL(alex.url()).hash,'#w/'+fitness+'/workspace-settings');
+ assert.equal(await picker.locator('.active-workspace-name').innerText(),'Fitness');
+ assert.equal(await alex.getByLabel('Workspace name').inputValue(),'Fitness');
+ assert.equal(await alex.getByRole('heading',{name:'Danger zone'}).count(),1);
+ await alex.getByLabel('Workspace name').fill('Fitness updated');
+ await alex.getByRole('button',{name:'Save name',exact:true}).click();
+ await alex.getByText('Workspace renamed.',{exact:true}).waitFor();
+ assert.equal(await picker.locator('.active-workspace-name').innerText(),'Fitness updated');
+ assert.equal(spaces.get(fitness).label,'Fitness updated');
+ assert.equal([...spaces.values()].filter(w=>w.label==='Career').length,1);
+ await alex.getByLabel('Workspace name').fill('Fitness');
+ await alex.getByRole('button',{name:'Save name',exact:true}).click();
+ await alex.getByText('Workspace renamed.',{exact:true}).waitFor();
  await picker.locator('summary').click();
  await picker.locator('.workspace-option').filter({hasText:'Fitness'}).click();
  await alex.getByRole('heading',{name:'This week'}).waitFor();
@@ -132,7 +178,7 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
  assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
  const career=[...spaces.values()].find(w=>w.label==='Career').id;
- await jordan.goto(base()+'/#w/'+career+'/goals');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await jordan.goto(base()+'/#w/'+career+'/workspace-settings');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
  assert.equal(await jordan.getByText('Career goal only',{exact:true}).count(),0);
  await picker.locator('summary').click();
  await picker.getByRole('link',{name:'Create a workspace',exact:true}).click();
@@ -148,6 +194,8 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await mobilePicker.locator('summary').click();
  const bounds=await mobilePicker.locator('.workspace-menu').boundingBox();
  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=375);
+ assert.equal(await mobilePicker.locator('.active-workspace-name').innerText(),'Career');
+ assert.ok((await mobilePicker.getByRole('link',{name:'Manage Career',exact:true}).boundingBox()).width>=40);
  await mobilePicker.getByRole('link',{name:'Join a workspace',exact:true}).click();
  await sam.getByRole('heading',{name:'Join workspace',exact:true}).waitFor();
  assert.equal(await sam.getByRole('heading',{name:'Create workspace',exact:true}).count(),0);
