@@ -1,5 +1,5 @@
 import './install.js';
-import {accountShell,accountHome,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
+import {accountShell,accountHome,workspaceFlow,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
 import {parseRoute,resolveRoute,workspaceRoute} from './workspace-routes.js';
 import {loadPersonal,accountabilityAction} from './data.js';
 import {adoptLegacyEdits,rememberPersonal,cachedPersonal,clearScopedWorkspace,purgeInaccessibleWorkspaces} from './offline.js';
@@ -32,7 +32,7 @@ let dirty=new Set();
 let recoveryOwner=null;
 let applyUpdate=()=>{};
 const contextKey=()=>[state.user?.id,state.workspaceId,state.week,page()==='priority'?routeContext():'',['quarter','wrapped'].includes(page())?(state.reviewPeriod??quarterStart(state.week)):''].join('|');
-function canAutoRefresh(){return !busy&&!loading&&!callbackInProgress&&!dirty.size&&!root.querySelector('.profile[open]')&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');}
+function canAutoRefresh(){return !busy&&!loading&&!callbackInProgress&&!dirty.size&&!root.querySelector('.profile[open],.workspace-picker[open]')&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');}
 function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
 function scheduleLive(){clearTimeout(liveTimer);if(!state.user||!livePending)return;liveTimer=setTimeout(async()=>{if(!canAutoRefresh()||!navigator.onLine){banners();return;}await refresh({background:true});},250);}
 function connectLive(){const owner=state.user?.id??null,workspace=MULTI?state.workspaceId:null,key=owner+(workspace?':'+workspace:'');if(key===liveOwner)return;stopLive?.();clearTimeout(liveTimer);liveOwner=key;liveRevision=-1;livePending=false;stopLive=null;if(owner&&supabase){const onRevision=revision=>{if(!Number.isFinite(revision)||owner!==state.user?.id||(MULTI&&workspace!==state.workspaceId))return;liveRevision=Math.max(liveRevision,revision);if(revision>Number((MULTI&&!workspace?state.personal:state.data)?.revision??-1)){livePending=true;scheduleLive();banners();}};stopLive=MULTI&&!workspace?subscribeAccount(supabase,owner,onRevision):subscribeWorkspace(supabase,owner,onRevision,{workspace});}}
@@ -71,7 +71,7 @@ function draw() {
     root.innerHTML=accountShell(state,'<section class="panel account-error"><h1>Couldn’t load your account</h1><p class="caption">Your account data is unavailable right now. Try again, or sign out and sign back in.</p><div class="actions"><button class="btn" data-action="refresh">Try again</button><button class="btn text" data-action="signout">Sign out</button></div></section>');
   } else if(MULTI&&!state.workspaceId){
     const current=page();
-    root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):accountHome(state));
+    root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):['create-workspace','join-workspace'].includes(current)?workspaceFlow(state,current):accountHome(state));
   } else if(MULTI&&parseRoute(location.hash).workspace!==state.workspaceId){
     root.innerHTML=accountShell(state,'<p role="status">Opening workspace…</p>');
   } else if (loading && (MULTI || loadedKey!==contextKey())) {
@@ -86,7 +86,7 @@ function draw() {
       '</p>' : '';
     root.innerHTML = shell(state, current, status + pages[current](state), weekLabel);
   }
-  if(MULTI&&state.workspaceId&&parseRoute(location.hash).workspace===state.workspaceId)scopeWorkspaceLinks(root,state.workspaceId);
+  if(MULTI&&state.workspaceId&&parseRoute(location.hash).workspace===state.workspaceId)scopeWorkspaceLinks(root,state.workspaceId,state);
   renderedRoute=location.hash;renderedOwner=state.user?.id;
   restoreDisclosures(root,open);
   dirty=new Set([...dirty].filter(form=>form.isConnected));feedback.place();banners();
@@ -118,7 +118,7 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
     const [data]=await Promise.all([loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'),launchReady]);
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
-    if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){livePending=true;return;}
+    if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){livePending=true;return;}
     state.offline=false;state.data=data;
     if(screen==='settings'&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
       const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status',MULTI?{workspaceId:state.workspaceId}:{}).catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),MULTI?Promise.resolve(null):supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
@@ -180,7 +180,7 @@ async function refresh(options={}){
    try{state.workspaces=JSON.parse(localStorage.getItem('better-weekly-directory:'+account.id)??'[]');}catch{state.workspaces=[];}
   }
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
-  if(options.background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open]'))){loading=false;livePending=true;banners();return;}
+  if(options.background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){loading=false;livePending=true;banners();return;}
   const target=resolveRoute(location.hash,state.workspaces);
   if(target.canonical)history.replaceState(null,'',target.canonical);
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
@@ -216,8 +216,8 @@ async function route(event){
     if(event?.oldURL&&(busy||dirty.size)&&new URL(event.oldURL).hash!==location.hash){
       if(busy||!await confirmAction({title:'Leave this screen?',description:'Unsaved form changes may be lost. Saved check-in drafts and queued offline edits are retained.',label:'Leave screen',danger:false})){history.replaceState(null,'',new URL(event.oldURL).hash);return;}
     }
-    message('');dirty.clear();if(parseRoute(location.hash).page!=='home'){state.inviteReceipt=null;state.joinPreview=null;}
-    await refresh();root.querySelector('main')?.focus({preventScroll:true});settle();return;
+    message('');dirty.clear();const destination=parseRoute(location.hash).page;const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash).page:null;if(destination!==previous){state.inviteReceipt=null;state.joinPreview=null;}
+    await refresh();root.querySelector('main')?.focus({preventScroll:true});window.scrollTo(0,0);settle();return;
   }
   message('');dirty.clear();
   const oldWeek=state.week;
@@ -312,7 +312,7 @@ async function handleForm(form) {
     }else{
       const result=await accountabilityAction(supabase,mode==='workspace-create'?'create':'rotate',{name,label:field('label'),email:field('email'),workspaceId:field('workspace')});
       state.inviteReceipt={code:result.code,workspaceId:result.workspace_id,expiresAt:result.expires_at,email:field('email')};
-      history.replaceState(null,'','#home');
+      history.replaceState(null,'',mode==='workspace-create'?'#create-workspace':'#home');
     }
     dirty.delete(form);await refresh();message(mode==='workspace-join'?'Workspace joined.':mode==='profile-name'?'Profile saved.':mode==='workspace-rename'?'Workspace renamed.':'Invitation code created. Copy or share it now.');return;
   }
@@ -729,16 +729,13 @@ if (supabase) {
 
 /* Native details retains keyboard and screen-reader disclosure semantics. */
 document.addEventListener('click', event => {
-  const profile = root.querySelector('.profile[open]');
-  if (!profile) return;
-  const selected = event.target.closest('.profile-menu a,.profile-menu button');
-  if (!profile.contains(event.target) || selected){profile.open=false;settle();}
+  for(const menu of root.querySelectorAll('.profile[open],.workspace-picker[open]')){
+    if(!menu.contains(event.target)||event.target.closest('.profile-menu a,.profile-menu button,.workspace-menu a')){menu.open=false;settle();}
+  }
 });
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return;
-  const profile = root.querySelector('.profile[open]');
-  if (!profile) return;
-  profile.open = false;settle();
-  profile.querySelector('summary')?.focus();
-  event.preventDefault();
+  if(event.key!=='Escape')return;
+  const menu=root.querySelector('.profile[open],.workspace-picker[open]');
+  if(!menu)return;
+  menu.open=false;settle();menu.querySelector('summary')?.focus();event.preventDefault();
 });
