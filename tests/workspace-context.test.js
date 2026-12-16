@@ -64,3 +64,13 @@ test('Create and join flows are account routes regardless of workspace membershi
   assert.equal(result.page,route);assert.equal(result.workspace,null);assert.equal(result.denied,undefined);
  }
 });
+
+test('Workspace management routes require membership and identify the exact target workspace',()=>{
+ const route=workspaceRoute(b,'workspace-settings');
+ assert.equal(parseRoute(route).workspace,b);
+ assert.equal(parseRoute(route).page,'workspace-settings');
+ assert.equal(resolveRoute(route,[{id:a},{id:b}]).workspace,b);
+ assert.equal(resolveRoute(route,[{id:a}]).denied,true);
+ assert.equal(resolveRoute(route,[{id:b,archived_at:'2026-12-16'}]).denied,true);
+ assert.equal(resolveRoute(route,[{id:b,ended_at:'2026-12-16'}]).denied,true);
+});
