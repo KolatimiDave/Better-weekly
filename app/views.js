@@ -442,8 +442,9 @@ export function wrapped(state) {
 }
 
 export function inbox(state) {
+  const compose=state.data.partner?.name?'<details class="panel inbox-compose"><summary>Send a note to '+escape(partnerName(state))+'</summary>'+actionForm('nudge',field('Note',textArea('note','',500,true)),'Send note')+'</details>':'';
   return heading('Inbox',countUnread(state) ? countUnread(state) + ' unread' : 'You’re caught up') +
-    panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
+    compose + panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
       '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><strong>' + escape(item.title) + '</strong>' +
       (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
       button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
@@ -477,7 +478,7 @@ export function settings(state) {
         escape(prefs?.whatsapp ?? '') + '">'),'Save preferences'),'settings-default') +
     panel('Individual check-in schedules',caption('Set a different reminder time for each check-in.')+events,'settings-schedules') +
     (state.invite?.available?panel('Partner invitation',caption('Your partner has not joined. Send a new single-use code to their reserved email address.')+caption(({accepted:'Last invitation accepted by the email provider.',failed:'Last invitation email failed. Check your sender configuration.',sending:'Invitation email is being processed.'})[state.invite.email_status]??'No invitation email status yet.')+button('Send invitation email','data-action="invite-send"','quiet'),'settings-invite'):'') +
-    panel('Quick nudge',actionForm('nudge',field('Note',textArea('note','',500,true)),'Send to partner'),'settings-nudge') + '</div><div class="settings-column">'+calendarPanel +
+    '</div><div class="settings-column">'+calendarPanel +
     panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) +
       button('Enable on this device','data-action="push-on"','quiet') +
       (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Phone push needs an online connection to check availability.'),'settings-phone') +
