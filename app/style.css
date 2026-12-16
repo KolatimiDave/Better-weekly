@@ -332,3 +332,76 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .account-empty,.workspace-tile,.account-onboarding .panel{padding:16px}
  .account-onboarding{gap:12px}
 }
+
+/* Lightweight workspace directory and focused create/join screens. */
+.directory{max-width:860px;margin:0 auto}
+.directory-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:4px 0 36px}
+.directory-heading h1{font-size:clamp(1.75rem,4vw,2.35rem);line-height:1.15;letter-spacing:-.045em}
+.directory-heading .caption{margin-top:8px;font-size:.92rem}
+.personal-shortcut{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px 12px;font-size:.84rem;font-weight:650;color:var(--ink)}
+.personal-shortcut span{color:var(--sub);font-weight:500}
+.personal-shortcut:hover{border-color:var(--accent)}
+.directory-section-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.directory .directory-section-head h2{margin:0;font-size:1.1rem;display:flex;align-items:center;gap:8px}
+.workspace-count{color:var(--sub);font-size:.78rem;font-weight:500}
+.directory-actions{display:flex;gap:8px;align-items:center}
+.directory-actions .btn{font-size:.85rem;min-height:42px}
+.directory .workspace-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:14px}
+.directory .workspace-tile{padding:18px;gap:10px}
+.directory-empty{align-items:center;min-height:112px;margin:0;background:transparent}
+.directory-history{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+.directory-history>summary{cursor:pointer;font-size:.86rem;color:var(--sub);min-height:40px}
+.workspace-flow{max-width:480px;margin:8px auto 0}
+.flow-back{display:inline-flex;align-items:center;gap:8px;font-size:.87rem;font-weight:650;color:var(--accent);margin-bottom:18px;min-height:40px}
+.flow-back:hover{text-decoration:underline;text-underline-offset:3px}
+.workspace-flow .panel{padding:28px;border-radius:18px}
+.workspace-flow h2,.flow-heading h1{font-size:1.55rem;letter-spacing:-.035em;line-height:1.2;margin-bottom:10px}
+.workspace-flow .panel>.caption{line-height:1.55;margin-bottom:18px}
+.workspace-flow form{gap:16px}
+.workspace-flow input{min-height:48px}
+.workspace-flow form>button[type=submit]{width:100%;min-height:48px;justify-self:stretch}
+.workspace-flow input[name=code]{font-size:1.2rem;letter-spacing:.14em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.flow-heading{margin-bottom:20px}
+.invitation-receipt .invite-code{background:var(--tint);border-radius:12px;text-align:center;margin:14px 0;padding:20px 10px;color:var(--deep)}
+.invitation-receipt .actions{flex-wrap:wrap}
+.invitation-receipt .receipt-open{display:flex;justify-content:center;margin-top:12px}
+.join-preview{padding:18px;background:var(--page);border-radius:12px;margin:12px 0 18px}
+.join-preview strong{display:block;margin:4px 0 12px}
+.join-preview h3{font-size:1.1rem;margin:0 0 8px}
+.has-workspace-picker{gap:12px;position:relative}
+.workspace-picker{position:relative;margin-left:auto;min-width:0}
+.workspace-picker summary{display:flex;align-items:center;justify-content:center;gap:8px;list-style:none;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:11px;padding:0 12px;color:var(--ink);font-size:.87rem;font-weight:650;white-space:nowrap}
+.workspace-picker summary::-webkit-details-marker{display:none}
+.workspace-picker[open] summary,.workspace-picker summary:hover{background:var(--tint);border-color:transparent}
+.picker-chevron{width:16px;height:16px;flex:none;color:var(--sub);transition:transform 150ms ease}
+.workspace-picker[open] .picker-chevron{transform:rotate(180deg)}
+.workspace-menu{position:absolute;top:calc(100% + 8px);right:0;width:min(310px,calc(100vw - 24px));z-index:6;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px;box-shadow:0 12px 32px #31176f20}
+.picker-directory{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;min-height:36px;font-size:.76rem;font-weight:650;color:var(--sub)}
+.picker-list{max-height:min(45vh,350px);overflow:auto;overscroll-behavior:contain}
+.workspace-option{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 10px;border-radius:9px;color:var(--ink)}
+.workspace-option:hover,.workspace-option[aria-current]{background:var(--tint)}
+.picker-avatar{width:32px;height:32px;flex:none;display:grid;place-items:center;background:var(--tint);border-radius:9px;color:var(--deep);font-weight:700}
+.picker-name{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.picker-name strong{font-size:.87rem;line-height:1.3}
+.picker-name small{font-size:.75rem;color:var(--sub)}
+.picker-check{color:var(--accent);font-size:1rem}
+.picker-actions{display:grid;gap:2px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.picker-actions a{display:flex;align-items:center;gap:9px;min-height:42px;padding:8px 10px;font-size:.85rem;font-weight:650;color:var(--accent);border-radius:8px}
+.picker-actions a:hover,.picker-directory:hover{background:var(--page)}
+.picker-empty{padding:12px}
+.workspace-picker summary:focus-visible,.workspace-menu a:focus-visible,.personal-shortcut:focus-visible,.flow-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:760px){
+ .directory-heading{gap:12px;margin:0 0 26px;align-items:flex-start;flex-direction:column}
+ .personal-shortcut{padding:7px 10px;min-height:36px}
+ .directory-section-head{align-items:flex-start;flex-direction:column;gap:12px}
+ .directory-actions{width:100%}
+ .directory-actions .btn{flex:1}
+ .workspace-flow .panel{padding:22px}
+ .has-workspace-picker{gap:8px;padding-inline:12px}
+ .has-workspace-picker .workspace-picker{position:static}
+ .has-workspace-picker .workspace-menu{top:calc(100% + 4px);right:12px}
+ .has-workspace-picker .profile .account-name{display:none}
+ .workspace-picker summary{padding:0 9px;gap:5px}
+}
+@media(max-width:390px){.has-workspace-picker .mobile-brand{font-size:0;gap:0}.has-workspace-picker .mobile-brand .mark{width:34px;height:34px}.directory-actions .btn{padding-inline:8px}}
+@media(prefers-reduced-motion:reduce){.picker-chevron{transition:none}}
