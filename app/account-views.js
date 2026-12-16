@@ -18,14 +18,31 @@ export function accountHome(state){
  (!w.partner_name&&w.position===1?'<details><summary>Manage invitation</summary>'+form('invite-rotate','<input type="hidden" name="workspace" value="'+esc(w.id)+'">'+field('Partner email',emailInput),'Generate new code')+(w.invite_pending?btn('Revoke unused invitation','data-action="invite-revoke" data-id="'+esc(w.id)+'"','text danger'):'')+'</details>':'')+'<details><summary>Manage workspace</summary>'+form('workspace-rename','<input type="hidden" name="workspace" value="'+esc(w.id)+'">'+field('Workspace name','<input name="label" maxlength="80" required value="'+esc(w.label)+'">'),'Rename')+manage(w,'archive','Archive for me')+manage(w,'end','End relationship','text danger')+(w.partner_name?manage(w,'block','End and block partner','text danger'):'')+'</details></article>').join('');
  const archived=workspaces.filter(w=>w.archived_at&&!w.ended_at).map(w=>'<article class="workspace-tile"><h3>'+esc(w.label)+'</h3><p class="caption">Archived for you</p>'+manage(w,'restore','Restore workspace','quiet')+'</article>').join('');
  const ended=workspaces.filter(w=>w.ended_at).map(w=>'<article class="workspace-tile"><h3>'+esc(w.label)+'</h3><p class="caption">Relationship ended</p>'+(w.blocked?manage(w,'unblock','Unblock future invitations'):'')+'</article>').join('');
- const receipt=state.inviteReceipt,active=workspaces.filter(w=>!w.archived_at&&!w.ended_at);
- return '<header class="heading account-intro"><p class="account-eyebrow">YOUR SPACE</p><h1>Your accountability</h1><p class="caption">'+(active.length?'Keep each relationship and its progress in its own workspace.':'Get started by creating a workspace or joining someone who invited you.')+'</p></header>'+
- '<div class="account-summary"><div><span>Signed in as</span><strong>'+esc(profile?.display_name??'Member')+'</strong></div><div><span>Workspaces</span><strong>' +workspaces.filter(w=>!w.archived_at&&!w.ended_at).length+'</strong></div><div><span>Open personal to-dos</span><strong>'+((state.personal?.todos??[]).filter(t=>!t.completed_at).length)+'</strong></div></div>'+
- (receipt?card('Your invitation code','<p class="caption">Share only with the intended recipient. This code can be used once and expires after seven days. It will not be shown again after a reload.</p><div class="invite-code" aria-label="Invitation code">'+esc(receipt.code)+'</div><div class="actions">'+btn('Copy code','data-action="invite-copy"','quiet')+btn('Share invitation','data-action="invite-share"')+btn('Email invitation','data-action="invite-email"','quiet')+'</div>'):'')+
- '<section class="account-workspaces"><h2>Your workspaces</h2>'+(cards?'<div class="workspace-tiles">'+cards+'</div>':'<div class="account-empty"><span class="workspace-letter" aria-hidden="true">+</span><div><strong>No workspaces yet</strong><p class="caption">Create your first relationship below, or enter an invitation code. Your personal to-dos are available now.</p></div></div>')+'</section>'+
- (archived?'<section class="account-workspaces"><h2>Archived workspaces</h2><div class="workspace-tiles">'+archived+'</div></section>':'')+(ended?'<section class="account-workspaces"><h2>Ended relationships</h2><div class="workspace-tiles">'+ended+'</div></section>':'')+
- '<div class="split account-onboarding">'+card('Create workspace','<p class="caption">Start a separate space for an accountability partner. They’ll join using your invitation.</p>'+form('workspace-create',field('Workspace name','<input name="label" required maxlength="80" placeholder="Career growth">')+field('Partner email',emailInput),'Create & generate code'))+
- card('Join workspace',state.joinPreview?'<p class="caption">You have been invited by <strong>'+esc(state.joinPreview.inviter_name)+'</strong> to <strong>'+esc(state.joinPreview.label)+'</strong>. Only records in this workspace will be shared.</p>'+form('workspace-join','<p class="caption">Confirm this relationship.</p>','Confirm and join')+btn('Use a different code','data-action="join-cancel"','text'):('<p class="caption">Have a code from your partner? Preview the invitation before joining.</p>'+form('workspace-preview',field('Invitation code',codeInput),'Preview invitation')))+'</div>';
+ const active=workspaces.filter(w=>!w.archived_at&&!w.ended_at);
+ const count=(state.personal?.todos??[]).filter(t=>!t.completed_at).length;
+ return '<div class="directory"><header class="directory-heading"><div><h1>Your accountability</h1><p class="caption">'+(profile?.display_name?'Welcome, '+esc(profile.display_name)+'. ':'')+'Choose a workspace to get started.</p></div><a class="personal-shortcut" href="#personal">Personal to-do <span>'+count+' open</span><span aria-hidden="true">›</span></a></header>'+
+ (state.inviteReceipt?invitationReceipt(state.inviteReceipt):'')+
+ '<section class="account-workspaces"><div class="directory-section-head"><h2>Your workspaces'+(active.length?' <span class="workspace-count">'+active.length+'</span>':'')+'</h2><div class="directory-actions"><a class="btn quiet" href="#join-workspace">Join a workspace</a><a class="btn" href="#create-workspace">Create a workspace</a></div></div>'+
+ (cards?'<div class="workspace-tiles">'+cards+'</div>':'<div class="account-empty directory-empty"><span class="workspace-letter" aria-hidden="true">+</span><div><strong>No workspaces yet</strong><p class="caption">Create a space for a partner, or join with an invitation code.</p></div></div>')+'</section>'+
+ (archived?'<details class="directory-history"><summary>Archived workspaces</summary><div class="workspace-tiles">'+archived+'</div></details>':'')+
+ (ended?'<details class="directory-history"><summary>Ended relationships</summary><div class="workspace-tiles">'+ended+'</div></details>':'')+'</div>';
+}
+function invitationReceipt(receipt){
+ return '<section class="panel invitation-receipt"><h2>Your invitation code</h2><p class="caption">Share only with the intended recipient. Single use · expires after seven days. The code won’t be shown again after you leave.</p><div class="invite-code" aria-label="Invitation code">'+esc(receipt.code)+'</div><div class="actions">'+btn('Copy code','data-action="invite-copy"','quiet')+btn('Share invitation','data-action="invite-share"')+btn('Email invitation','data-action="invite-email"','quiet')+'</div><a class="btn text receipt-open" href="'+workspaceRoute(receipt.workspaceId)+'">Open workspace <span aria-hidden="true">›</span></a></section>';
+}
+export function workspaceFlow(state,mode){
+ const back='<a class="flow-back" href="#home"><span aria-hidden="true">←</span> All workspaces</a>';
+ const create=mode==='create-workspace';
+ const receipt=create?state.inviteReceipt:null;
+ if(receipt)return '<div class="workspace-flow">'+back+'<header class="flow-heading"><h1>Workspace created</h1><p class="caption">Invite your partner to join.</p></header>'+invitationReceipt(receipt)+'</div>';
+ const body=create?card('Create workspace','<p class="caption">Name your shared space and enter your partner’s email. We’ll generate a single-use invitation code.</p>'+form('workspace-create',field('Workspace name','<input name="label" required maxlength="80" placeholder="Career growth">')+field('Partner email',emailInput),'Create & generate code')):
+ card('Join workspace',state.joinPreview?'<div class="join-preview"><p class="caption">Invitation from</p><strong>'+esc(state.joinPreview.inviter_name)+'</strong><h3>'+esc(state.joinPreview.label)+'</h3><p class="caption">Only records in this workspace will be shared.</p></div>'+form('workspace-join','','Confirm and join')+btn('Use a different code','data-action="join-cancel"','text'):('<p class="caption">Enter the code your accountability partner shared with you. You’ll review the invitation before joining.</p>'+form('workspace-preview',field('Invitation code',codeInput),'Preview invitation')));
+ return '<div class="workspace-flow">'+back+body+'</div>';
+}
+function workspacePicker(state){
+ const available=(state.workspaces??[]).filter(w=>!w.ended_at&&!w.archived_at);
+ const links=available.map(w=>'<a class="workspace-option" href="'+workspaceRoute(w.id)+'"'+(w.id===state.workspaceId?' aria-current="true"':'')+'><span class="picker-avatar" aria-hidden="true">'+esc((w.label||'W').slice(0,1).toUpperCase())+'</span><span class="picker-name"><strong>'+esc(w.label)+'</strong><small>'+esc(w.partner_name|| (w.invite_pending?'Invitation pending':'Waiting for partner'))+'</small></span>'+(w.id===state.workspaceId?'<span class="picker-check" aria-label="Current workspace">✓</span>':'')+'</a>').join('');
+ return '<details class="workspace-picker"><summary>Workspaces <svg class="picker-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="workspace-menu"><div class="picker-list">'+(links||'<p class="caption picker-empty">No available workspaces</p>')+'</div><div class="picker-actions"><a href="#home">All workspaces</a><a href="#join-workspace"><span aria-hidden="true">↗</span> Join a workspace</a><a href="#create-workspace"><span aria-hidden="true">+</span> Create a workspace</a></div></div></details>';
 }
 export function profileView(state){
  return '<header class="heading"><h1>Your profile</h1><p class="caption">Your identity is shared across your accountability workspaces. Your personal to-dos remain private.</p></header>'+
@@ -42,14 +59,14 @@ export function authView(page,allowSignup){
  if(page==='signup'&&allowSignup)return authFrame('Create your account','Verify your email, then create or join a workspace.',form('public-signup',field('Your name','<input name="name" autocomplete="given-name" maxlength="60" required>')+field('Email',emailInput)+field('Password','<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="signup-password-help">')+'<p id="signup-password-help" class="caption auth-hint">Use at least 12 characters.</p>','Create account'),{actions:back});
  return null;
 }
-export function scopeWorkspaceLinks(root,workspace){
+export function scopeWorkspaceLinks(root,workspace,state){
  for(const anchor of root.querySelectorAll('a[href^="#"]')){
   const href=anchor.getAttribute('href'),route=href.slice(1);
   if(anchor.classList.contains('brand')){anchor.href='#home';continue;}
   if(route==='todos'){anchor.href='#personal';continue;}
-  if(['home','workspaces','personal','profile','signup','signin','recover','reset'].includes(route))continue;
+  if(['home','workspaces','personal','profile','create-workspace','join-workspace','signup','signin','recover','reset'].includes(route))continue;
   try{anchor.href=workspaceRoute(workspace,route);}catch{}
  }
  const header=root.querySelector('.topbar');
- if(header){const link=document.createElement('a');link.className='btn quiet workspace-switch';link.href='#home';link.textContent='Switch workspace';header.insertBefore(link,header.querySelector('.profile'));}
+ if(header){header.classList.add('has-workspace-picker');header.querySelector('.profile')?.insertAdjacentHTML('beforebegin',workspacePicker(state));}
 }
