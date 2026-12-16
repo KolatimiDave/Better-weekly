@@ -6,7 +6,7 @@ import chromium from '@sparticuz/chromium';
 import {createServer} from 'vite';
 const api='https://accountability-fixture.supabase.co';
 const users=new Map(['alex','sam','jordan'].map(name=>[name+'@example.test',{id:randomUUID(),display_name:name[0].toUpperCase()+name.slice(1)}]));
-const spaces=new Map(),goals=[],todos=[],invites=[];
+const spaces=new Map(),goals=[],todos=[],invites=[],notes=[];
 // Make the asynchronous directory and snapshot requests predictably slower
 // than a user's navigation. The editor must not appear until data is ready.
 const latency=()=>new Promise(resolve=>setTimeout(resolve,350));
@@ -66,6 +66,11 @@ async function fixture(route){
    invite.used=true;spaces.get(invite.workspace).members.push(id);return send({workspace_id:invite.workspace,joined:true});
   }
   return send({error:'unavailable'});
+ }
+ if(url.pathname==='/rest/v1/rpc/workspace_action'&&input.action==='nudge'){
+  const w=spaces.get(input.payload.workspace_id);
+  if(!w?.members.includes(id)||w.members.length!==2)return send({code:'42501'},403);
+  notes.push({workspace_id:w.id,sender_id:id,recipient_id:w.members.find(m=>m!==id),body:input.payload.note});return send(true);
  }
  if(url.pathname==='/rest/v1/rpc/personal_snapshot')return send({profile:{user_id:id,display_name:user.display_name},todos:todos.filter(t=>t.owner_id===id),revision:0});
  if(url.pathname==='/rest/v1/rpc/workspace_snapshot_v2'){
@@ -177,6 +182,13 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  assert.equal(new URL(alex.url()).hash,'#w/'+[...spaces.values()].find(w=>w.label==='Fitness').id+'/week');
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
  assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Inbox',exact:true}).click();
+ await alex.getByRole('heading',{name:'Inbox',exact:true}).waitFor();
+ await alex.getByText('Send a note to Jordan',{exact:true}).click();
+ await alex.getByLabel('Note',{exact:true}).fill('Fitness note');
+ await alex.getByRole('button',{name:'Send note',exact:true}).click();
+ await alex.getByText('Note sent to your partner.',{exact:true}).waitFor();
+ assert.deepEqual(notes,[{workspace_id:fitness,sender_id:users.get('alex@example.test').id,recipient_id:users.get('jordan@example.test').id,body:'Fitness note'}]);
  const career=[...spaces.values()].find(w=>w.label==='Career').id;
  await jordan.goto(base()+'/#w/'+career+'/workspace-settings');await jordan.getByRole('heading',{name:'Your accountability'}).waitFor();
  assert.equal(await jordan.getByText('Career goal only',{exact:true}).count(),0);
