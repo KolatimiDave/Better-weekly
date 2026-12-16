@@ -441,9 +441,14 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .workspace-management .panel{padding:18px}
 }
 
-.inbox-compose{margin-bottom:16px;padding:12px 18px}
-.inbox-compose>summary{font-weight:650;color:var(--accent);cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
-.inbox-compose>summary::-webkit-details-marker{display:none}
-.inbox-compose>summary::before{content:'+';font-size:1.2rem}
-.inbox-compose[open]>summary::before{content:'−'}
-.inbox-compose form{margin:8px 0 4px}
+/* Quick nudge is an action within the weekly shared-activity card. */
+.soft-card .quick-nudge{margin-top:0}
+.quick-nudge>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;padding:12px 0 4px;color:var(--ink);font-weight:650;min-height:48px}
+.quick-nudge>summary::-webkit-details-marker{display:none}
+.quick-nudge>summary .caption{display:block;font-weight:400;margin-top:2px}
+.quick-nudge>summary:hover strong{color:var(--accent)}
+.nudge-arrow{color:var(--accent);font-size:1.4rem;font-weight:400;transition:transform 150ms ease}
+.quick-nudge[open] .nudge-arrow{transform:rotate(90deg)}
+.quick-nudge form{margin:12px 0 4px}
+.quick-nudge form textarea{background:var(--surface)}
+@media(prefers-reduced-motion:reduce){.nudge-arrow{transition:none}}
