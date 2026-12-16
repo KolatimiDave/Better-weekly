@@ -220,7 +220,7 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .split,.week-layout{grid-template-columns:1fr}
  .settings-layout{grid-template-columns:1fr}
  .settings-column{display:contents}
- .settings-default{order:1}.settings-calendar{order:2}.settings-schedules{order:3}.settings-phone{order:4}.settings-nudge{order:5}.settings-email{order:6}
+ .settings-default{order:1}.settings-calendar{order:2}.settings-schedules{order:3}.settings-phone{order:4}.settings-email{order:5}
  #announcement.feedback-floating:not(:empty){bottom:calc(80px + env(safe-area-inset-bottom));right:12px;max-width:calc(100vw - 24px)}
 }
 @media(max-width:520px){
@@ -440,3 +440,10 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .workspace-picker summary{min-height:48px;gap:8px;padding:5px 10px}
  .workspace-management .panel{padding:18px}
 }
+
+.inbox-compose{margin-bottom:16px;padding:12px 18px}
+.inbox-compose>summary{font-weight:650;color:var(--accent);cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
+.inbox-compose>summary::-webkit-details-marker{display:none}
+.inbox-compose>summary::before{content:'+';font-size:1.2rem}
+.inbox-compose[open]>summary::before{content:'−'}
+.inbox-compose form{margin:8px 0 4px}
