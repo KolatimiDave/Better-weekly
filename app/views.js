@@ -139,7 +139,8 @@ export function weekPage(state) {
     taskList(state,ordered) + (showOwn ? add : '') +
     (archived.length ? '<details class="week-archive"><summary>Priority history · '+archived.length+'</summary>' + taskList(state, archived) + '</details>' : '') +
     '</section><div class="week-side"><section class="panel soft-card"><h2>Together</h2><a class="schedule-link" href="#activity/' + state.week +
-      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a></section>' +
+      '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a>' +
+    (state.data.partner?.name?'<details id="quick-nudge" class="quick-nudge"><summary><span><strong>Quick nudge</strong><span class="caption">Send '+escape(partnerName(state))+' a short note</span></span><span class="nudge-arrow" aria-hidden="true">›</span></summary>'+actionForm('nudge',field('Note',textArea('note','',500,true)),'Send nudge')+'</details>':'')+'</section>' +
     panel('Your habit', habitCard(state)) + schedule + link('Open check-ins','checkins/' + state.week,'text') + '</div></div>';
 }
 
@@ -442,9 +443,8 @@ export function wrapped(state) {
 }
 
 export function inbox(state) {
-  const compose=state.data.partner?.name?'<details class="panel inbox-compose"><summary>Send a note to '+escape(partnerName(state))+'</summary>'+actionForm('nudge',field('Note',textArea('note','',500,true)),'Send note')+'</details>':'';
   return heading('Inbox',countUnread(state) ? countUnread(state) + ' unread' : 'You’re caught up') +
-    compose + panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
+    panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
       '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><strong>' + escape(item.title) + '</strong>' +
       (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
       button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
