@@ -1,5 +1,5 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const workspacePages=new Set(['week','goals','checkins','activity','priority','progress','quarter','wrapped','inbox','settings','sync']);
+const workspacePages=new Set(['week','goals','checkins','activity','priority','progress','quarter','wrapped','inbox','settings','workspace-settings','sync']);
 const accountPages=new Set(['home','workspaces','personal','profile','create-workspace','join-workspace','signup','signin','recover','reset']);
 export function workspaceRoute(workspace,route='week'){
  if(!UUID.test(workspace))throw Error('Invalid workspace');
