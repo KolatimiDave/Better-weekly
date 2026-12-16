@@ -78,7 +78,7 @@ function weekControls() {
 
 const emptyState=(title,detail,cta='')=>'<div class="empty-state"><div class="empty-mark" aria-hidden="true">◇</div><strong>'+escape(title)+'</strong>'+caption(detail)+cta+'</div>';
 export function loadingView(screen){
-  const names={week:'Week',todos:'Daily to-do',goals:'Goals',checkins:'Check-ins',progress:'Reviews',settings:'Settings',activity:'Shared activity',quarter:'Quarterly review',wrapped:'Review Wrapped',inbox:'Inbox',priority:'Priority',sync:'Sync and recovery'};
+  const names={week:'Week',todos:'Daily to-do',goals:'Goals',checkins:'Check-ins',progress:'Reviews',settings:'Settings','workspace-settings':'Workspace settings',activity:'Shared activity',quarter:'Quarterly review',wrapped:'Review Wrapped',inbox:'Inbox',priority:'Priority',sync:'Sync and recovery'};
   const bars='<span class="skeleton-line"></span><span class="skeleton-line short"></span><span class="skeleton-line"></span>';
   return '<section class="loading-view" aria-busy="true" aria-label="Loading '+escape(names[screen]??'workspace')+'"><div class="heading"><h1>'+escape(names[screen]??'Workspace')+'</h1><p class="caption" role="status">Loading your workspace…</p></div><div class="skeleton-grid" aria-hidden="true">'+Array.from({length:4},()=>'<div class="panel skeleton-card">'+bars+'</div>').join('')+'</div></section>';
 }
