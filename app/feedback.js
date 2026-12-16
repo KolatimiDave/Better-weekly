@@ -14,6 +14,9 @@ export function createFeedback(root,node){
     let anchor=null;
     if(target?.form)anchor=[...root.querySelectorAll('form[data-form]')].find(f=>formKey(f)===target.form);
     if(!anchor&&target?.panel)anchor=[...root.querySelectorAll('.panel,.focus-card')].find(p=>titleOf(p)===target.panel);
+    // Refreshing a view can close its composer. Never hide feedback inside a
+    // collapsed disclosure; use the visible floating status instead.
+    if(anchor?.closest('details:not([open])'))anchor=null;
     node.className=(anchor?'feedback-inline':'feedback-floating')+(failed?' error':' success');
     if(anchor)anchor.append(node);else detach();
   }
