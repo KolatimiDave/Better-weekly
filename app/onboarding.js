@@ -1,3 +1,4 @@
+import {userError} from './user-errors.js';
 // A small, resumable welcome guide. Metadata is presentation state only,
 // never a permission, and no preferences are changed without a user action.
 import {defaultReminderChannels,channelNames} from './reminders.js';
@@ -73,7 +74,7 @@ export function createOnboarding({context,savePreferences,enablePush,checkPush,r
   }
   buttonsBusy(true);feedback('Waiting for notification permission…');
   try{await enablePush(id,space);buttonsBusy(false);if(dialog.open&&context().user?.id===id&&context().workspace?.id===space){pushReady=true;render();dialog.querySelector('[data-guide=later]')?.remove();dialog.querySelector('.guide-push-state').textContent='Notifications are enabled. Your onboarding is complete; finish or choose an optional next step.';}}
-  catch(error){buttonsBusy(false);feedback(error?.message||'Could not enable notifications. You can finish and try again in Settings.',true);}
+  catch(error){buttonsBusy(false);feedback(userError(error,'push-onboarding',navigator.onLine)+' You can finish and try again in Settings.',true);}
  });
  return {sync,start};
 }
