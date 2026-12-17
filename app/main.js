@@ -299,7 +299,7 @@ async function refresh(options={}){
   if(error.code==='42501'||error.status===401||error.status===403){refreshProblem=true;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
   if(state.data&&renderedOwner===account.id&&renderedRoute===location.hash){refreshProblem=true;loading=false;message('Couldn’t refresh. Your current view and unsaved changes are still here. Try again.',true);return;}
   // Online authorization failures never reveal cached workspace content.
-  state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
+  refreshProblem=true;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
  }
 }
 const scopedHash=route=>MULTI&&state.workspaceId?workspaceRoute(state.workspaceId,route):'#'+route;
@@ -687,7 +687,7 @@ root.addEventListener('click', async event => {
       const {data,error}=await supabase.functions.invoke('send-partner-invite',{body:{}});
       await refresh({settingsForce:true});
       if(error||!data?.accepted){const keys={rate_limited:'rate',delivery_failed:'emailDelivery',sender_unverified:'emailConfig',email_not_configured:'emailConfig',status_unavailable:'emailDelivery'};throw friendlyError(Object.hasOwn(keys,data?.error)?keys[data.error]:'emailDelivery');}
-      message('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.');
+      if(!refreshProblem&&state.user&&!state.accountError)message('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.');
     } else if(action==='email-test'){
       await testEmail(supabase,MULTI?state.workspaceId:null);
       state.email={ready:true,test_status:'pending',test_at:new Date().toISOString()};statusPanel('.settings-email');scheduleEmailCheck();
@@ -704,7 +704,7 @@ root.addEventListener('click', async event => {
       calendarRequestedAt=Date.now();state.calendarQueued=true;statusPanel('.settings-calendar');scheduleCalendarCheck();message('Calendar sync requested. Status will update automatically.',false,'pending');
     } else if(action==='calendar-disconnect'){
       if(!await confirmAction({title:'Disconnect Google Calendar?',description:'Automatic synchronization will stop. Existing calendar events will stay in Google Calendar.',label:'Disconnect'}))return;
-      await calendarAction(supabase,'disconnect',MULTI?{workspaceId:state.workspaceId}:{});state.calendarQueued=false;calendarRequestedAt=null;clearTimeout(calendarPoll);await refresh({settingsForce:true});message('Google Calendar disconnected.');
+      await calendarAction(supabase,'disconnect',MULTI?{workspaceId:state.workspaceId}:{});state.calendarQueued=false;calendarRequestedAt=null;clearTimeout(calendarPoll);await refresh({settingsForce:true});if(!refreshProblem&&state.user&&!state.accountError)message('Google Calendar disconnected.');
     } else if (action === 'calendar') {
       const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
       const time = preferencesFor(state.data.preferences,value).time;
