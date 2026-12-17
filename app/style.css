@@ -498,3 +498,7 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
 button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .habit-days button,.habit-days span{font-size:.77rem}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+#announcement.pending{background:#fff6e7;color:#79500c;border-color:#f2dfb6}#announcement.warning{background:#fff6e7;color:#79500c;border-color:#f2dfb6}
+.field-error{color:#963b36;font-size:.8rem;margin-top:-5px}input[aria-invalid=true],textarea[aria-invalid=true],select[aria-invalid=true]{border-color:#b85a54}
+.directory .workspace-tile .tile-manage{position:static;justify-content:flex-end}.directory .workspace-tile:has(.tile-manage) .workspace-tile-heading{padding-right:0}.directory-manage{gap:5px;min-height:36px;padding:4px 6px}.directory-manage svg{flex:none}
