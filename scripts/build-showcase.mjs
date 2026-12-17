@@ -44,12 +44,12 @@ try{
   assert.equal(events[0].name,'animationstart');
   assert.match(events[0].background,/radial-gradient/);
   assert.ok(events[0].height>=events[0].viewport-1);
-  assert.equal(events.at(-1).elapsed,2);
+  assert.equal(events.at(-1).elapsed,1.5);
   assert.equal(await page.locator('#launch-overlay').count(),0);
   assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).visibility),'visible');
   assert.ok(await page.locator('.launch-wait').isVisible());
   assert.ok(await page.locator('link[data-app-style][media="print"]').count()>0);
-  console.log('PWA two-second intro and loading fallback passed with CSS and JavaScript requests held');
+  console.log('PWA 1.5-second intro and loading fallback passed with CSS and JavaScript requests held');
  }finally{releaseAssets();await launchContext.close();}
  const out=resolve('dist/showcase');await mkdir(out,{recursive:true});
  for(const [kind,filename,width,height] of [['week','week-desktop.jpg',1240,840],['progress','reviews-desktop.jpg',1240,770],['todos','todos-mobile.jpg',390,820]]){
