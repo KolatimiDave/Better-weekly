@@ -35,8 +35,8 @@ export function restoreFocus(root,info){
 }
 export function enhanceFields(root){
  for(const el of root.querySelectorAll('textarea[maxlength]')){
-  if(el.nextElementSibling?.classList.contains('character-count'))continue;
-  const count=document.createElement('span');count.className='character-count caption';el.after(count);
+  const label=el.closest('label');if(!label||label.nextElementSibling?.classList.contains('character-count'))continue;
+  const count=document.createElement('span');count.className='character-count caption';count.id='character-count-'+Math.random().toString(36).slice(2);el.setAttribute('aria-describedby',[el.getAttribute('aria-describedby'),count.id].filter(Boolean).join(' '));label.after(count);
   const update=()=>{count.textContent=el.value.length+' / '+el.maxLength+' characters';};update();el.addEventListener('input',update);
  }
  for(const el of root.querySelectorAll('input[type=password]')){
