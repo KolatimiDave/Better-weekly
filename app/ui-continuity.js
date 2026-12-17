@@ -1,6 +1,6 @@
 // Same-route UI continuity. Never persist form values or passwords across accounts.
 export const formKey=form=>[form.dataset.form,...Array.from(form.querySelectorAll('input[type=hidden]')).filter(x=>x.name!=='revision').map(x=>x.name+'='+x.value)].join('|');
-const controls=form=>[...form.elements].filter(x=>x.name&&!['hidden','submit','button','password','file'].includes(x.type));
+const controls=form=>[...form.elements].filter(x=>x.name&&!['hidden','submit','button','password','file'].includes(x.type)&&!x.name.includes('password'));
 export function captureDirty(forms){
  return [...forms].filter(f=>f.isConnected).map(f=>({key:formKey(f),values:controls(f).map(x=>({name:x.name,type:x.type,value:x.value,checked:x.checked}))}));
 }
