@@ -1,9 +1,10 @@
+import {friendlyError} from './user-errors.js';
 export async function calendarAction(client,action,payload={}){
   const {data,error}=await client.functions.invoke('google-calendar',{body:{action,...payload}});
   if(error){
     const info=await error.context?.json?.().catch(()=>null);
-    const messages={busy:'Calendar sync is in progress. Try again shortly.',reconnect:'Reconnect your Google Calendar.',expired_authorization:'Authorization expired. Connect again.',missing_scope:'Allow Better Weekly to manage its dedicated calendar.',no_refresh_token:'Google did not grant offline access. Connect again.'};
-    throw new Error(messages[info?.error]??'Google Calendar is unavailable. Please try again.');
+    const keys={busy:'calendarBusy',reconnect:'calendarReconnect',expired_authorization:'calendarExpired',missing_scope:'calendarScope',no_refresh_token:'calendarOfflineAccess'};
+    throw friendlyError(Object.hasOwn(keys,info?.error)?keys[info.error]:'calendarUnavailable');
   }
   return data;
 }
