@@ -11,6 +11,10 @@
     {
       "source": "/auth/confirm",
       "destination": "/auth/confirm/index.html"
+    },
+    {
+      "source": "/welcome",
+      "destination": "/about.html"
     }
   ],
   "headers": [
