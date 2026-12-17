@@ -58,8 +58,8 @@ test('Ended workspaces lose cached shared data while unsent edits are quarantine
  assert.equal(resolveRoute(workspaceRoute(a),[{id:a,archived_at:'2026-12-15'}]).denied,true);
 });
 
-test('Create and join flows are account routes regardless of workspace membership',()=>{
- for(const route of ['create-workspace','join-workspace'])for(const memberships of [[],[{id:a}],[{id:a},{id:b}]]){
+test('Create and invitation flows are account routes regardless of workspace membership',()=>{
+ for(const route of ['create-workspace','invitations'])for(const memberships of [[],[{id:a}],[{id:a},{id:b}]]){
   const result=resolveRoute('#'+route,memberships);
   assert.equal(result.page,route);assert.equal(result.workspace,null);assert.equal(result.denied,undefined);
  }
@@ -73,4 +73,9 @@ test('Workspace management routes require membership and identify the exact targ
  assert.equal(resolveRoute(route,[{id:a}]).denied,true);
  assert.equal(resolveRoute(route,[{id:b,archived_at:'2026-12-16'}]).denied,true);
  assert.equal(resolveRoute(route,[{id:b,ended_at:'2026-12-16'}]).denied,true);
+});
+
+test('Obsolete join-code route redirects to the account invitation centre',()=>{
+ const result=resolveRoute('#join-workspace',[{id:a}]);
+ assert.equal(result.page,'invitations');assert.equal(result.canonical,'#invitations');assert.equal(result.workspace,null);
 });
