@@ -1,11 +1,11 @@
-export function manageUpdates({canReload,onPending}){
+export function manageUpdates({canReload,onPending,beforeReload=()=>{}}){
   if(!('serviceWorker' in navigator))return ()=>{};
   const sw=navigator.serviceWorker;
   let controller=sw.controller,pending=false,reloading=false,registration,lastCheck=0;
   function apply(){
     if(!pending||reloading)return;
     if(!canReload()){onPending(true);return;}
-    reloading=true;onPending(false);location.reload();
+    reloading=true;onPending(false);beforeReload();location.reload();
   }
   sw.addEventListener('controllerchange',()=>{
     const next=sw.controller;
