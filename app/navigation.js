@@ -9,7 +9,7 @@ const parent = { checkins:'week', activity:'week', priority:'week', quarter:'pro
 
 export function navigation(current, unread) {
   return Object.entries(nav).map(([id,[label,icon]]) => '<a href="#'+id+'"' +
-    (id === (parent[current] ?? current) ? ' aria-current="page"' : '') +
+    (id==='inbox'&&unread?' aria-label="Inbox, '+unread+' unread"':'') + (id === (parent[current] ?? current) ? ' aria-current="page"' : '') +
     '><span class="nav-glyph"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     icon + '</svg>' + (id === 'inbox' && unread ? '<span class="nav-dot" aria-hidden="true"></span>' : '') +
     '</span><span>'+label+'</span></a>').join('');
