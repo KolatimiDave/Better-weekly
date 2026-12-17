@@ -47,7 +47,7 @@ let updateView=null;try{updateView=JSON.parse(sessionStorage.getItem('bw-update-
 const offline=()=>state.offline||!navigator.onLine;
 function beginBusy(){actionFocus=captureFocus(root);busy=true;setBusy(root,true);}
 function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;settle();}
-function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root);feedback.detach();old.replaceWith(fresh);enhanceFields(fresh);offlineControls(root,offline());feedback.place();restoreFocus(root,focus);}
+function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root);feedback.detach();old.replaceWith(fresh);enhanceFields(fresh);offlineControls(root,offline());feedback.place();restoreFocus(root,focus);if(busy)setBusy(root,true);}
 async function checkEmailStatus(announce=false){const user=state.user?.id,workspace=state.workspaceId;const email=await emailStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.email=email;statusPanel('.settings-email');if(announce)message(email.test_status==='accepted'?'Status checked: accepted by the email provider. Inbox delivery is not confirmed.':email.test_status==='pending'?'Status checked: delivery is pending.':email.test_status==='failed'?'Status checked: delivery failed.':email.ready?'Status checked: no test email yet.':'Email service is unavailable.',email.test_status==='failed'||!email.ready);scheduleEmailCheck();}
 function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>{});else if(page()==='settings')scheduleEmailCheck();},5000);}
 async function checkPushTest(){const user=state.user?.id,workspace=state.workspaceId;const result=await pushTestStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.pushTest=result;statusPanel('.settings-phone');clearTimeout(pushPoll);if(result?.test_status==='pending'&&!offline())pushPoll=setTimeout(()=>{if(page()==='settings')checkPushTest().catch(()=>{});},5000);}
@@ -665,7 +665,7 @@ root.addEventListener('click', async event => {
         location.hash = scopedHash(item.destination);
       } else await refresh();
     } else if (action === 'refresh') {
-      await refresh({settingsForce:true});message('Up to date.');
+      await refresh({settingsForce:true});message(state.offline?'Offline — showing previously loaded data.':'Up to date.',state.offline);
     } else if(action==='copy-recovery'){
       const edits=JSON.parse(button.dataset.recovery??'{}');await navigator.clipboard.writeText(edits.text??'');message('Recovery text copied.');
     } else if (action === 'dismiss-sync') {
@@ -725,7 +725,7 @@ root.addEventListener('change', async event => {
   const kind = event.target.value;
   state.routeKind = kind;
   saveCheckinDraft(state, kind);
-  draw();
+  dirty.delete(target.form);draw();
   root.querySelector('#checkin-kind')?.focus();
 });
 
