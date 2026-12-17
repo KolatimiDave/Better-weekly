@@ -40,9 +40,9 @@ export function enhanceFields(root){
   const update=()=>{count.textContent=el.value.length+' / '+el.maxLength+' characters';};update();el.addEventListener('input',update);
  }
  for(const el of root.querySelectorAll('input[type=password]')){
-  if(el.nextElementSibling?.classList.contains('password-toggle'))continue;
-  const btn=document.createElement('button');btn.type='button';btn.className='password-toggle btn text';btn.textContent='Show password';btn.setAttribute('aria-pressed','false');el.after(btn);
-  btn.addEventListener('click',()=>{const visible=el.type==='password';el.type=visible?'text':'password';btn.textContent=visible?'Hide password':'Show password';btn.setAttribute('aria-pressed',String(visible));});
+  if(el.closest('label')?.nextElementSibling?.classList.contains('password-toggle'))continue;
+  const btn=document.createElement('button');btn.type='button';btn.className='password-toggle btn text';btn.textContent='Show';btn.setAttribute('aria-label','Show password');btn.setAttribute('aria-pressed','false');el.closest('label')?.after(btn);
+  btn.addEventListener('click',()=>{const visible=el.type==='password';el.type=visible?'text':'password';btn.textContent=visible?'Hide':'Show';btn.setAttribute('aria-label',visible?'Hide password':'Show password');btn.setAttribute('aria-pressed',String(visible));});
  }
 }
 export function setBusy(root,busy){
