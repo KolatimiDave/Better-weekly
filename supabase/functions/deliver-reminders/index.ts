@@ -20,7 +20,7 @@ async function deliver(job: Job, config: Record<string, string>) {
       if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port ||
         !/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/i.test(endpoint.hostname)) return "invalid_device";
       await webPush.sendNotification(job.subscription, JSON.stringify({
-        title: job.title, body: job.title === "Better Weekly test notification" ? "Your phone is connected to Better Weekly." : "Open Better Weekly to see the details.", destination, tag: job.id,
+        title: job.title, body: job.title === "Better Weekly test notification" ? "This device is connected to Better Weekly." : "Open Better Weekly to see the details.", destination, tag: job.id,
       }), { TTL: 3600, timeout: 10000, vapidDetails: {
         subject: app, publicKey: config.vapid_public, privateKey: config.vapid_private,
       } });
