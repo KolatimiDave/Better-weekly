@@ -20,7 +20,7 @@ import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo,
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail, pushTestStatus } from './reminders.js';
 import { saveTodoSort } from './todo.js';
-import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel } from './week.js';
+import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todos, weekPage, wrapped } from './views.js';
 
 const root = document.getElementById('app');
@@ -719,8 +719,10 @@ root.addEventListener('click', async event => {
       setTimeout(() => URL.revokeObjectURL(url),10000);
     } else if (action === 'habit-tick') {
       const habit = state.data.habits.find(row => row.id === id);
-      if (!habit) return;
-      await saveScoped(supabase,'weekly_habits',{ticks:habit.ticks ^ (1 << Number(value))},id);
+      if (!habit||habit.owner_id!==state.user.id) return;
+      const day=Number(value);
+      if(!Number.isInteger(day)||day<0||day>6||habitDayStatus(state.week,day,0)==='upcoming'){message('You can only tick today or past days.',true);return;}
+      await saveScoped(supabase,'weekly_habits',{ticks:habit.ticks ^ (1 << day)},id);
       await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Habit updated.');
     } else if (action === 'notice-open' || action === 'notice-read') {
       const item = state.data.notices.find(row => row.id === id);
