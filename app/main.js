@@ -597,7 +597,7 @@ root.addEventListener('click', async event => {
       await setPush(supabase,state,action === 'push-on');
       state.pushConnected = action === 'push-on';
       draw();
-      message(action === 'push-on' ? 'Phone push is enabled on this device.' : 'Phone push is off on this device.');
+      message(action === 'push-on' ? 'Push notifications are enabled on this device.' : 'Push notifications are off on this device.');
     } else if(action==='push-test'){
       await testPush(supabase);
       message('Test notification queued. Keep notifications enabled on this device.');
