@@ -38,3 +38,11 @@ test('No partner joined has an informative placeholder',()=>{
  assert.match(html,/once they join and set one/);
  assert.doesNotMatch(html,/habit-day-mark/);
 });
+
+test('Future days are disabled, even with previously set bits',()=>{
+ const html=habitCard(state([{...owner,ticks:127}]),now);
+ const buttons=[...html.matchAll(/<button[^>]*data-action="habit-tick"[^>]*>/g)].map(m=>m[0]);
+ assert.equal(buttons.length,7);
+ assert.deepEqual(buttons.map(b=>b.includes(' disabled')),[false,false,false,false,true,true,true]);
+ assert.equal(habitDayStatus(week,6,127,now),'upcoming');
+});
