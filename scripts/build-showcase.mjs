@@ -1,0 +1,48 @@
+// Render showcase images from the application's actual view components.
+// The only data in these pictures is the fictional fixture below. No credentials,
+// authenticated sessions, production queries or app startup code are used.
+import {mkdir,stat} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createServer} from 'vite';
+import {chromium as browserType} from 'playwright-core';
+import chromium from '@sparticuz/chromium';
+import assert from 'node:assert/strict';
+
+const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});
+let browser;
+try{
+ await server.listen();
+ const base='http://127.0.0.1:'+server.httpServer.address().port;
+ browser=await browserType.launch({executablePath:await chromium.executablePath(),args:chromium.args.filter(arg=>arg!=='--single-process')});
+ const out=resolve('dist/showcase');await mkdir(out,{recursive:true});
+ for(const [kind,filename,width,height] of [['week','week-desktop.jpg',1240,840],['progress','reviews-desktop.jpg',1240,770],['todos','todos-mobile.jpg',390,820]]){
+  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,reducedMotion:'reduce'});
+  try{
+   // Do not allow any request to the Internet, including Supabase.
+   await context.route('**/*',route=>route.request().url().startsWith(base+'/')?route.continue():route.abort());
+   const page=await context.newPage();
+   await page.goto(base+'/about.html');
+   await page.setContent('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="'+base+'/app/style.css"></head><body><div id="app"></div></body></html>');
+   await page.evaluate(async({base,kind})=>{
+    const {weekPage,progress,todos,shell}=await import(base+'/app/views.js');
+    const {scopeWorkspaceLinks}=await import(base+'/app/account-views.js');
+    const {lagosWeek,moveWeek,moveDays}=await import(base+'/app/week.js');
+    const week=lagosWeek(),owner='00000000-0000-4000-8000-000000000001',partner='00000000-0000-4000-8000-000000000002',workspace='00000000-0000-4000-8000-000000000003';
+    const annual=[{id:'goal-1',owner_id:owner,title:'Build a consistent learning habit',year:Number(week.slice(0,4))}];
+    const monthly=[{id:'monthly-1',owner_id:owner,annual_goal_id:'goal-1',title:'Finish one online course',month:week.slice(0,7)+'-01'},{id:'monthly-2',owner_id:owner,annual_goal_id:'goal-1',title:'Make time to read',month:week.slice(0,7)+'-01'}];
+    const priority=(id,title,status,slot,start=week,goal='monthly-1',blocker='')=>({id,owner_id:owner,title,status,slot,week_start:start,monthly_goal_id:goal,blocker});
+    const priorities=[priority('p1','Finish the next course module','done',1),priority('p2','Practice for 30 minutes','on_track',2),priority('p3','Read two chapters','blocked',3,week,'monthly-2','Busy evenings'),...[-3,-2,-1].flatMap((delta,i)=>[priority('a'+i,'Practice session','done',1,moveWeek(week,delta)),priority('b'+i,'Weekly reading',i===0?'on_track':'done',2,moveWeek(week,delta))])];
+    const sampleTodos=[{id:'todo1',title:'Pick up groceries',created_at:'2026-01-03T08:00:00Z',completed_at:null},{id:'todo2',title:'Reply to the project email',created_at:'2026-01-02T08:00:00Z',completed_at:null},{id:'todo3',title:'Book a dentist appointment',created_at:'2026-01-01T08:00:00Z',completed_at:null},{id:'todo4',title:'Prepare next week’s budget',created_at:'2026-01-01T08:00:00Z',completed_at:'2026-01-02T08:00:00Z'}];
+    const state={user:{id:owner},workspaceId:workspace,workspaces:[{id:workspace,label:'Personal growth',partner_name:'Sam',position:1}],invitations:[],week,scope:'own',weekScope:'own',todoSearch:'',data:{membership:{workspace_id:workspace,display_name:'Alex'},partner:{name:'Sam',position:1},annual,monthly,priorities,todos:sampleTodos,habits:[{id:'h1',owner_id:owner,title:'Read for 15 minutes',ticks:7},{id:'h2',owner_id:partner,title:'Morning walk',ticks:3}],schedule:[],checkins:[{id:'c1',owner_id:owner,kind:'wednesday',week_start:week,body:'A steady start to the week.'}],responses:[],plans:[{id:'a1',timeline:'weekly',period:week,title:'Sunday planning walk',state:'agreed',proposer:owner,scheduled_for:moveDays(week,6)}],reviews:[],preferences:null,notices:[{id:'n1',title:'A note from Sam',body:'You’ve got this!',created_at:'2026-01-02T08:00:00Z',read_at:null}],links:[],detail:null,history:[],decisions:[],eventRows:[],quarterPriorities:priorities}};
+    const view=kind==='week'?weekPage:kind==='progress'?progress:todos;
+    const root=document.getElementById('app');root.innerHTML=shell(state,kind,view(state));scopeWorkspaceLinks(root,workspace,state);
+    await document.fonts.ready;
+   },{base,kind});
+   await page.locator('.layout').waitFor();
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Showcase has horizontal overflow: '+kind);
+   await page.screenshot({path:resolve(out,filename),type:'jpeg',quality:88,animations:'disabled'});
+   assert.ok((await stat(resolve(out,filename))).size>5000);
+   console.log('Generated fictional '+kind+' showcase: '+filename);
+  }finally{await context.close();}
+ }
+}finally{await browser?.close();await server.close();}
