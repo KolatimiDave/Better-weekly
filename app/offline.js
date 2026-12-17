@@ -90,7 +90,7 @@ export async function flushEdits(client,user) {
     const { data, error } = await client.rpc('sync_workspace_edit',{mutation:edit});
     if (error && !['23503','23514','22007','22P02','42501'].includes(error.code)) throw error;
     if (!data) {
-      write('failed:' + user + ':' + edit.id,edit);
+      write('failed:' + user + ':' + edit.id,{...edit,recoveryReason:({'23503':'The original linked record no longer exists.','23514':'This edit conflicts with the current record or a workspace rule.','22007':'The recorded date is no longer valid.','22P02':'The saved value is invalid.','42501':'You no longer have permission to change this record.'})[error?.code]??'The server did not accept the edit. Copy the text before reapplying it.'});
       rejected++;
     }
     localStorage.removeItem(prefix+'queue:'+user+':'+edit.id);
