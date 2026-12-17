@@ -1,5 +1,5 @@
 import './install.js';
-import {accountShell,accountHome,workspaceFlow,workspaceSettings,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
+import {accountShell,accountHome,workspaceFlow,workspaceSettings,invitationsView,invitationBanner,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
 import {parseRoute,resolveRoute,workspaceRoute} from './workspace-routes.js';
 import {loadPersonal,accountabilityAction} from './data.js';
 import {adoptLegacyEdits,rememberPersonal,cachedPersonal,clearScopedWorkspace,purgeInaccessibleWorkspaces} from './offline.js';
@@ -24,18 +24,49 @@ const announcement = document.getElementById('announcement');
 const feedback=createFeedback(root,announcement);
 let renderedRoute=null,renderedOwner=null;
 const pages = { week: weekPage, todos, goals, checkins, progress, inbox, activity, priority, quarter, wrapped, settings, 'workspace-settings':workspaceSettings, sync };
-const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false, workspaceId:null,workspaces:[],personal:null,inviteReceipt:null,joinPreview:null };
+const state = { user: null, data: null, week: lagosWeek(), scope: 'own', todoSearch: '', offline: false, workspaceId:null,workspaces:[],personal:null,inviteReceipt:null,invitations:[],outgoing:[],linkInvalid:false };
+// A share token is a bearer credential. Keep it in this tab only, never in the URL after capture or in persistent account caches.
+const linkKey='better-weekly-invite-link';
+let linkToken=null;
+try{const saved=sessionStorage.getItem(linkKey);if(/^[0-9a-f]{64}$/.test(saved??''))linkToken=saved;}catch{}
+function clearLink(){linkToken=null;try{sessionStorage.removeItem(linkKey);}catch{}}
+function captureInviteLink(){
+ const hash=location.hash;
+ if(!MULTI||!hash.startsWith('#invite/'))return false;
+ const raw=hash.slice(8);clearLink();state.linkInvalid=!/^[0-9a-f]{64}$/.test(raw);
+ if(!state.linkInvalid){linkToken=raw;try{sessionStorage.setItem(linkKey,raw);}catch{}}
+ history.replaceState(null,'','#invitations');return true;
+}
+captureInviteLink();
 let requestVersion = 0;
 let busy = false;
-let loading=false,loadedKey=null,loadedAt=0,settingsAt=0,liveOwner=null,stopLive=null,liveTimer=null,liveRevision=-1,livePending=false,updatePending=false,callbackInProgress=false;
+let loading=false,loadedKey=null,loadedAt=0,settingsAt=0,liveOwner=null,stopLive=null,liveTimer=null,liveRevision=-1,accountRevision=-1,livePending=false,updatePending=false,callbackInProgress=false;
 let dirty=new Set();
 let recoveryOwner=null;
 let applyUpdate=()=>{};
 const contextKey=()=>[state.user?.id,state.workspaceId,state.week,page()==='priority'?routeContext():'',['quarter','wrapped'].includes(page())?(state.reviewPeriod??quarterStart(state.week)):''].join('|');
 function canAutoRefresh(){return !busy&&!loading&&!callbackInProgress&&!dirty.size&&!root.querySelector('.profile[open],.workspace-picker[open]')&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');}
-function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
+function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(MULTI&&state.user&&!state.accountError&&page()!=='invitations'&&page()!=='reset'?invitationBanner(state):'')+(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
 function scheduleLive(){clearTimeout(liveTimer);if(!state.user||!livePending)return;liveTimer=setTimeout(async()=>{if(!canAutoRefresh()||!navigator.onLine){banners();return;}await refresh({background:true});},250);}
-function connectLive(){const owner=state.user?.id??null,workspace=MULTI?state.workspaceId:null,key=owner+(workspace?':'+workspace:'');if(key===liveOwner)return;stopLive?.();clearTimeout(liveTimer);liveOwner=key;liveRevision=-1;livePending=false;stopLive=null;if(owner&&supabase){const onRevision=revision=>{if(!Number.isFinite(revision)||owner!==state.user?.id||(MULTI&&workspace!==state.workspaceId))return;liveRevision=Math.max(liveRevision,revision);if(revision>Number((MULTI&&!workspace?state.personal:state.data)?.revision??-1)){livePending=true;scheduleLive();banners();}};stopLive=MULTI&&!workspace?subscribeAccount(supabase,owner,onRevision):subscribeWorkspace(supabase,owner,onRevision,{workspace});}}
+function connectLive(){
+ const owner=state.user?.id??null,workspace=MULTI?state.workspaceId:null,key=owner+(workspace?':'+workspace:'');
+ if(key===liveOwner)return;
+ stopLive?.();clearTimeout(liveTimer);liveOwner=key;liveRevision=-1;accountRevision=-1;livePending=false;stopLive=null;
+ if(!owner||!supabase)return;
+ const onRevision=revision=>{
+  if(!Number.isFinite(revision)||owner!==state.user?.id||(MULTI&&workspace!==state.workspaceId))return;
+  liveRevision=Math.max(liveRevision,revision);
+  if(revision>Number(state.data?.revision??-1)){livePending=true;scheduleLive();banners();}
+ };
+ const onAccount=revision=>{
+  if(!Number.isFinite(revision)||owner!==state.user?.id)return;
+  accountRevision=Math.max(accountRevision,revision);
+  if(revision>Number(state.personal?.revision??-1)){livePending=true;scheduleLive();banners();}
+ };
+ const stopWorkspace=!MULTI||workspace?subscribeWorkspace(supabase,owner,onRevision,{workspace}):null;
+ const stopAccount=MULTI?subscribeAccount(supabase,owner,onAccount):null;
+ stopLive=()=>{stopWorkspace?.();stopAccount?.();};
+}
 function settle(){scheduleLive();applyUpdate();}
 const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const launchReady = installedLaunch
@@ -71,7 +102,7 @@ function draw() {
     root.innerHTML=accountShell(state,'<section class="panel account-error"><h1>Couldn’t load your account</h1><p class="caption">Your account data is unavailable right now. Try again, or sign out and sign back in.</p><div class="actions"><button class="btn" data-action="refresh">Try again</button><button class="btn text" data-action="signout">Sign out</button></div></section>');
   } else if(MULTI&&!state.workspaceId){
     const current=page();
-    root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):['create-workspace','join-workspace'].includes(current)?workspaceFlow(state,current):accountHome(state));
+    root.innerHTML=accountShell(state,loading?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):current==='create-workspace'?workspaceFlow(state):current==='invitations'?invitationsView(state):accountHome(state));
   } else if(MULTI&&parseRoute(location.hash).workspace!==state.workspaceId){
     root.innerHTML=accountShell(state,'<p role="status">Opening workspace…</p>');
   } else if (loading && (MULTI || loadedKey!==contextKey())) {
@@ -126,7 +157,7 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
       state.pushAvailable=status.available;state.pushConnected=status.connected;state.calendar=calendar;state.email=email;state.invite=invite;settingsAt=Date.now();
     }
     loadedKey=key;loadedAt=Date.now();loading=false;
-    if(data){rememberWorkspace(account,week,data,MULTI?state.workspaceId:null);livePending=liveRevision>Number(data.revision??liveRevision);}
+    if(data){rememberWorkspace(account,week,data,MULTI?state.workspaceId:null);livePending=liveRevision>Number(data.revision??liveRevision)||(MULTI&&accountRevision>Number(state.personal?.revision??accountRevision));}
     draw();
     if(rejected)message('Some edits need attention. Open Sync and recovery to retrieve them.',true);
   }catch(error){
@@ -153,8 +184,8 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
 function resetContext(){state.data=null;loadedKey=null;settingsAt=0;state.scope='own';state.weekScope='own';state.goalScope='own';state.reviewPeriod=null;state.routeKind=null;state.week=lagosWeek();state.invite=null;state.calendar=null;state.email=null;state.pushAvailable=false;state.pushConnected=false;connectLive();}
 async function refresh(options={}){
  if(!MULTI)return refreshLegacy(options);
- if(!state.user){state.accountError=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;return refreshLegacy(options);}
- if(['signin','signup','recover'].includes(page())||!location.hash)history.replaceState(null,'','#home');
+ if(!state.user){state.accountError=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;state.invitations=[];state.outgoing=[];return refreshLegacy(options);}
+ if(['signin','signup','recover'].includes(page())||!location.hash)history.replaceState(null,'',linkToken?'#invitations':'#home');
  state.accountError=false;
  const version=++requestVersion,account=state.user,hash=location.hash;
  if(options.background)loading=true;
@@ -164,10 +195,12 @@ async function refresh(options={}){
  if(!options.background){loading=true;draw();}
  try{
   if(navigator.onLine){
-   const [directory,personal]=await Promise.all([accountabilityAction(supabase,'list'),loadPersonal(supabase)]);
+   const [directory,personal]=await Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]);
    if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
    if(personal?.profile?.user_id!==account.id)throw Object.assign(new Error('Account unavailable'),{code:'42501'});
    state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;
+   state.invitations=directory.invitations??[];state.outgoing=directory.outgoing??[];
+   if(linkToken&&!directory.link_found){clearLink();state.linkInvalid=true;}
    rememberPersonal(account.id,personal);
    try{localStorage.setItem('better-weekly-directory:'+account.id,JSON.stringify(state.workspaces));}catch{}
    adoptLegacyEdits(account.id,state.workspaces.filter(w=>!w.ended_at).map(w=>w.id));
@@ -176,7 +209,7 @@ async function refresh(options={}){
    if(queuedEdits(account.id).length){await flushEdits(supabase,account.id);if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await loadPersonal(supabase);rememberPersonal(account.id,state.personal);}
   }else{
    state.offline=true;
-   state.personal=cachedPersonal(account.id);
+   state.personal=cachedPersonal(account.id);state.invitations=[];state.outgoing=[];
    try{state.workspaces=JSON.parse(localStorage.getItem('better-weekly-directory:'+account.id)??'[]');}catch{state.workspaces=[];}
   }
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
@@ -186,7 +219,7 @@ async function refresh(options={}){
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
   const chosen=target.workspace??null;
   if(chosen!==state.workspaceId){state.workspaceId=chosen;resetContext();}
-  if(!chosen){if(page()==='profile'&&navigator.onLine){const deletion=await accountabilityAction(supabase,'deletion',{operation:'status'});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;livePending=liveRevision>Number(state.personal?.revision??liveRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
+  if(!chosen){if(page()==='profile'&&navigator.onLine){const deletion=await accountabilityAction(supabase,'deletion',{operation:'status'});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
   loading=false;return refreshLegacy(options);
  }catch(error){
   if(version!==requestVersion||state.user?.id!==account.id)return;
@@ -216,7 +249,7 @@ async function route(event){
     if(event?.oldURL&&(busy||dirty.size)&&new URL(event.oldURL).hash!==location.hash){
       if(busy||!await confirmAction({title:'Leave this screen?',description:'Unsaved form changes may be lost. Saved check-in drafts and queued offline edits are retained.',label:'Leave screen',danger:false})){history.replaceState(null,'',new URL(event.oldURL).hash);return;}
     }
-    message('');dirty.clear();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;state.joinPreview=null;}
+    message('');dirty.clear();captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;}
     await refresh();root.querySelector('main')?.focus({preventScroll:true});window.scrollTo(0,0);settle();return;
   }
   message('');dirty.clear();
@@ -237,6 +270,11 @@ function nextSlot() {
   return [1, 2, 3].find(slot => !slots.includes(slot));
 }
 
+async function confirmReplacement(workspaceId){
+ const current=state.outgoing.find(i=>i.workspace_id===workspaceId&&i.status==='pending');
+ if(!current&&!state.workspaces.find(w=>w.id===workspaceId)?.invite_pending)return true;
+ return confirmAction({title:'Replace pending invitation?',description:'The current invitation will stop working. Only the new invitation can be accepted.',label:'Replace invitation',danger:false});
+}
 async function handleForm(form) {
   const fields = new FormData(form);
   const mode = form.dataset.form;
@@ -272,7 +310,7 @@ async function handleForm(form) {
       throw error;
     }
     state.user = data.user;
-    if(MULTI)history.replaceState(null,'','#home');
+    if(MULTI)history.replaceState(null,'',linkToken||page()==='invitations'?'#invitations':'#home');
     dirty.clear();await refresh();
     if (!MULTI&&mode === 'signup') location.hash = '#week';
     message('');
@@ -296,25 +334,25 @@ async function handleForm(form) {
     const {error}=await supabase.auth.updateUser(mode==='account-email'?{email:field('email')}:{password:String(fields.get('password'))});if(error)throw error;
     dirty.delete(form);await refresh();message(mode==='account-email'?'Check your email to confirm the address change.':'Password updated.');return;
   }
-  if(MULTI&&['workspace-create','workspace-preview','workspace-join','invite-rotate','profile-name','workspace-rename'].includes(mode)){
-    const name=state.personal?.profile?.display_name;
+  if(MULTI&&['workspace-create','invite-email-v3','profile-name','workspace-rename'].includes(mode)){
     if(mode==='workspace-rename'){
       await accountabilityAction(supabase,'manage',{workspaceId:field('workspace'),operation:'rename',label:field('label')});
-    }else if(mode==='profile-name'){
-      const {error}=await supabase.from('account_profiles').update({display_name:field('name')}).eq('user_id',state.user.id);if(error)throw error;
-    }else if(mode==='workspace-preview'){
-      const code=field('code');const result=await accountabilityAction(supabase,'preview',{code});
-      state.joinPreview={...result,code};dirty.delete(form);draw();message('Review the invitation before joining.');return;
-    }else if(mode==='workspace-join'){
-      if(!state.joinPreview)throw new Error('Preview the invitation first.');
-      const result=await accountabilityAction(supabase,'join',{code:state.joinPreview.code,workspaceId:state.joinPreview.workspace_id,name});state.inviteReceipt=null;state.joinPreview=null;
-      history.replaceState(null,'',workspaceRoute(result.workspace_id));
-    }else{
-      const result=await accountabilityAction(supabase,mode==='workspace-create'?'create':'rotate',{name,label:field('label'),email:field('email'),workspaceId:field('workspace')});
-      state.inviteReceipt={code:result.code,workspaceId:result.workspace_id,expiresAt:result.expires_at,email:field('email')};
-      history.replaceState(null,'',mode==='workspace-create'?'#create-workspace':workspaceRoute(result.workspace_id,'workspace-settings'));
+      dirty.delete(form);await refresh();message('Workspace renamed.');return;
     }
-    dirty.delete(form);await refresh();message(mode==='workspace-join'?'Workspace joined.':mode==='profile-name'?'Profile saved.':mode==='workspace-rename'?'Workspace renamed.':'Invitation code created. Copy or share it now.');return;
+    if(mode==='profile-name'){
+      const {error}=await supabase.from('account_profiles').update({display_name:field('name')}).eq('user_id',state.user.id);if(error)throw error;
+      dirty.delete(form);await refresh();message('Profile saved.');return;
+    }
+    if(mode==='workspace-create'){
+      const result=await accountabilityAction(supabase,'create-v3',{label:field('label')});
+      state.inviteReceipt=null;history.replaceState(null,'',workspaceRoute(result.workspace_id,'workspace-settings'));
+      dirty.delete(form);await refresh();message('Workspace created. You can invite a partner whenever you’re ready.');return;
+    }
+    const workspaceId=field('workspace');
+    if(!await confirmReplacement(workspaceId))return;
+    const result=await accountabilityAction(supabase,'invite-email-v3',{workspaceId,email:field('email')});
+    state.inviteReceipt=null;dirty.delete(form);await refresh();
+    message(result.email_delivery==='accepted'?'Invitation sent. They can accept after verifying their email.':'Invitation created. Email delivery was not confirmed; they can still accept from Invitations after signing in.',result.email_delivery!=='accepted');return;
   }
   const shared = { ...(MULTI&&!state.workspaceId?{}:{workspace_id:state.data.membership.workspace_id}), owner_id: state.user.id };
   switch (mode) {
@@ -458,8 +496,8 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
-    if(MULTI&&['workspace-create','workspace-preview','workspace-join','invite-rotate','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password'].includes(form.dataset.form)){
-      const messages={invalid_invite:'The code is invalid, expired, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',reauthentication_required:'Sign in again with your current password.',invalid_input:'Check your entries and try again.',legacy_invitation:'This legacy invitation needs migration.'};message(messages[error.code]??'Could not complete that request. Check your connection and try again.',true);return;
+    if(MULTI&&['workspace-create','invite-email-v3','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password'].includes(form.dataset.form)){
+      const messages={invalid_invite:'The invitation is expired, revoked, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',reauthentication_required:'Sign in again with your current password.',invalid_input:'Check your entries and try again.',legacy_invitation:'Ask the sender to send a new invitation.'};message(messages[error.code]??'Could not complete that request. Check your connection and try again.',true);return;
     }
     const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
     message(signInError ? 'Couldn’t sign in. Check your credentials and connection.' :
@@ -499,8 +537,21 @@ root.addEventListener('click', async event => {
     } else if (action === 'open-quarter-review') {
       const target=root.querySelector('#quarter-draft');
       if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
-    } else if(MULTI&&action==='join-cancel'){
-      state.joinPreview=null;draw();
+    } else if(MULTI&&action==='invite-respond'){
+      if(!navigator.onLine)throw new Error('Reconnect to respond to an invitation.');
+      const invite=state.invitations.find(i=>i.id===id);if(!invite)throw new Error('Invitation unavailable.');
+      if(invite.kind==='link'&&value==='decline'){clearLink();state.linkInvalid=false;await refresh();message('Invitation link dismissed.');return;}
+      const result=await accountabilityAction(supabase,'respond-v3',{inviteId:id,operation:value,...(invite.kind==='link'?{linkToken}:{})});
+      if(invite.kind==='link')clearLink();
+      state.linkInvalid=false;
+      if(value==='accept'){history.replaceState(null,'',workspaceRoute(result.workspace_id));dirty.clear();}
+      await refresh();message(value==='accept'?'Workspace joined.':'Invitation declined.');
+    } else if(MULTI&&action==='invite-link-v3'){
+      if(!navigator.onLine)throw new Error('Reconnect to generate an invitation link.');
+      if(!await confirmReplacement(id))return;
+      const result=await accountabilityAction(supabase,'invite-link-v3',{workspaceId:id});
+      state.inviteReceipt={link:result.link,workspaceId:result.workspace_id,expiresAt:result.expires_at};
+      await refresh();message('Invitation link created. Copy or share it now.');
     } else if(MULTI&&action==='account-export'){
       if(!navigator.onLine)throw new Error('Reconnect to export your data.');
       const exported=await accountabilityAction(supabase,'export');
@@ -514,20 +565,15 @@ root.addEventListener('click', async event => {
       if(!await confirmAction({title:button.textContent.trim()+'?',description:descriptions[value],label:button.textContent.trim(),danger:['end','block'].includes(value)}))return;
       await accountabilityAction(supabase,'manage',{workspaceId:id,operation:value});
       state.inviteReceipt=null;await refresh();message('Workspace updated.');
-    } else if(MULTI&&action==='invite-email'){
-      const invite=state.inviteReceipt;if(!invite)throw new Error('Generate an invitation first.');
-      if(!await confirmAction({title:'Email this invitation?',description:'Send this code only to the intended partner email address.',label:'Send invitation',danger:false}))return;
-      try{const result=await accountabilityAction(supabase,'email',{workspaceId:invite.workspaceId,email:invite.email,code:invite.code});if(!result.accepted)throw new Error('Delivery could not be confirmed.');message('Email accepted by the provider. You can still copy or share the code.');}
-      catch(error){const reasons={email_not_configured:'Email delivery is not configured yet.',sender_unverified:'The sender domain is not verified yet.',delivery_failed:'The email provider rejected the message.',rate_limited:'Wait before sending another invitation email.'};message((reasons[error.code]??'Invitation email could not be confirmed.')+' Copy or share the code manually.',true);}
     } else if(MULTI&&['invite-copy','invite-share','invite-revoke'].includes(action)){
       if(action==='invite-revoke'){
-        if(!await confirmAction({title:'Revoke this invitation?',description:'The unused code will stop working immediately.',label:'Revoke invitation'}))return;
+        if(!await confirmAction({title:'Revoke invitation?',description:'The outstanding invitation will stop working immediately.',label:'Revoke invitation'}))return;
         await accountabilityAction(supabase,'revoke',{workspaceId:id});state.inviteReceipt=null;await refresh();message('Invitation revoked.');
       }else{
-        const invite=state.inviteReceipt;if(!invite)throw new Error('Generate a fresh invitation first.');
-        const text='Join me on Better Weekly: https://betterweekly.davidolukolatimi.cv/#home\nInvitation code: '+invite.code+'\nUse your invited email address. Expires after seven days.';
+        const invite=state.inviteReceipt;if(!invite?.link)throw new Error('Generate a fresh invitation link first.');
+        const text='Join me on Better Weekly: '+invite.link;
         if(action==='invite-share'&&navigator.share){await navigator.share({title:'Better Weekly invitation',text});message('Invitation shared.');}
-        else{await navigator.clipboard.writeText(action==='invite-copy'?invite.code:text);message(action==='invite-copy'?'Code copied.':'Invitation copied.');}
+        else{await navigator.clipboard.writeText(invite.link);message('Invitation link copied.');}
       }
     } else if (action === 'signout') {
       const userId = state.user.id;
@@ -538,7 +584,7 @@ root.addEventListener('click', async event => {
       if (error && authStorageKey) localStorage.removeItem(authStorageKey);
       clearAccountDrafts(userId);
       clearWorkspace(userId);try{localStorage.removeItem('better-weekly-directory:'+userId);}catch{}
-      state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.joinPreview=null;state.joinPreview=null;recoveryOwner=null;
+      state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;clearLink();recoveryOwner=null;
       state.user = null;dirty.clear();loadedKey=null;settingsAt=0;connectLive();
       state.pushAvailable=false;state.pushConnected=false;state.calendar=null;state.email=null;state.invite=null;
       state.todoSearch = '';
@@ -701,12 +747,12 @@ if (supabase) {
     setTimeout(() => {
       const user = session?.user ?? (event === 'INITIAL_SESSION' && !navigator.onLine ? offlineUser() : null);
       if (event !== 'INITIAL_SESSION' && event!=='PASSWORD_RECOVERY' && user?.id === state.user?.id) return;
-      if(MULTI&&event==='PASSWORD_RECOVERY'&&user){if(state.user&&state.user.id!==user.id){clearAccountDrafts(state.user.id);clearWorkspace(state.user.id);}++requestVersion;loading=false;recoveryOwner=user.id;state.user=user;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.joinPreview=null;dirty.clear();stopLive?.();stopLive=null;liveOwner=null;history.replaceState(null,'','#reset');draw();return;}
+      if(MULTI&&event==='PASSWORD_RECOVERY'&&user){if(state.user&&state.user.id!==user.id){clearAccountDrafts(state.user.id);clearWorkspace(state.user.id);}++requestVersion;loading=false;recoveryOwner=user.id;state.user=user;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;dirty.clear();stopLive?.();stopLive=null;liveOwner=null;history.replaceState(null,'','#reset');draw();return;}
       if (state.user && state.user.id !== user?.id) {
         message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);try{localStorage.removeItem('better-weekly-directory:'+state.user.id);}catch{}
-        state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.joinPreview=null;
+        state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;
         state.data = null;state.email=null;state.invite=null;dirty.clear();loadedKey=null;settingsAt=0;
       }
       state.user = user;if(recoveryOwner!==user?.id)recoveryOwner=null;connectLive();
