@@ -9,6 +9,7 @@ const MULTI=import.meta.env.VITE_MULTI_WORKSPACE==='true';
 const PUBLIC_SIGNUP=MULTI&&import.meta.env.VITE_SELF_SERVICE_ENABLED==='true';
 import {subscribeWorkspace,subscribeAccount} from './live.js';
 import {confirmAction} from './confirm.js';
+import {runWorkspaceManagement} from './workspace-management.js';
 import {manageUpdates} from './updates.js';
 import {createFeedback,captureDisclosures,restoreDisclosures} from './feedback.js';
 import {calendarAction,readCalendarCallback} from './google-calendar.js';
@@ -601,7 +602,7 @@ root.addEventListener('click', async event => {
   beginBusy();
   const originalLabel=button.textContent;
   button.disabled = true;
-  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…','habit-tick':'Saving…','notice-read':'Marking…','invite-respond':'Responding…','invite-link-v3':'Creating link…','workspace-manage':'Updating…','account-export':'Exporting…'}[action];
+  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…','habit-tick':'Saving…','notice-read':'Marking…','invite-respond':'Responding…','invite-link-v3':'Creating link…','account-export':'Exporting…'}[action];
   const iconRefresh=button.classList.contains('week-refresh');
   if(pendingLabel){if(!iconRefresh)button.textContent=pendingLabel;button.setAttribute('aria-busy','true');if(iconRefresh)button.setAttribute('aria-label','Refreshing week');}
   try {
@@ -638,11 +639,21 @@ root.addEventListener('click', async event => {
       const a=document.createElement('a');a.href=url;a.download='better-weekly-my-data-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
       message('Your data export is ready.');
     } else if(MULTI&&action==='workspace-manage'){
-      const descriptions={archive:'Hide this workspace and pause your notifications. Your partner can still use it.',restore:'Show this workspace and resume your notifications.',end:'End the relationship for both members. Neither member will be able to open shared records again. Existing records are retained securely.',block:'End the relationship and prevent either account from joining a new relationship with the other until you unblock.',unblock:'Allow future invitations from this account. The ended relationship stays closed.'};
-      if(!Object.hasOwn(descriptions,value))return;
-      if(!await confirmAction({title:button.textContent.trim()+'?',description:descriptions[value],label:button.textContent.trim(),danger:['end','block'].includes(value)}))return;
-      await accountabilityAction(supabase,'manage',{workspaceId:id,operation:value});
-      state.inviteReceipt=null;await refresh();message('Workspace updated.');
+      await runWorkspaceManagement(value,{
+        confirm:confirmAction,
+        pending:label=>{button.textContent=label;button.setAttribute('aria-busy','true');},
+        save:()=>accountabilityAction(supabase,'manage',{workspaceId:id,operation:value}),
+        refresh:async()=>{
+          state.inviteReceipt=null;
+          // Intentional departure from the workspace is not an authorization error.
+          if(['archive','end','block'].includes(value)&&parseRoute(location.hash).workspace===id){
+            dirty.clear();history.replaceState(null,'','#home');
+          }
+          await refresh();
+          return !refreshProblem&&Boolean(state.user)&&!state.accountError;
+        },
+        notify:label=>message(label)
+      });
     } else if(MULTI&&['invite-copy','invite-share','invite-revoke'].includes(action)){
       if(action==='invite-revoke'){
         if(!await confirmAction({title:'Revoke invitation?',description:'The outstanding invitation will stop working immediately.',label:'Revoke invitation'}))return;
