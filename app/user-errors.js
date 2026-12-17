@@ -76,6 +76,7 @@ const exact=Object.freeze({
 const domainPrefixes=[['Next week is full','nextFull'],['Your partner must join first','partner'],['The activity date must be within its period','activityDate'],['Plan changed','changed'],['It is your partner’s turn','turn'],['That action is no longer available','actionUnavailable']];
 export function userError(error,context='action',online=true){
  if(error instanceof FriendlyError)return Object.hasOwn(messages,error.key)?messages[error.key]:messages.action;
+ if(error?.name==='QuotaExceededError'||(error?.name==='SecurityError'&&['save','priority-edit','todo-add','todo-edit','todo-complete','status'].includes(context)))return messages.storage;
  if(!online)return messages.offline;
  const code=String(error?.code??''),status=Number(error?.status??error?.statusCode),raw=typeof error?.message==='string'?error.message:'';
  // Account recovery and registration must not disclose whether an email exists.
@@ -90,7 +91,6 @@ export function userError(error,context='action',online=true){
  if(Object.hasOwn(exact,raw))return messages[exact[raw]];
  if(raw.startsWith('Reconnect to '))return messages.offline;
  for(const [prefix,key] of domainPrefixes)if(raw.startsWith(prefix))return messages[key];
- if(error?.name==='QuotaExceededError'||(error?.name==='SecurityError'&&['save','priority-edit','todo-add','todo-edit','todo-complete','status'].includes(context)))return messages.storage;
  if(context.startsWith('push')&&(/registration failed|push service error|subscription failed/i.test(raw)||error?.name==='AbortError'))return messages.pushRegistration;
  if(context.startsWith('push')&&error?.name==='NotAllowedError')return messages.pushDenied;
  if(/failed to fetch|networkerror|network request failed|load failed|fetch failed/i.test(raw)||error?.name==='NetworkError')return messages.network;
