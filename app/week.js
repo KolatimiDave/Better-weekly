@@ -78,7 +78,8 @@ export function weekFocus(agenda, tasks, week, userId, now = new Date()) {
 // Habit ticks are recorded per selected week. Today's unchecked habit is
 // still actionable; only earlier dates in Lagos are marked missed.
 export function habitDayStatus(week,index,ticks,now=new Date()) {
-  if(Boolean(ticks & (1 << index)))return 'completed';
   const date=moveDays(week,index),today=lagos.format(now);
+  if(date>today)return 'upcoming';
+  if(Boolean(ticks & (1 << index)))return 'completed';
   return date<today?'missed':date===today?'today':'upcoming';
 }
