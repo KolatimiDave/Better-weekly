@@ -1,6 +1,6 @@
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const workspacePages=new Set(['week','goals','checkins','activity','priority','progress','quarter','wrapped','inbox','settings','workspace-settings','sync']);
-const accountPages=new Set(['home','workspaces','personal','profile','create-workspace','join-workspace','signup','signin','recover','reset']);
+const accountPages=new Set(['home','workspaces','personal','profile','create-workspace','invitations','signup','signin','recover','reset']);
 export function workspaceRoute(workspace,route='week'){
  if(!UUID.test(workspace))throw Error('Invalid workspace');
  if(typeof route!=='string'||!workspacePages.has(route.split('/')[0])||!/^[a-z0-9/-]+$/i.test(route))throw Error('Invalid destination');
@@ -13,6 +13,7 @@ export function parseRoute(hash){
   if(!UUID.test(parts[1]??'')||!workspacePages.has(parts[2])||!/^[a-z0-9/-]+$/i.test(parts.slice(2).join('/')))return {page:'home',workspace:null,invalid:true};
   return {workspace:parts[1],page:parts[2],args:parts.slice(3),route:parts.slice(2).join('/')};
  }
+ if(raw==='join-workspace')return {page:'invitations',workspace:null,args:[],canonical:'#invitations'};
  if(raw==='todos')return {page:'personal',workspace:null,args:[],canonical:'#personal'};
  if(accountPages.has(parts[0])&&parts.length===1)return {page:parts[0],workspace:null,args:[]};
  if(workspacePages.has(parts[0])&&/^[a-z0-9/-]+$/i.test(raw))return {page:parts[0],workspace:null,legacy:true,args:parts.slice(1),route:raw};
