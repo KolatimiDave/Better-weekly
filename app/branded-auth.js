@@ -1,3 +1,4 @@
+import {enhanceFields} from './ui-continuity.js';
 import {createClient} from '@supabase/supabase-js';
 import {readEmailProof,verifyEmailProof} from './branded-auth-model.js';
 
@@ -9,13 +10,14 @@ const status = document.getElementById('auth-status');
 const action = document.getElementById('verify-action');
 const form = document.getElementById('reset-form');
 const submit = form.querySelector('button[type=submit]');
+enhanceFields(form);
 const {VITE_SUPABASE_URL:url,VITE_SUPABASE_PUBLISHABLE_KEY:key} = import.meta.env;
 const client = url && key ? createClient(url,key,{
   auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
 }) : null;
 let recoveryUser = null;
 
-function show(text){status.textContent=text;}
+function show(text){status.textContent=text;status.classList.toggle('auth-error',/invalid|could not|expired|do not match|make sure/i.test(text));}
 function setVisible(element,visible){element.hidden=!visible;element.style.display=visible?'':'none';}
 setVisible(action,false);setVisible(form,false);
 
@@ -46,7 +48,7 @@ action.addEventListener('click',async()=>{
     }
   }catch{
     proof=null;setVisible(action,false);
-    show('This link could not be verified. It may have expired or already been used. Request a fresh email from Better Weekly.');
+    show('This link could not be verified. It may have expired or already been used. Request a fresh verification or password reset email from Better Weekly.');
   }finally{action.disabled=false;}
 });
 
