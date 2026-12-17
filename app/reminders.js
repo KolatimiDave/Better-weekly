@@ -88,7 +88,9 @@ function equalBytes(a,b){return a.length===b.length && a.every((value,index)=>va
 export async function pushStatus(client) {
   const {data:key,error}=await client.rpc('push_application_key');
   const available=!error&&typeof key==='string'&&key.length>0;
-  if(!available||!('Notification' in window)||Notification.permission!=='granted'||!navigator.serviceWorker) return {available,connected:false};
+  if(!available)return {available:false,connected:false,reason:error?'Could not check the notification service. Try again when online.':'Push service is not configured.'};
+  if(!('Notification' in window)||!('PushManager' in window)||!navigator.serviceWorker)return {available:false,connected:false,reason:'This browser does not support push notifications. Try a supported browser or installed app.'};
+  if(Notification.permission!=='granted')return {available,connected:false};
   const worker=await navigator.serviceWorker.getRegistration();
   const subscription=await worker?.pushManager.getSubscription();
   if(!subscription)return {available,connected:false};
@@ -101,4 +103,9 @@ export async function testPush(client) {
   if(!subscription||Notification.permission!=='granted')throw new Error('Enable push notifications first.');
   const {error}=await client.rpc('test_phone_push',{device_endpoint:subscription.endpoint});
   if(error)throw new Error('Unable to queue a test. Wait a minute and try again.');
+}
+
+export async function pushTestStatus(client){
+ const worker=await navigator.serviceWorker?.getRegistration();const subscription=await worker?.pushManager?.getSubscription();if(!subscription)return null;
+ const {data,error}=await client.rpc('push_test_status',{device_endpoint:subscription.endpoint});if(error)throw error;return data;
 }
