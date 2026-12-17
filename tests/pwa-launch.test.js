@@ -58,6 +58,9 @@ test('Launch assets preserve icon and use an independent two-second intro',async
   assert.match(html,/#app\{animation:launch-reveal 2s step-end both!important/);
   assert.match(html,/class="launch-wait" role="status"/);
   assert.match(main,/syncGuideAfterLaunch/);
+  assert.ok(html.includes("!matchMedia('(prefers-reduced-motion: reduce)').matches"));
+  assert.match(html,/overlay\.remove\(\)/);
+  assert.match(html,/html\.bw-intro #launch-overlay\{display:grid/);
   assert.doesNotMatch(main,/drawLoading\(|installedLaunch/);
   assert.doesNotMatch(main,/launchReady|setTimeout\(resolve, 950\)/);
   assert.equal(manifest.icons[0].src,'/app-icon-192.png');
