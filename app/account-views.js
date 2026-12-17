@@ -6,10 +6,11 @@ const field=(title,html)=>'<label>'+esc(title)+html+'</label>';
 const form=(mode,html,title)=>'<form data-form="'+mode+'">'+html+'<button class="btn" type="submit">'+esc(title)+'</button></form>';
 const card=(title,html)=>'<section class="panel"><h2>'+esc(title)+'</h2>'+html+'</section>';
 const emailInput='<input name="email" type="email" autocomplete="email" required maxlength="254">';
-const codeInput='<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" pattern="[A-Za-z]{2}-[0-9]{4}" placeholder="OD-1839" maxlength="7" required>';
+const invitationCount=state=>(state.invitations??[]).length;
+const invitationLabel=state=>'Invitations'+(invitationCount(state)?' ('+invitationCount(state)+')':'');
 export function accountShell(state,content){
  const route=location.hash.slice(1),nav=(href,label,active)=>'<a href="#'+href+'"'+(active?' aria-current="page"':'')+'>'+label+'</a>';
- return '<div class="account-layout"><header class="account-header"><a class="brand" href="#home"><span class="mark" aria-hidden="true"></span>Better Weekly</a><nav aria-label="Account navigation">'+nav('home','Workspaces',!['personal','profile'].includes(route))+nav('personal','To-do',route==='personal')+nav('profile','Profile',route==='profile')+'</nav><div class="account-header-actions">'+btn('Install app','data-install-app','text install-app')+btn('Sign out','data-action="signout"','text')+'</div></header><main id="content" class="account-content" tabindex="-1"><div id="live-banners"></div>'+content+'</main></div>';
+ return '<div class="account-layout"><header class="account-header"><a class="brand" href="#home"><span class="mark" aria-hidden="true"></span>Better Weekly</a><nav aria-label="Account navigation">'+nav('home','Workspaces',!['personal','profile','invitations'].includes(route))+nav('invitations',invitationLabel(state),route==='invitations')+nav('personal','To-do',route==='personal')+nav('profile','Profile',route==='profile')+'</nav><div class="account-header-actions">'+btn('Install app','data-install-app','text install-app')+btn('Sign out','data-action="signout"','text')+'</div></header><main id="content" class="account-content" tabindex="-1"><div id="live-banners"></div>'+content+'</main></div>';
 }
 export function accountHome(state){
  const workspaces=state.workspaces??[],profile=state.personal?.profile;
@@ -21,23 +22,28 @@ export function accountHome(state){
  const active=workspaces.filter(w=>!w.archived_at&&!w.ended_at);
  const count=(state.personal?.todos??[]).filter(t=>!t.completed_at).length;
  return '<div class="directory"><header class="directory-heading"><div><h1>Your accountability</h1><p class="caption">'+(profile?.display_name?'Welcome, '+esc(profile.display_name)+'. ':'')+'Choose a workspace to get started.</p></div><a class="personal-shortcut" href="#personal">Personal to-do <span>'+count+' open</span><span aria-hidden="true">›</span></a></header>'+
- (state.inviteReceipt?invitationReceipt(state.inviteReceipt):'')+
- '<section class="account-workspaces"><div class="directory-section-head"><h2>Your workspaces'+(active.length?' <span class="workspace-count">'+active.length+'</span>':'')+'</h2><div class="directory-actions"><a class="btn quiet" href="#join-workspace">Join a workspace</a><a class="btn" href="#create-workspace">Create a workspace</a></div></div>'+
- (cards?'<div class="workspace-tiles">'+cards+'</div>':'<div class="account-empty directory-empty"><span class="workspace-letter" aria-hidden="true">+</span><div><strong>No workspaces yet</strong><p class="caption">Create a space for a partner, or join with an invitation code.</p></div></div>')+'</section>'+
+ '<section class="account-workspaces"><div class="directory-section-head"><h2>Your workspaces'+(active.length?' <span class="workspace-count">'+active.length+'</span>':'')+'</h2><div class="directory-actions"><a class="btn quiet" href="#invitations">'+invitationLabel(state)+'</a><a class="btn" href="#create-workspace">Create a workspace</a></div></div>'+
+ (cards?'<div class="workspace-tiles">'+cards+'</div>':'<div class="account-empty directory-empty"><span class="workspace-letter" aria-hidden="true">+</span><div><strong>No workspaces yet</strong><p class="caption">Create a workspace for yourself, then invite an accountability partner when you’re ready.</p></div></div>')+'</section>'+
  (archived?'<details class="directory-history"><summary>Archived workspaces</summary><div class="workspace-tiles">'+archived+'</div></details>':'')+
  (ended?'<details class="directory-history"><summary>Ended relationships</summary><div class="workspace-tiles">'+ended+'</div></details>':'')+'</div>';
 }
 function invitationReceipt(receipt){
- return '<section class="panel invitation-receipt"><h2>Your invitation code</h2><p class="caption">Share only with the intended recipient. Single use · expires after seven days. The code won’t be shown again after you leave.</p><div class="invite-code" aria-label="Invitation code">'+esc(receipt.code)+'</div><div class="actions">'+btn('Copy code','data-action="invite-copy"','quiet')+btn('Share invitation','data-action="invite-share"')+btn('Email invitation','data-action="invite-email"','quiet')+'</div><a class="btn text receipt-open" href="'+workspaceRoute(receipt.workspaceId)+'">Open workspace <span aria-hidden="true">›</span></a></section>';
+ return '<section class="panel invitation-receipt"><h2>Your invitation link</h2><p class="caption">Anyone with this link can request to join using a verified account. Only the first successful acceptance fills the partner slot. Expires after seven days. Copy it before leaving this screen.</p><input class="invite-link-value" aria-label="Invitation link" readonly value="'+esc(receipt.link)+'"><div class="actions">'+btn('Copy link','data-action="invite-copy"','quiet')+btn('Share link','data-action="invite-share"')+'</div></section>';
 }
-export function workspaceFlow(state,mode){
- const back='<a class="flow-back" href="#home"><span aria-hidden="true">←</span> All workspaces</a>';
- const create=mode==='create-workspace';
- const receipt=create?state.inviteReceipt:null;
- if(receipt)return '<div class="workspace-flow">'+back+'<header class="flow-heading"><h1>Workspace created</h1><p class="caption">Invite your partner to join.</p></header>'+invitationReceipt(receipt)+'</div>';
- const body=create?card('Create workspace','<p class="caption">Name your shared space and enter your partner’s email. We’ll generate a single-use invitation code.</p>'+form('workspace-create',field('Workspace name','<input name="label" required maxlength="80" placeholder="Career growth">')+field('Partner email',emailInput),'Create & generate code')):
- card('Join workspace',state.joinPreview?'<div class="join-preview"><p class="caption">Invitation from</p><strong>'+esc(state.joinPreview.inviter_name)+'</strong><h3>'+esc(state.joinPreview.label)+'</h3><p class="caption">Only records in this workspace will be shared.</p></div>'+form('workspace-join','','Confirm and join')+btn('Use a different code','data-action="join-cancel"','text'):('<p class="caption">Enter the code your accountability partner shared with you. You’ll review the invitation before joining.</p>'+form('workspace-preview',field('Invitation code',codeInput),'Preview invitation')));
- return '<div class="workspace-flow">'+back+body+'</div>';
+export function workspaceFlow(state){
+ return '<div class="workspace-flow"><a class="flow-back" href="#home"><span aria-hidden="true">←</span> All workspaces</a>'+card('Create workspace','<p class="caption">Start with a workspace name. Invite a partner now or later from workspace settings.</p>'+form('workspace-create',field('Workspace name','<input name="label" required maxlength="80" placeholder="Career growth">'),'Create workspace'))+'</div>';
+}
+function inviteDate(value){const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Africa/Lagos'}):'';}
+export function invitationsView(state){
+ const invites=state.invitations??[];
+ const list=invites.map(i=>'<section class="panel incoming-invite"><p class="invitation-kicker">'+(i.kind==='link'?'Shared invitation link':'Email invitation')+'</p><h2>'+esc(i.label)+'</h2><p><strong>'+esc(i.inviter_name)+'</strong> invited you to be their accountability partner.</p><p class="caption">Expires '+esc(inviteDate(i.expires_at))+'. Only records in this workspace will be shared.</p><div class="actions">'+btn('Accept invitation','data-action="invite-respond" data-id="'+esc(i.id)+'" data-value="accept"')+btn(i.kind==='link'?'Dismiss link':'Decline','data-action="invite-respond" data-id="'+esc(i.id)+'" data-value="decline"','quiet')+'</div></section>').join('');
+ return '<div class="workspace-flow invitations-view"><a class="flow-back" href="#home"><span aria-hidden="true">←</span> All workspaces</a><header class="flow-heading"><h1>Invitations</h1><p class="caption">Accept or decline invitations from your accountability partners.</p></header>'+
+ (state.linkInvalid?'<section class="panel"><h2>Invitation unavailable</h2><p class="caption">This link may be expired, revoked, already used or unavailable to your account. Ask the sender for a new link.</p></section>':'')+
+ (list||'<section class="panel"><h2>No pending invitations</h2><p class="caption">When someone invites your verified email, it will appear here automatically.</p></section>')+'</div>';
+}
+export function invitationBanner(state){
+ const count=invitationCount(state);
+ return count?'<aside class="invitation-banner" role="status"><div><strong>'+ (count===1?'You have a workspace invitation':'You have '+count+' workspace invitations')+'</strong><p class="caption">Review and respond when you’re ready.</p></div><a class="btn quiet" href="#invitations">View invitations</a></aside>':'';
 }
 const gearIcon='<svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m9.5 3-.6 2.1-1.6.9-2.1-.5-2.5 4.3 1.5 1.5v1.9l-1.5 1.5 2.5 4.3 2.1-.5 1.6.9.6 2.1h5l.6-2.1 1.6-.9 2.1.5 2.5-4.3-1.5-1.5v-1.9l1.5-1.5-2.5-4.3-2.1.5-1.6-.9-.6-2.1Z"/></svg>';
 const workspaceGear=w=>'<a class="workspace-gear" href="'+workspaceRoute(w.id,'workspace-settings')+'" aria-label="Manage '+esc(w.label)+'" title="Manage '+esc(w.label)+'">'+gearIcon+'</a>';
@@ -45,7 +51,7 @@ function workspacePicker(state){
  const available=(state.workspaces??[]).filter(w=>!w.ended_at&&!w.archived_at);
  const selected=available.find(w=>w.id===state.workspaceId);
  const links=available.map(w=>'<div class="picker-row"><a class="workspace-option" href="'+workspaceRoute(w.id)+'"'+(w.id===state.workspaceId?' aria-current="true"':'')+'><span class="picker-avatar" aria-hidden="true">'+esc((w.label||'W').slice(0,1).toUpperCase())+'</span><span class="picker-name"><strong>'+esc(w.label)+'</strong><small>'+esc(w.partner_name|| (w.invite_pending?'Invitation pending':'Waiting for partner'))+'</small></span>'+(w.id===state.workspaceId?'<span class="picker-check" aria-label="Current workspace">✓</span>':'')+'</a>'+workspaceGear(w)+'</div>').join('');
- return '<details class="workspace-picker"><summary aria-label="Workspaces — current: '+esc(selected?.label??'Workspace')+'" title="'+esc(selected?.label??'Workspace')+'"><span class="picker-trigger-copy"><small>Workspaces</small><strong class="active-workspace-name">'+esc(selected?.label??'Workspace')+'</strong></span><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="workspace-menu"><a class="picker-directory" href="#home">All workspaces <span aria-hidden="true">›</span></a><div class="picker-list">'+(links||'<p class="caption picker-empty">No available workspaces</p>')+'</div><div class="picker-actions"><a href="#join-workspace"><span aria-hidden="true">↗</span> Join a workspace</a><a href="#create-workspace"><span aria-hidden="true">+</span> Create a workspace</a></div></div></details>';
+ return '<details class="workspace-picker"><summary aria-label="Workspaces — current: '+esc(selected?.label??'Workspace')+'" title="'+esc(selected?.label??'Workspace')+'"><span class="picker-trigger-copy"><small>Workspaces</small><strong class="active-workspace-name">'+esc(selected?.label??'Workspace')+'</strong></span><svg class="picker-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="workspace-menu"><a class="picker-directory" href="#home">All workspaces <span aria-hidden="true">›</span></a><div class="picker-list">'+(links||'<p class="caption picker-empty">No available workspaces</p>')+'</div><div class="picker-actions"><a href="#invitations"><span aria-hidden="true">↗</span> '+invitationLabel(state)+'</a><a href="#create-workspace"><span aria-hidden="true">+</span> Create a workspace</a></div></div></details>';
 }
 export function workspaceSettings(state){
  const w=(state.workspaces??[]).find(w=>w.id===state.workspaceId&&!w.archived_at&&!w.ended_at);
@@ -53,9 +59,14 @@ export function workspaceSettings(state){
  const hidden='<input type="hidden" name="workspace" value="'+esc(w.id)+'">';
  const manage=(op,label,style='text')=>btn(label,'data-action="workspace-manage" data-id="'+esc(w.id)+'" data-value="'+op+'"',style);
  const receipt=state.inviteReceipt?.workspaceId===w.id?invitationReceipt(state.inviteReceipt):'';
+ const outgoing=(state.outgoing??[]).find(i=>i.workspace_id===w.id);
+ const pending=outgoing?.status==='pending';
+ const status=outgoing?'<p class="invite-status"><strong>'+esc(outgoing.status[0].toUpperCase()+outgoing.status.slice(1))+'</strong> · '+esc(outgoing.kind==='email'?outgoing.email:'Shared link')+(pending?' · Expires '+esc(inviteDate(outgoing.expires_at)):'')+'</p>':'';
+ const emailDelivery=outgoing?.kind==='email'&&pending?'<p class="caption">'+(outgoing.email_status==='accepted'?'Email accepted by the delivery provider.':outgoing.email_status==='failed'?'Email delivery failed. The invitation remains available in the recipient’s account.':'The invitation can be discovered by the recipient’s verified account.')+'</p>':'';
+ const invites=card('Invite your partner',status+emailDelivery+'<p class="caption">Invite by email or share a single-use link. Creating a new invitation replaces any outstanding invitation.</p>'+form('invite-email-v3',hidden+field('Partner email',emailInput),'Send invitation')+'<div class="invite-link-actions">'+btn('Generate invitation link','data-action="invite-link-v3" data-id="'+esc(w.id)+'"','quiet')+(pending||w.invite_pending?btn('Revoke invitation','data-action="invite-revoke" data-id="'+esc(w.id)+'"','text danger'):'')+'</div>');
  return '<div class="workspace-management"><a class="flow-back" href="'+workspaceRoute(w.id)+'"><span aria-hidden="true">←</span> Back to workspace</a><header class="heading"><h1>Workspace settings</h1><p class="caption">'+esc(w.label)+'</p></header>'+
  '<section class="panel"><h2>Workspace details</h2><p class="caption">Accountability partner</p><p class="management-partner"><strong>'+esc(w.partner_name|| (w.invite_pending?'Invitation pending':'Waiting for partner'))+'</strong></p>'+form('workspace-rename',hidden+field('Workspace name','<input name="label" maxlength="80" required value="'+esc(w.label)+'">'),'Save name')+'</section>'+
- (!w.partner_name&&w.position===1?card('Partner invitation','<p class="caption">A new code replaces the previous unused invitation. It is single use and expires after seven days.</p>'+form('invite-rotate',hidden+field('Partner email',emailInput),'Generate new code')+(w.invite_pending?btn('Revoke unused invitation','data-action="invite-revoke" data-id="'+esc(w.id)+'"','text danger'):'') ): '')+receipt+
+ (!w.partner_name&&w.position===1?invites:'')+receipt+
  card('Preferences','<p class="caption">Manage reminders, check-in schedules, notifications and calendar settings for this workspace.</p><a class="btn quiet" href="'+workspaceRoute(w.id,'settings')+'">Schedule and notifications <span aria-hidden="true">›</span></a>')+
  card('Archive workspace','<p class="caption">Hide this workspace from your list and pause your notifications. Your partner can continue using it.</p>'+manage('archive','Archive for me','quiet'))+
  '<section class="panel management-danger"><h2>Danger zone</h2><p class="caption">Ending the relationship removes access to shared records for both members. Existing records are retained securely.</p><div class="actions">'+manage('end','End relationship','text danger')+(w.partner_name?manage('block','End and block partner','text danger'):'')+'</div></section></div>';
@@ -80,7 +91,7 @@ export function scopeWorkspaceLinks(root,workspace,state){
   const href=anchor.getAttribute('href'),route=href.slice(1);
   if(anchor.classList.contains('brand')){anchor.href='#home';continue;}
   if(route==='todos'){anchor.href='#personal';continue;}
-  if(['home','workspaces','personal','profile','create-workspace','join-workspace','signup','signin','recover','reset'].includes(route))continue;
+  if(['home','workspaces','personal','profile','create-workspace','invitations','join-workspace','signup','signin','recover','reset'].includes(route))continue;
   try{anchor.href=workspaceRoute(workspace,route);}catch{}
  }
  const header=root.querySelector('.topbar');
