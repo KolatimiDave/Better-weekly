@@ -76,7 +76,8 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     '</div></details></header><main id="content" tabindex="-1"><div id="live-banners"></div>' + content + '</main></div></div>';
 }
 
-const weekRefresh='<button type="button" class="btn text week-refresh" data-action="refresh" aria-label="Refresh week" title="Refresh week"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 7a7 7 0 0 1 11.5-1L20 9M4 15l2.3 3A7 7 0 0 0 17.8 17"/></svg></button>';
+const refreshIcon=(label='Refresh week')=>'<button type="button" class="btn text week-refresh" data-action="refresh" aria-label="'+escape(label)+'" title="'+escape(label)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 7a7 7 0 0 1 11.5-1L20 9M4 15l2.3 3A7 7 0 0 0 17.8 17"/></svg></button>';
+const refreshHeading=(title,subtitle,label)=>'<header class="heading week-heading"><div class="week-heading-row"><h1>'+title+'</h1>'+refreshIcon(label)+'</div>'+caption(subtitle)+'</header>';
 function weekControls(showRefresh=true) {
   return '<div class="week-controls'+(showRefresh?'':' week-navigation')+'"'+(showRefresh?'':' role="group" aria-label="Choose week"')+'>' +
     button('‹ Previous', 'data-action="week" data-value="-1" aria-label="Previous week"', 'text') +
@@ -141,7 +142,7 @@ export function weekPage(state) {
   const schedule = '<details class="panel week-disclosure"><summary><span>Weekly schedule</span><span aria-hidden="true" class="disclosure-arrow">›</span></summary>'+
     '<nav aria-label="Weekly schedule">'+agenda.map(item=>'<a class="agenda-link" href="#checkins/'+state.week+'/'+item.kind+'"><span><strong>'+
       escape(checkinKinds[item.kind])+'</strong>'+caption(formatDate(item.date))+'</span>'+badge(item.status,item.complete?'green':item.status==='Overdue'?'warm':'')+'</a>').join('')+'</nav></details>';
-  return '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+weekRefresh+'</div>'+caption(weekLabel(state.week))+'</header>' + weekControls(false) + focusCard +
+  return '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+refreshIcon()+'</div>'+caption(weekLabel(state.week))+'</header>' + weekControls(false) + focusCard +
     '<div class="week-layout"><section class="panel priority-panel" id="weekly-priorities"><h2>Priorities</h2>' + tabs +
     (visible.length ? '<p class="caption priority-count">'+visible.filter(item=>item.status==='done').length+' of '+visible.length+' complete'+(showOwn&&own.length===3?' · 3 slots used':'')+'</p>' : '') +
     taskList(state,ordered) + (showOwn ? add : '') +
@@ -209,7 +210,7 @@ export function checkins(state) {
   const dates = form('schedule',hidden('kind',kind) + field('Move this week only',
     '<input type="date" name="date" min="' + state.week + '" max="' + moveDays(state.week,6) +
     '" value="' + checkinDate(state,kind) + '" required>'),'Save date');
-  return heading('Check-ins', weekLabel(state.week)) + weekControls() + '<div class="split">' +
+  return refreshHeading('Check-ins',weekLabel(state.week),'Refresh check-ins') + weekControls(false) + '<div class="split">' +
     panel('Your check-in', form('checkin', fields, 'Save check-in')) +
     panel('Saved check-ins', listCheckins(state)) + panel('Weekly discussion',handoff +
       (kind === 'sunday' ? link('Plan the next week','week/' + moveWeek(state.week,1),'text') : '') +
@@ -240,7 +241,7 @@ export function progress(state) {
   const metric = '<div class="review-metrics"><div><p class="metric">'+(current.count?current.complete+' of '+current.count:'No data recorded')+'</p>'+caption('Priorities completed')+'</div>'+
     '<div><p class="metric">'+moved+'</p>'+caption('Moved to next week')+'</div></div>';
   const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker||'No details added')+'</a>').join('')||caption('No open blockers in this view.');
-  return heading('Progress and blockers',weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() +
+  return refreshHeading('Progress and blockers',weekLabel(state.week),'Refresh progress and blockers') + reviewNav(state,'progress') + scopes + weekControls(false) +
     '<section class="panel review-overview"><div class="row"><h2>This week</h2>'+badge(labels[scope])+'</div>'+metric+'</section>'+
     '<div class="split review-grid"><section class="panel"><h2>Blockers</h2><h3>Open blockers</h3>'+open+'<h3>Recurring blockers</h3>'+blockers({...state,scope})+'</section>'+
     panel('Weekly follow-through',caption('Up to four weeks of recorded priorities. Dropped priorities are excluded.')+history)+'</div>';
@@ -411,7 +412,7 @@ export function quarter(state) {
   const blocked=open.filter(item=>item.status==='blocked');
   const pager='<nav class="week-controls" aria-label="Choose a quarter">'+
     link('‹ Previous quarter','quarter/'+quarterStart(moveDays(period,-1)),'text')+
-    link('Current quarter','quarter/'+quarterStart(lagosWeek()),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
+    link('Current quarter','quarter/'+quarterStart(lagosWeek()),'text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
   const spot='<section class="focus-card" aria-labelledby="quarter-focus-title"><div><p class="eyebrow">Your next step</p><h2 id="quarter-focus-title">'+
     (own?'Your reflection is published':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
     (own?'Your partner can read your reflection. You can revisit it whenever you need to.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
@@ -428,7 +429,7 @@ export function quarter(state) {
       field('Lessons',textArea('lessons',own?.lessons,2000)),'Save review')+'</details>';
   const partnerReview=state.data.reviews.find(item=>item.owner_id!==state.user.id && item.period===period);
   const partnerReflection='<section class="panel"><h2>'+escape(partnerName(state))+'’s reflection</h2>'+(partnerReview?['progress','lessons'].map((key,index)=>'<h3>'+['Progress','Lessons'][index]+'</h3>'+ (partnerReview[key]?'<p class="preserve">'+escape(partnerReview[key])+'</p>':caption('Not recorded.'))).join(''):emptyState('No reflection published yet.','Your partner’s published reflection will appear here automatically.'))+'</section>';
-  return heading('Quarterly review',label)+reviewNav(state,'quarter')+pager+spot+
+  return refreshHeading('Quarterly review',label,'Refresh quarterly review')+reviewNav(state,'quarter')+pager+spot+
     '<section class="panel review-overview"><h2>Your recorded progress</h2>'+count+
     (state.data.quarterPriorities==null?caption('Full quarter history is not available in this cached view. Reconnect to refresh.'):'')+evidence+
     '</section><div class="quarter-stack">'+reflection+partnerReflection+'</div>';
@@ -437,8 +438,8 @@ export function quarter(state) {
 export function wrapped(state) {
   const recap=state.data.wrappedSummary;
   const period=state.reviewPeriod??quarterStart(state.week),label='Q'+Math.ceil(Number(period.slice(5,7))/3)+' '+period.slice(0,4);
-  const pager='<nav class="week-controls" aria-label="Choose a Wrapped quarter">'+link('‹ Previous quarter','wrapped/'+quarterStart(moveDays(period,-1)),'text')+link('Current quarter','wrapped/'+quarterStart(lagosWeek()),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','wrapped/'+nextQuarter(period),'text')+'</nav>';
-  const headingText=heading('Review Wrapped',label)+reviewNav(state,'wrapped')+pager;
+  const pager='<nav class="week-controls" aria-label="Choose a Wrapped quarter">'+link('‹ Previous quarter','wrapped/'+quarterStart(moveDays(period,-1)),'text')+link('Current quarter','wrapped/'+quarterStart(lagosWeek()),'text')+link('Next quarter ›','wrapped/'+nextQuarter(period),'text')+'</nav>';
+  const headingText=refreshHeading('Review Wrapped',label,'Refresh Review Wrapped')+reviewNav(state,'wrapped')+pager;
   if(!recap||recap.period!==period)return headingText+panel('Quarter recap unavailable',caption('Reconnect to load the full recorded quarter. We do not estimate missing history.'));
   if(!recap.has_history)return headingText+panel('Your story starts here',caption('No goals, check-ins, habit records or shared activities have been recorded in this quarter yet.'));
   const own=recap.own,partner=recap.partner;
