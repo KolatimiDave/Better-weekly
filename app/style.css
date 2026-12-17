@@ -41,7 +41,7 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 @media(max-width:350px){.topbar{padding-inline:10px}.mobile-brand{gap:6px;font-size:.86rem}.mobile-brand .mark{width:27px;height:27px}.account-name{max-width:48px}}
 
 .launch-screen {
-  display:grid; place-content:center; justify-items:center; gap:24px; min-height:100vh; min-height:100dvh;
+  display:grid; place-content:center; justify-items:center; gap:18px; min-height:100vh; min-height:100dvh;
   color:#fff;
   background:radial-gradient(ellipse at 50% 45%,#643dc5 0%,#31176f 47%,#1c1139 100%);
   overflow:hidden; position:relative; isolation:isolate;
@@ -67,6 +67,11 @@ form{display:grid;justify-items:start;gap:11px;margin-top:12px}form label{displa
 .launch-wordmark {white-space:nowrap; font-size:clamp(2.25rem,10vw,4.85rem); font-weight:800; letter-spacing:-.075em; line-height:1.05}
 .launch-wordmark span {display:inline-block; animation:launch-type 500ms 220ms cubic-bezier(.15,.8,.22,1) both}
 .launch-wordmark span:last-child {color:#e6d0ff; animation-delay:315ms}
+.launch-tagline{color:#e6d0ff;font-size:clamp(.84rem,3.6vw,1rem);letter-spacing:.065em;text-align:center;margin:0;animation:launch-type 420ms 360ms ease-out both}
+.launch-progress{width:86px;height:3px;border-radius:99px;overflow:hidden;background:#fff3;margin-top:14px}
+.launch-progress i{display:block;width:40%;height:100%;border-radius:inherit;background:#f5eaff;animation:launch-travel 1050ms ease-in-out infinite}
+@keyframes launch-travel{from{transform:translateX(-110%)}to{transform:translateX(365%)}}
+@media(prefers-reduced-motion:reduce){.launch-progress i{animation:none!important;width:100%;opacity:.65}}
 @keyframes launch-orbit {
   from {opacity:0; transform:translateX(var(--orbit-shift)) scale(.55) rotate(var(--orbit-tilt)) scaleY(.72)}
   58% {opacity:1; filter:drop-shadow(0 0 12px #e1baff)}
