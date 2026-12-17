@@ -8,7 +8,7 @@ const mini=(name,desc,icon)=>'<div class="guide-mini"><span class="guide-mini-ic
 const button=(label,action,style='quiet')=>'<button type="button" class="btn '+style+'" data-guide="'+action+'">'+label+'</button>';
 export function guideBody(step,ctx){
  const workspace=ctx.workspace;
- if(step===0)return '<p>Better Weekly helps you stay accountable with someone you trust. A workspace is a private space for you and one accountability partner.</p><div class="guide-preview">'+mini('Workspaces','Choose or switch between your relationships.','▦')+mini('Invitations','Accept an invitation or invite someone by email or a one-use link.','↗')+'</div><p class="caption">Each workspace has its own shared goals, weekly priorities and reviews. You can start one on your own.</p>';
+ if(step===0)return '<p>Better Weekly helps you stay accountable with someone you trust. A workspace is a private space for you and one accountability partner.</p><div class="guide-preview">'+mini('Workspaces','Choose or switch between your relationships.','▦')+mini('Invitations','Accept an invitation or invite someone by email or a one-use link.','↗')+'</div><p class="caption">Goals, weekly priorities and reviews belong to that relationship. You manage your own goals and your partner can see them. You can start a workspace on your own.</p>';
  if(step===1)return '<p>Keep everyday tasks in one private list, wherever you are in the app.</p><div class="guide-preview">'+mini('To-do','Add tasks, tick them off and find completed tasks in your history.','✓')+'<div class="guide-private">Only you can see this list.</div></div><p class="caption">Your personal to-do list follows your account across every workspace. Weekly priorities, on the other hand, belong to the selected workspace and are visible to your partner.</p>';
  if(step===2)return '<p>Use the main navigation to move between planning, action and reflection.</p><div class="guide-preview guide-rhythm">'+mini('Goals','Set annual goals, break them into monthly goals, then select up to three weekly priorities.','◎')+mini('Week','See your next step, priorities, daily habit, shared activity and Quick nudge.','▤')+mini('Reviews','Check progress, review blockers and reflect on the quarter.','▥')+mini('Inbox','Receive reminders, updates and notes from your partner.','✉')+'</div><p class="caption"><strong>Weekly check-ins:</strong> Wednesday — progress; Friday — review and next steps; Sunday — reflection. Open the Week page to follow the next step.</p>';
  if(!workspace)return '<p>Reminder preferences belong to each workspace, so choose or create one before setting them up.</p><div class="guide-preview">'+mini('Continue when ready','Open a workspace or accept your partner’s invitation. This guide will pick up here.','→')+'</div>';
@@ -38,7 +38,7 @@ export function createOnboarding({context,savePreferences,enablePush,checkPush,r
    const seq=++sequence;checkPush().then(result=>{if(!dialog.open||seq!==sequence||step!==4||owner!==context().user?.id||working)return;const box=dialog.querySelector('.guide-push-state'),next=dialog.querySelector('[data-guide=next]');if(result.connected){box.textContent='Notifications are already enabled on this device.';next.textContent='Finish';next.dataset.guide='finish';}else if(!result.available){box.textContent=result.reason||'Push is unavailable on this device. You can finish now and enable it later.';}}).catch(()=>{});
   }
  }
- function close(){sequence++;clearHighlight();if(dialog.open)dialog.close();if(opener?.isConnected)opener.focus({preventScroll:true});opener=null;onClose();}
+ function close(){sequence++;working=false;clearHighlight();if(dialog.open)dialog.close();if(opener?.isConnected)opener.focus({preventScroll:true});opener=null;onClose();}
  function open(ctx,start,isManual=false){owner=ctx.user.id;step=start;manual=isManual;origin=ctx.route;workspaceId=ctx.workspace?.id??null;opener=document.activeElement;render();dialog.showModal();dialog.querySelector('#guide-title').focus({preventScroll:true});}
  async function finish(){
   const id=owner;write(id,'done');close();try{await recordComplete(id);}catch{/* Local completion still prevents repeated welcome prompts on this device. */}
@@ -47,7 +47,7 @@ export function createOnboarding({context,savePreferences,enablePush,checkPush,r
  function sync(){
   const ctx=context(),id=ctx.user?.id;
   if(dialog.open){if(id!==owner||!ctx.eligible||ctx.route!==origin||(ctx.workspace?.id??null)!==workspaceId){close();return;}mark(ctx);return;}
-  if(!id||!ctx.eligible||!ctx.auto||ctx.pendingInvitations)return;
+  if(!id||!ctx.eligible||!ctx.auto||(!ctx.workspace&&ctx.pendingInvitations))return;
   const stored=read(id);if(stored==='done'||(ctx.user.user_metadata?.[GUIDE_VERSION]==='done'&&stored<3))return;
   if(stored>=3&&!ctx.workspace)return;
   open(ctx,stored);
@@ -66,11 +66,11 @@ export function createOnboarding({context,savePreferences,enablePush,checkPush,r
   if(step<3){advance();return;}
   if(!ctx.workspace){write(id,step);close();location.hash=ctx.pendingInvitations?'#invitations':ctx.hasWorkspaces?'#home':'#create-workspace';return;}
   if(step===3){const form=dialog.querySelector('form');if(!form.reportValidity())return;const values=new FormData(form);buttonsBusy(true);feedback('Saving reminder preferences…');
-   try{await savePreferences({reminder_time:String(values.get('reminder_time')),channels:values.getAll('channels')},id,space);if(!dialog.open||context().user?.id!==id)return;buttonsBusy(false);advance();}
+   try{await savePreferences({reminder_time:String(values.get('reminder_time')),channels:values.getAll('channels')},id,space);if(!dialog.open||context().user?.id!==id||context().workspace?.id!==space)return;buttonsBusy(false);advance();}
    catch{buttonsBusy(false);feedback('Couldn’t save your preferences. Try again, or skip this step.',true);}return;
   }
   buttonsBusy(true);feedback('Waiting for notification permission…');
-  try{await enablePush(id,space);buttonsBusy(false);if(dialog.open&&context().user?.id===id)await finish();}
+  try{await enablePush(id,space);buttonsBusy(false);if(dialog.open&&context().user?.id===id&&context().workspace?.id===space)await finish();}
   catch(error){buttonsBusy(false);feedback(error?.message||'Could not enable notifications. You can finish and try again in Settings.',true);}
  });
  return {sync,start};
