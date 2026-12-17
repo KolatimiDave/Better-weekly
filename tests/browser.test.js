@@ -266,11 +266,11 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   await progressTabs.waitFor();
   assert.equal(await progressTabs.getByRole('button').count(), 2);
   assert.equal(await progressTabs.getByRole('button',{name:'Together',exact:true}).count(),0);
-  await section(sam,'This week').getByText('0 of 0',{exact:true}).waitFor();
+  await section(sam,'This week').getByText('No data recorded',{exact:true}).waitFor();
   await progressTabs.getByRole('button', { name: 'Alex', exact:true }).click();
   await section(sam,'This week').getByText('1 of 1', { exact: true }).waitFor();
   await progressTabs.getByRole('button',{name:'You',exact:true}).click();
-  await section(sam,'This week').getByText('0 of 0',{exact:true}).waitFor();
+  await section(sam,'This week').getByText('No data recorded',{exact:true}).waitFor();
   assert.equal(await sam.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
 
