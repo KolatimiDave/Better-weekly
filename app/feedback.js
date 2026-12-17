@@ -7,7 +7,7 @@ export function feedbackAnchor(element){
   return {form:form?formKey(form):null,panel:titleOf(panel),action:element?.dataset.action??null};
 }
 export function createFeedback(root,node){
-  let target=null,value='',failed=false,timeout;
+  let target=null,value='',failed=false,severity='success',timeout;
   function detach(){document.body.append(node);}
   function place(){
     if(!value)return;
@@ -17,15 +17,15 @@ export function createFeedback(root,node){
     // Refreshing a view can close its composer. Never hide feedback inside a
     // collapsed disclosure; use the visible floating status instead.
     if(anchor?.closest('details:not([open])'))anchor=null;
-    node.className=(anchor?'feedback-inline':'feedback-floating')+(failed?' error':' success');
+    node.className=(anchor?'feedback-inline':'feedback-floating')+' '+severity;
     if(anchor)anchor.append(node);else detach();
   }
-  function show(text='',error=false){
+  function show(text='',error=false,tone=null){
     clearTimeout(timeout);
-    value=text;failed=error;
+    value=text;failed=error;severity=error?'error':tone??'success';node.setAttribute('role',error?'alert':'status');node.setAttribute('aria-live',error?'assertive':'polite');
     node.replaceChildren();
     if(!text){detach();node.className='';target=null;return;}
-    const mark=document.createElement('span');mark.className='feedback-mark';mark.setAttribute('aria-hidden','true');mark.textContent=error?'!':'✓';
+    const mark=document.createElement('span');mark.className='feedback-mark';mark.setAttribute('aria-hidden','true');mark.textContent=error?'!':severity==='pending'?'…':severity==='warning'?'!':'✓';
     const label=document.createElement('span');label.className='feedback-text';label.textContent=text;
     const close=document.createElement('button');close.type='button';close.className='feedback-close';close.setAttribute('aria-label','Dismiss message');close.textContent='×';
     close.addEventListener('click',()=>show(''));
@@ -48,5 +48,5 @@ export function disclosureKeys(root){
     return {el,key:el.id||((form?formKey(form):summary)+'|'+titleOf(el.closest('.panel'))),index};
   });
 }
-export function captureDisclosures(root){return new Set(disclosureKeys(root).filter(x=>x.el.open).map(x=>x.key));}
-export function restoreDisclosures(root,keys){for(const {el,key} of disclosureKeys(root))if(keys.has(key))el.open=true;}
+export function captureDisclosures(root){return new Set(disclosureKeys(root).map(x=>x.el.open?x.key:'closed:'+x.key));}
+export function restoreDisclosures(root,keys){for(const {el,key} of disclosureKeys(root))if(keys.has(key))el.open=true;else if(keys.has('closed:'+key))el.open=false;}
