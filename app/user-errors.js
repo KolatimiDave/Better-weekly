@@ -64,7 +64,7 @@ const messages=Object.freeze({
 class FriendlyError extends Error {constructor(key){super(Object.hasOwn(messages,key)?messages[key]:messages.action);this.key=key;}}
 export const friendlyError=key=>new FriendlyError(key);
 const codes=Object.freeze({
- invalid_invite:'invite',already_connected:'connected',verification_required:'verify',reauthentication_required:'session',invalid_input:'invalid',legacy_invitation:'legacy',unavailable:'unavailable',retry:'conflict',rate_limited:'rate',over_request_rate_limit:'rate',over_email_send_rate_limit:'rate',over_sms_send_rate_limit:'rate',email_not_confirmed:'verify',invalid_credentials:'credentials',weak_password:'weak',otp_expired:'recovery',session_not_found:'session',refresh_token_not_found:'session',PGRST301:'session',PGRST303:'session',42501:'denied',23505:'conflict',23503:'unavailable',23514:'invalid',22007:'invalid',22P02:'invalid',PGRST116:'unavailable'
+ invalid_invite:'invite',already_connected:'connected',verification_required:'verify',reauthentication_required:'session',invalid_input:'invalid',legacy_invitation:'legacy',unavailable:'unavailable',retry:'conflict',rate_limited:'rate',over_request_rate_limit:'rate',over_email_send_rate_limit:'rate',over_sms_send_rate_limit:'rate',email_not_confirmed:'verify',invalid_credentials:'credentials',weak_password:'weak',otp_expired:'recovery',session_not_found:'session',refresh_token_not_found:'session',PGRST301:'session',PGRST303:'session',42501:'denied',23505:'conflict',23503:'unavailable',23514:'invalid',22007:'invalid','22P02':'invalid',PGRST116:'unavailable'
 });
 const exact=Object.freeze({
  'New passwords do not match.':'mismatch','Current password could not be verified.':'password','Type DELETE to confirm.':'deleteConfirm',
