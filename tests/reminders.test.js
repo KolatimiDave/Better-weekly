@@ -52,3 +52,27 @@ test('Explicit reminder choices override defaults including disabled reminders',
  assert.deepEqual(preferencesFor({channels:[]},'friday').channels,[]);
  assert.deepEqual(preferencesFor({channels:['in_app','push'],event_reminders:{friday:{channels:['calendar'],time:'08:00'}}},'friday'),{time:'08:00',channels:['calendar']});
 });
+
+
+import {channelNames,currentPush} from '../app/reminders.js';
+import {settings} from '../app/views.js';
+test('Push notification wording is device-neutral across settings and test status',()=>{
+ assert.equal(channelNames.push,'Push notifications');
+ const view=settings({data:{preferences:{}},email:null,calendar:null,pushAvailable:false,pushConnected:false});
+ assert.match(view,/Push notifications/);
+ assert.doesNotMatch(view,/Phone notifications|Phone push/);
+ assert.match(view,/Push notifications need an online connection to check availability/);
+ const previousWindow=globalThis.window,previousNotification=globalThis.Notification,previousPushManager=globalThis.PushManager;
+ try{
+  globalThis.window={Notification:true,PushManager:true};
+  globalThis.Notification={permission:'granted'};
+  globalThis.PushManager=function PushManager(){};
+  assert.equal(currentPush(true),'Push notifications are enabled on this device.');
+  globalThis.Notification.permission='default';
+  assert.equal(currentPush(false),'Permission needed on this device');
+ }finally{
+  if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;
+  if(previousNotification===undefined)delete globalThis.Notification;else globalThis.Notification=previousNotification;
+  if(previousPushManager===undefined)delete globalThis.PushManager;else globalThis.PushManager=previousPushManager;
+ }
+});
