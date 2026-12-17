@@ -50,7 +50,7 @@ function beginBusy(){actionFocus=captureFocus(root);busy=true;setBusy(root,true)
 function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;settle();}
 function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root),scroll=window.scrollY;const drafts=captureDirty([...dirty].filter(f=>old.contains(f)));const open=captureDisclosures(old);feedback.detach();old.replaceWith(fresh);dirty=new Set([...dirty].filter(f=>f.isConnected));for(const form of restoreDirty(fresh,drafts))dirty.add(form);restoreDisclosures(fresh,open);enhanceFields(fresh);offlineControls(root,offline());feedback.place();window.scrollTo(0,scroll);restoreFocus(root,focus);if(busy)setBusy(root,true);}
 async function checkEmailStatus(announce=false){const user=state.user?.id,workspace=state.workspaceId;const email=await emailStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.email=email;statusPanel('.settings-email');if(announce)message(email.test_status==='accepted'?'Status checked: accepted by the email provider. Inbox delivery is not confirmed.':email.test_status==='pending'?'Status checked: delivery is pending.':email.test_status==='failed'?'Status checked: delivery failed.':email.ready?'Status checked: no test email yet.':'Email service is unavailable.',email.test_status==='failed'||!email.ready);scheduleEmailCheck();}
-function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>{});else if(page()==='settings')scheduleEmailCheck();},5000);}
+function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>scheduleEmailCheck());else if(page()==='settings')scheduleEmailCheck();},5000);}
 async function checkPushTest(){const user=state.user?.id,workspace=state.workspaceId;const result=await pushTestStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.pushTest=result;statusPanel('.settings-phone');clearTimeout(pushPoll);if(result?.test_status==='pending'&&!offline())pushPoll=setTimeout(()=>{if(page()==='settings')checkPushTest().catch(()=>{});},5000);}
 async function refreshPermission(){if(!state.user||page()!=='settings'||busy||offline())return;const user=state.user.id,workspace=state.workspaceId;try{const result=await pushStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings'||busy)return;state.pushAvailable=result.available;state.pushConnected=result.connected;state.pushReason=result.reason;statusPanel('.settings-phone');}catch{}}
 async function checkCalendarStatus(){
@@ -58,10 +58,10 @@ async function checkCalendarStatus(){
  const result=await calendarAction(supabase,'status',MULTI?{workspaceId:workspace}:{});
  if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;
  state.calendar=result;
- if(result.error||!result.connected||!calendarRequestedAt||Date.parse(result.lastSync??'')>=calendarRequestedAt||Date.now()-calendarRequestedAt>120000){state.calendarQueued=false;calendarRequestedAt=null;}
+ if(result.error||!result.connected||!calendarRequestedAt||Date.parse(result.lastSync??'')>=calendarRequestedAt||Date.now()-calendarRequestedAt>360000){state.calendarQueued=false;calendarRequestedAt=null;}
  statusPanel('.settings-calendar');scheduleCalendarCheck();
 }
-function scheduleCalendarCheck(){clearTimeout(calendarPoll);if(state.calendarQueued&&page()==='settings'&&!offline())calendarPoll=setTimeout(()=>{if(busy)scheduleCalendarCheck();else checkCalendarStatus().catch(()=>{});},5000);}
+function scheduleCalendarCheck(){clearTimeout(calendarPoll);if(state.calendarQueued&&page()==='settings'&&!offline())calendarPoll=setTimeout(()=>{if(busy)scheduleCalendarCheck();else checkCalendarStatus().catch(()=>scheduleCalendarCheck());},5000);}
 window.addEventListener('focus',refreshPermission);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshPermission();});
 let recoveryOwner=null;
 let applyUpdate=()=>{};
@@ -189,6 +189,7 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
   }catch(error){
     if(version!==requestVersion)return;
     loading=false;
+    refreshProblem=true;
     const expired=error.status===401||['PGRST301','PGRST303','session_not_found'].includes(error.code);
     if(expired){
       clearAccountDrafts(account.id);clearWorkspace(account.id);dirty.clear();
@@ -254,7 +255,7 @@ async function refresh(options={}){
   if(version!==requestVersion||state.user?.id!==account.id)return;
   loading=false;
   if(options.background&&error.code!=='42501'&&error.status!==401&&error.status!==403){livePending=true;banners();return;}
-  if(error.code==='42501'||error.status===401||error.status===403){state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
+  if(error.code==='42501'||error.status===401||error.status===403){refreshProblem=true;state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
   if(state.data&&renderedOwner===account.id&&renderedRoute===location.hash){refreshProblem=true;loading=false;message('Couldn’t refresh. Your current view and unsaved changes are still here. Try again.',true);return;}
   // Online authorization failures never reveal cached workspace content.
   state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
@@ -651,7 +652,7 @@ root.addEventListener('click', async event => {
       state.email={ready:true,test_status:'pending',test_at:new Date().toISOString()};statusPanel('.settings-email');scheduleEmailCheck();
       message('Test email queued to your account address. Check your inbox and spam folder.',false,'pending');
     } else if(action==='email-status'){
-      await checkEmailStatus(true);
+      try{await checkEmailStatus(true);}catch{throw new Error('Could not check email delivery status. Your preferences are unchanged. Try again.');}
     } else if(action==='calendar-connect'){
       const result=await calendarAction(supabase,'start',MULTI?{workspaceId:state.workspaceId}:{});
       const target=new URL(result.url);
@@ -687,7 +688,7 @@ root.addEventListener('click', async event => {
         location.hash = scopedHash(item.destination);
       } else await refresh();
     } else if (action === 'refresh') {
-      await refresh({settingsForce:true});if(!refreshProblem)message(state.offline?'Offline — showing previously loaded data.':'Up to date.',state.offline);
+      await refresh({settingsForce:true});if(state.user&&!refreshProblem)message(state.offline?'Offline — showing previously loaded data.':'Up to date.',state.offline);
     } else if(action==='copy-recovery'){
       const edits=JSON.parse(button.dataset.recovery??'{}');await navigator.clipboard.writeText(edits.text??'');message('Recovery text copied.');
     } else if (action === 'dismiss-sync') {
