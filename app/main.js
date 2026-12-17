@@ -200,6 +200,7 @@ async function refresh(options={}){
    if(personal?.profile?.user_id!==account.id)throw Object.assign(new Error('Account unavailable'),{code:'42501'});
    state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;
    state.invitations=directory.invitations??[];state.outgoing=directory.outgoing??[];
+   if(state.inviteReceipt&&!state.outgoing.some(i=>i.id===state.inviteReceipt.inviteId&&i.status==='pending'))state.inviteReceipt=null;
    if(linkToken&&!directory.link_found){clearLink();state.linkInvalid=true;}
    rememberPersonal(account.id,personal);
    try{localStorage.setItem('better-weekly-directory:'+account.id,JSON.stringify(state.workspaces));}catch{}
@@ -209,7 +210,7 @@ async function refresh(options={}){
    if(queuedEdits(account.id).length){await flushEdits(supabase,account.id);if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await loadPersonal(supabase);rememberPersonal(account.id,state.personal);}
   }else{
    state.offline=true;
-   state.personal=cachedPersonal(account.id);state.invitations=[];state.outgoing=[];
+   state.personal=cachedPersonal(account.id);state.invitations=[];state.outgoing=[];state.inviteReceipt=null;
    try{state.workspaces=JSON.parse(localStorage.getItem('better-weekly-directory:'+account.id)??'[]');}catch{state.workspaces=[];}
   }
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
@@ -550,7 +551,7 @@ root.addEventListener('click', async event => {
       if(!navigator.onLine)throw new Error('Reconnect to generate an invitation link.');
       if(!await confirmReplacement(id))return;
       const result=await accountabilityAction(supabase,'invite-link-v3',{workspaceId:id});
-      state.inviteReceipt={link:result.link,workspaceId:result.workspace_id,expiresAt:result.expires_at};
+      state.inviteReceipt={link:result.link,workspaceId:result.workspace_id,inviteId:result.invite_id,expiresAt:result.expires_at};
       await refresh();message('Invitation link created. Copy or share it now.');
     } else if(MULTI&&action==='account-export'){
       if(!navigator.onLine)throw new Error('Reconnect to export your data.');
@@ -666,7 +667,8 @@ root.addEventListener('click', async event => {
       message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
   } catch (error) {
-    message((['push-on','push-off','push-test','email-test','email-status','invite-send'].includes(action)||action.startsWith('calendar-')) ? error.message : 'Couldn’t complete that action. Please try again.', true);
+    const invitationErrors={invalid_invite:'This invitation is expired, revoked, already accepted or unavailable to your account.',already_connected:'You already have a workspace with this person.',rate_limited:'Too many attempts. Try again later.',unavailable:'This workspace or invitation is no longer available.'};
+    message(action.startsWith('invite-')?(invitationErrors[error.code]??(error.message==='Accountability request failed'?'Couldn’t complete the invitation request. Try again.':error.message)):((['push-on','push-off','push-test','email-test','email-status'].includes(action)||action.startsWith('calendar-'))?error.message:'Couldn’t complete that action. Please try again.'),true);
   } finally {
     busy = false;
     button.disabled = false;button.textContent=originalLabel;button.removeAttribute('aria-busy');settle();
@@ -738,7 +740,7 @@ window.addEventListener('offline', () => {
 window.addEventListener('storage',event => {
   if (event.key !== activeOfflineKey || !state.user || offlineUser()?.id === state.user.id) return;
   clearAccountDrafts(state.user.id);
-  state.user=null;dirty.clear();settingsAt=0;loadedKey=null;connectLive();refresh();
+  state.user=null;state.invitations=[];state.outgoing=[];state.inviteReceipt=null;clearLink();dirty.clear();settingsAt=0;loadedKey=null;connectLive();refresh();
 });
 if(import.meta.env.PROD)applyUpdate=manageUpdates({canReload:()=>canAutoRefresh()&&!calendarCallback&&(!state.user||!queuedEdits(state.user.id).length),onPending:value=>{updatePending=value;banners();}});
 if (supabase) {
@@ -752,7 +754,7 @@ if (supabase) {
         message('');
         clearAccountDrafts(state.user.id);
         clearWorkspace(state.user.id);try{localStorage.removeItem('better-weekly-directory:'+state.user.id);}catch{}
-        state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;
+        state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;clearLink();
         state.data = null;state.email=null;state.invite=null;dirty.clear();loadedKey=null;settingsAt=0;
       }
       state.user = user;if(recoveryOwner!==user?.id)recoveryOwner=null;connectLive();
