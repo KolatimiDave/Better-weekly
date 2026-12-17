@@ -381,6 +381,7 @@ test('Five-step onboarding pauses without a workspace, saves scoped preferences 
   await guide.getByRole('button',{name:'Back',exact:true}).click();await guide.getByRole('heading',{name:'Your accountability spaces'}).waitFor();
   await guide.getByRole('button',{name:'Next',exact:true}).click();await guide.getByRole('button',{name:'Next',exact:true}).click();
   await guide.getByRole('heading',{name:'Your weekly rhythm'}).waitFor();
+  assert.match(await guide.innerText(),/Quick nudge[\s\S]*straight to their Inbox/);
   assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=innerHeight+1));
   await guide.getByRole('button',{name:'Next',exact:true}).click();
   await guide.getByRole('button',{name:'Choose a workspace'}).click();
@@ -410,7 +411,26 @@ test('Five-step onboarding pauses without a workspace, saves scoped preferences 
   await guide.getByRole('heading',{name:'Your accountability spaces'}).waitFor();
   await page.setViewportSize({width:1280,height:800});
   assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
-  await guide.getByRole('button',{name:'Skip guide'}).click();
+  async function advanceToFinal(){
+   for(let i=0;i<3;i++)await guide.getByRole('button',{name:'Next',exact:true}).click();
+   await guide.getByRole('button',{name:'Skip this step'}).click();
+   await guide.getByRole('heading',{name:'Enable push notifications'}).waitFor();
+   assert.match(await guide.innerText(),/After onboarding/);
+   assert.equal(await guide.getByText('Step 5 of 5',{exact:true}).count(),1);
+  }
+  await advanceToFinal();
+  await guide.getByRole('button',{name:'Finish & install app'}).click();
+  await page.getByRole('dialog',{name:'Install Better Weekly'}).waitFor();
+  assert.equal(await guide.count(),0);
+  await page.getByRole('dialog',{name:'Install Better Weekly'}).getByRole('button',{name:'Close'}).click();
+  await page.locator('.profile summary').click();
+  await page.getByRole('button',{name:'Welcome guide',exact:true}).click();
+  await advanceToFinal();
+  await guide.getByRole('button',{name:'Set up Google Calendar'}).click();
+  await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('settings-calendar'));
+  assert.equal(new URL(page.url()).hash,'#w/'+workspace+'/settings');
+  assert.equal(await guide.count(),0);
   assert.deepEqual(preferences.get(id+':'+workspace).channels,['in_app','push','email']);
  }finally{await context.close();}
 });
