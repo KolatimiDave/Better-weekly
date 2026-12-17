@@ -83,7 +83,7 @@ export function userError(error,context='action',online=true){
  const privateAuth=['public-signup','recover','verify-resend'].includes(context);
  if(status===429||(Object.hasOwn(codes,code)&&codes[code]==='rate'))return messages.rate;
  if(privateAuth&&['user_already_exists','email_exists','user_not_found','account_exists'].includes(code))return context==='public-signup'?messages.signup:messages.authRequest;
- if(context==='signup'&&code==='invalid_invite')return 'Check your invitation code and email. After five attempts, wait an hour and try again.';
+ if(context==='signup'&&code==='invalid_invite')return 'Check the code and email. After five attempts, wait an hour and try again.';
  if(context==='signup'&&code==='account_exists')return 'An account is already set up for this email. Try signing in.';
  if(Object.hasOwn(codes,code))return messages[codes[code]];
  if(status===401)return context==='signin'?messages.credentials:messages.session;
