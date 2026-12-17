@@ -76,3 +76,10 @@ test('Push notification wording is device-neutral across settings and test statu
   if(previousPushManager===undefined)delete globalThis.PushManager;else globalThis.PushManager=previousPushManager;
  }
 });
+
+
+test('Email status separates provider acceptance from delivery and shows test timestamp and recipient',()=>{
+ const html=settings({user:{email:'fixture@example.test'},data:{preferences:{}},email:{ready:true,test_status:'accepted',test_at:'2026-12-17T10:30:00Z'},calendar:null,pushAvailable:false,pushConnected:false});
+ assert.match(html,/delivery-status accepted/);assert.match(html,/fixture@example.test/);assert.match(html,/Last test:/);assert.match(html,/Receipt is not confirmed/);
+ assert.match(html,/19:00 · In-app, Push notifications · Default/);
+});
