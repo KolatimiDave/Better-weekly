@@ -59,3 +59,19 @@ test('Launch assets preserve icon, reduced-motion support and no fixed launch de
   assert.equal(manifest.icons[0].src,'/app-icon-192.png');
   assert.equal(manifest.icons[1].src,'/app-icon-512.png');
 });
+
+test('Launch animation has its own critical CSS and the app stylesheet is deferred in production',async()=>{
+  const {deferAppStyles}=await import('../scripts/defer-app-styles.mjs');
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  const critical=html.match(/<style id="launch-critical">([\s\S]*?)<\/style>/)?.[1]??'';
+  assert.match(critical,/\.launch-screen\s*\{/);
+  assert.match(critical,/@keyframes launch-orbit/);
+  assert.match(critical,/@keyframes launch-type/);
+  assert.match(critical,/prefers-reduced-motion:reduce/);
+  const tag='<link rel="stylesheet" crossorigin href="/assets/style-abc.css">';
+  const transformed=deferAppStyles(tag);
+  assert.match(transformed,/media="print" data-app-style/);
+  assert.match(transformed,/onload="this.media='all'"/);
+  assert.ok(transformed.includes('<noscript>'+tag+'</noscript>'));
+  assert.throws(()=>deferAppStyles('<html></html>'),/stylesheet not found/);
+});
