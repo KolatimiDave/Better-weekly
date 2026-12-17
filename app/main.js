@@ -137,7 +137,7 @@ const guide=createOnboarding({
  openCalendar:(owner,workspace)=>{if(state.user?.id!==owner||state.workspaceId!==workspace)return;guideCalendarTarget={owner,workspace};const route=workspaceRoute(workspace,'settings');if(location.hash===route)focusGuideCalendar();else location.hash=route;},
  onClose:()=>{settle();}
 });
-// The independent HTML overlay controls its own one-second lifetime.
+// The independent HTML overlay controls its own two-second lifetime.
 const launchOverlay=document.getElementById('launch-overlay');
 function syncGuideAfterLaunch(){
   if(launchOverlay&&getComputedStyle(launchOverlay).visibility!=='hidden')return;
