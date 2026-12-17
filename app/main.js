@@ -140,7 +140,7 @@ const guide=createOnboarding({
 // The independent HTML overlay controls its own two-second lifetime.
 const launchOverlay=document.getElementById('launch-overlay');
 function syncGuideAfterLaunch(){
-  if(launchOverlay&&getComputedStyle(launchOverlay).visibility!=='hidden')return;
+  if(launchOverlay?.isConnected&&document.documentElement.classList.contains('bw-intro')&&getComputedStyle(launchOverlay).visibility!=='hidden')return;
   guide.sync();
 }
 launchOverlay?.addEventListener('animationend',event=>{if(event.target===launchOverlay&&event.animationName==='launch-dismiss')syncGuideAfterLaunch();});
