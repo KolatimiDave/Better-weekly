@@ -129,10 +129,13 @@ const guide=createOnboarding({
  openCalendar:(owner,workspace)=>{if(state.user?.id!==owner||state.workspaceId!==workspace)return;guideCalendarTarget={owner,workspace};const route=workspaceRoute(workspace,'settings');if(location.hash===route)focusGuideCalendar();else location.hash=route;},
  onClose:()=>{settle();}
 });
-const installedLaunch = (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const launchReady = installedLaunch
-  ? new Promise(resolve => setTimeout(resolve, 950))
-  : Promise.resolve();
+// Keep the installed app's launch animation visible during initial data loading,
+ // but never hold up a ready view or an error just to finish the animation.
+const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function drawLoading(){
+  if(installedLaunch&&root.querySelector('.launch-screen'))return;
+  draw();
+}
 
 
 function message(text, error = false,tone=null) {
@@ -206,14 +209,14 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
   refreshProblem=false;
   const priorityId=routeContext(), key=contextKey(), version=++requestVersion;
   connectLive();
-  if(!state.user){loading=false;loadedKey=null;state.data=null;await launchReady;if(version===requestVersion)draw();return;}
+  if(!state.user){loading=false;loadedKey=null;state.data=null;if(version===requestVersion)draw();return;}
   const account=state.user,week=state.week,screen=page(),period=['quarter','wrapped'].includes(screen)?(state.reviewPeriod??quarterStart(week)):undefined;
   loading=true;
-  if(!background&&loadedKey!==key){draw();}
+  if(!background&&loadedKey!==key){drawLoading();}
   try{
     if(!navigator.onLine)throw new Error('Offline');
     const rejected=queuedEdits(account.id).length?await flushEdits(supabase,account.id):0;
-    const [data]=await Promise.all([loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'),launchReady]);
+    const data=await loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped');
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){livePending=true;return;}
@@ -262,7 +265,7 @@ async function refresh(options={}){
  if(recoveryOwner===account.id&&page()!=='reset')history.replaceState(null,'','#reset');
  if(page()==='reset'){if(recoveryOwner===account.id){loading=false;draw();return;}history.replaceState(null,'','#home');return refresh(options);}
  // Directory data is private and scoped to the current authenticated account.
- if(!options.background){loading=true;if(renderedRoute!==location.hash||renderedOwner!==account.id||!state.data)draw();}
+ if(!options.background){loading=true;if(renderedRoute!==location.hash||renderedOwner!==account.id||!state.data)drawLoading();}
  try{
   if(navigator.onLine){
    const [directory,personal]=await Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]);
@@ -860,7 +863,7 @@ if (supabase) {
     }, 0);
   });
 } else {
-  launchReady.then(draw);
+  draw();
 }
 
 /* Native details retains keyboard and screen-reader disclosure semantics. */
