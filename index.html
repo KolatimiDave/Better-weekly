@@ -13,13 +13,13 @@
     .launch-screen,.launch-screen *,.launch-screen::before,.launch-screen *::before,.launch-screen *::after{box-sizing:border-box}
     .launch-screen{font:15px/1.45 system-ui,sans-serif}
     .launch-screen p{margin:0}
-    #launch-overlay{position:fixed;inset:0;z-index:1000;animation:launch-dismiss 1s step-end forwards!important}
-    #app{animation:launch-reveal 1s step-end both!important}
+    #launch-overlay{position:fixed;inset:0;z-index:1000;animation:launch-dismiss 2s step-end forwards!important}
+    #app{animation:launch-reveal 2s step-end both!important}
     @keyframes launch-dismiss{from{visibility:visible}to{visibility:hidden}}
     @keyframes launch-reveal{from{visibility:hidden}to{visibility:visible}}
     .launch-wait{display:grid;place-content:center;min-height:100vh;min-height:100dvh;background:#f7f6fa;color:#615b71;font:15px/1.45 system-ui,sans-serif;text-align:center}
     .launch-wait p{margin:0}
-    @media(prefers-reduced-motion:reduce){#launch-overlay,#app{animation-duration:1s!important;animation-iteration-count:1!important}}
+    @media(prefers-reduced-motion:reduce){#launch-overlay,#app{animation-duration:2s!important;animation-iteration-count:1!important}}
 .launch-screen {
   display:grid; place-content:center; justify-items:center; gap:18px; min-height:100vh; min-height:100dvh;
   color:#fff;
@@ -49,7 +49,7 @@
 .launch-wordmark span:last-child {color:#e6d0ff; animation-delay:315ms}
 .launch-tagline{color:#e6d0ff;font-size:clamp(.84rem,3.6vw,1rem);letter-spacing:.065em;text-align:center;margin:0;animation:launch-type 420ms 360ms ease-out both}
 .launch-progress{width:86px;height:3px;border-radius:99px;overflow:hidden;background:#fff3;margin-top:14px}
-.launch-progress i{display:block;width:40%;height:100%;border-radius:inherit;background:#f5eaff;animation:launch-travel 1000ms ease-in-out both}
+.launch-progress i{display:block;width:40%;height:100%;border-radius:inherit;background:#f5eaff;animation:launch-travel 1000ms ease-in-out 2 both}
 @keyframes launch-travel{from{transform:translateX(-110%)}to{transform:translateX(365%)}}
 @media(prefers-reduced-motion:reduce){.launch-progress i{animation:none!important;width:100%;opacity:.65}}
 @keyframes launch-orbit {
