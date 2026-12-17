@@ -27,14 +27,27 @@ try{
    await route.abort().catch(()=>{});
   });
   const page=await launchContext.newPage();
+  await page.addInitScript(()=>{
+   window.introEvents=[];
+   for(const name of ['animationstart','animationend'])document.addEventListener(name,event=>{
+    if(event.target.id==='launch-overlay'&&event.animationName==='launch-dismiss'){
+     const el=event.target,style=getComputedStyle(el);
+     window.introEvents.push({name,elapsed:event.elapsedTime,background:style.backgroundImage,height:el.getBoundingClientRect().height,viewport:innerHeight});
+    }
+   },true);
+  });
   await page.goto(origin+'/',{waitUntil:'commit'});
-  await page.locator('.launch-screen').waitFor({state:'visible'});
-  await page.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0,undefined,{timeout:10000});
-  const launch=await page.locator('.launch-screen').evaluate(el=>({background:getComputedStyle(el).backgroundImage,height:el.getBoundingClientRect().height,viewport:innerHeight}));
-  assert.match(launch.background,/radial-gradient/);
-  assert.ok(launch.height>=launch.viewport-1);
+  await page.waitForFunction(()=>window.introEvents?.some(e=>e.name==='animationend'),undefined,{polling:50,timeout:15000});
+  const events=await page.evaluate(()=>window.introEvents);
+  assert.equal(events[0].name,'animationstart');
+  assert.match(events[0].background,/radial-gradient/);
+  assert.ok(events[0].height>=events[0].viewport-1);
+  assert.equal(events.at(-1).elapsed,1);
+  assert.equal(await page.locator('#launch-overlay').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+  assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).visibility),'visible');
+  assert.ok(await page.locator('.launch-wait').isVisible());
   assert.ok(await page.locator('link[data-app-style][media="print"]').count()>0);
-  console.log('PWA launch first contentful paint passed with CSS and JavaScript requests held');
+  console.log('PWA one-second intro and loading fallback passed with CSS and JavaScript requests held');
  }finally{releaseAssets();await launchContext.close();}
  const out=resolve('dist/showcase');await mkdir(out,{recursive:true});
  for(const [kind,filename,width,height] of [['week','week-desktop.jpg',1240,840],['progress','reviews-desktop.jpg',1240,770],['todos','todos-mobile.jpg',390,820]]){
