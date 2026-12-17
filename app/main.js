@@ -1,4 +1,5 @@
 import './install.js';
+import {createOnboarding,GUIDE_VERSION} from './onboarding.js';
 import {captureDirty,restoreDirty,captureFocus,restoreFocus,enhanceFields,setBusy,offlineControls} from './ui-continuity.js';
 import {accountShell,accountHome,workspaceFlow,workspaceSettings,invitationsView,invitationBanner,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
 import {parseRoute,resolveRoute,workspaceRoute} from './workspace-routes.js';
@@ -47,7 +48,7 @@ const viewPositions=new Map();
 let updateView=null;try{updateView=JSON.parse(sessionStorage.getItem('bw-update-view')??'null');sessionStorage.removeItem('bw-update-view');}catch{}
 const offline=()=>state.offline||!navigator.onLine;
 function beginBusy(){actionFocus=captureFocus(root);busy=true;setBusy(root,true);}
-function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;settle();}
+function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;guide.sync();settle();}
 function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root),scroll=window.scrollY;const drafts=captureDirty([...dirty].filter(f=>old.contains(f)));const open=captureDisclosures(old);feedback.detach();old.replaceWith(fresh);dirty=new Set([...dirty].filter(f=>f.isConnected));for(const form of restoreDirty(fresh,drafts))dirty.add(form);restoreDisclosures(fresh,open);enhanceFields(fresh);offlineControls(root,offline());feedback.place();window.scrollTo(0,scroll);restoreFocus(root,focus);if(busy)setBusy(root,true);}
 async function checkEmailStatus(announce=false){const user=state.user?.id,workspace=state.workspaceId;const email=await emailStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.email=email;statusPanel('.settings-email');if(announce)message(email.test_status==='accepted'?'Status checked: accepted by the email provider. Inbox delivery is not confirmed.':email.test_status==='pending'?'Status checked: delivery is pending.':email.test_status==='failed'?'Status checked: delivery failed.':email.ready?'Status checked: no test email yet.':'Email service is unavailable.',email.test_status==='failed'||!email.ready);scheduleEmailCheck();}
 function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>scheduleEmailCheck());else if(page()==='settings')scheduleEmailCheck();},5000);}
@@ -89,6 +90,33 @@ function connectLive(){
  stopLive=()=>{stopWorkspace?.();stopAccount?.();};
 }
 function settle(){scheduleLive();applyUpdate();}
+const guide=createOnboarding({
+ context:()=>{
+  const workspace=state.workspaceId&&state.data?.membership?.workspace_id===state.workspaceId?state.workspaces.find(w=>w.id===state.workspaceId&&!w.archived_at&&!w.ended_at):null;
+  const eligible=Boolean(MULTI&&state.user&&state.personal?.profile?.user_id===state.user.id&&!state.accountError&&!loading&&!busy&&!offline()&&!callbackInProgress&&page()!=='reset'&&(!state.workspaceId||workspace));
+  return {user:state.user,workspace,preferences:workspace?state.data.preferences:null,route:location.hash,eligible,auto:['home','workspaces','week','workspace-settings'].includes(page()),pendingInvitations:state.invitations.length>0||Boolean(linkToken)||page()==='invitations',hasWorkspaces:state.workspaces.some(w=>!w.archived_at&&!w.ended_at)};
+ },
+ savePreferences:async(values,owner,workspace)=>{
+  if(state.user?.id!==owner||state.workspaceId!==workspace||state.data?.membership?.workspace_id!==workspace||offline())throw new Error('Workspace unavailable');
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.reminder_time)||!values.channels.every(c=>['in_app','push','email'].includes(c)))throw new Error('Invalid reminder preferences');
+  const existing=state.data.preferences;
+  const result=await saveRecord(supabase,'workspace_preferences',existing?values:{workspace_id:workspace,owner_id:owner,...values},existing?.id,workspace);
+  if(state.user?.id===owner&&state.workspaceId===workspace){state.data.preferences={...existing,...values,id:existing?.id??result.id};}
+ },
+ checkPush:()=>pushStatus(supabase),
+ enablePush:async(owner,workspace)=>{
+  if(state.user?.id!==owner||state.workspaceId!==workspace||state.data?.membership?.workspace_id!==workspace||offline())throw new Error('Open your workspace while online to enable notifications.');
+  await setPush(supabase,state,true);
+  if(state.user?.id===owner&&state.workspaceId===workspace){state.pushAvailable=true;state.pushConnected=true;}
+ },
+ recordComplete:async owner=>{
+  if(state.user?.id!==owner)return;
+  const {data,error}=await supabase.auth.updateUser({data:{[GUIDE_VERSION]:'done'}});
+  if(error)throw error;
+  if(state.user?.id===owner&&data?.user?.id===owner)state.user=data.user;
+ },
+ onClose:()=>{settle();}
+});
 const installedLaunch = (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const launchReady = installedLaunch
   ? new Promise(resolve => setTimeout(resolve, 950))
@@ -147,6 +175,7 @@ function draw() {
   if(sameView){window.scrollTo(0,previousScroll);restoreFocus(root,focus);}
   if(updateView&&state.user?.id===updateView.owner&&location.hash===updateView.route&&!loading){restoreDisclosures(root,new Set(updateView.open));window.scrollTo(0,updateView.scroll);restoreFocus(root,updateView.focus);updateView=null;}
   if(busy)setBusy(root,true);
+  guide.sync();
 }
 
 function routeContext() {
@@ -551,6 +580,7 @@ root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
+  if(action==='welcome-guide'){for(const menu of root.querySelectorAll('.profile[open],.workspace-picker[open]'))menu.open=false;guide.start();return;}
   const scope = {scope:'scope','week-scope':'weekScope','goal-scope':'goalScope'}[action];
   if (scope) {
     state[scope] = value;
