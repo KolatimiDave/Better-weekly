@@ -30,21 +30,15 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate' && url.pathname === '/') {
     event.respondWith((async () => {
       const cache = await caches.open(shellName);
+      // Each worker precaches its own complete, versioned shell before activation.
+      // Return it immediately rather than blocking every installed-app launch on the network.
+      // Query-bearing navigations (including auth callbacks) retain network-first behavior.
+      const cached = await cache.match('/',{ignoreVary:true});
+      if (!url.search && cached) return cached;
       try {
-        const response = await fetch(request,{cache:'no-store'});
-        if (response.ok) {
-          const html = await response.clone().text();
-          const assets = [...html.matchAll(/["'](\/assets\/[^"']+)["']/g)].map(match => match[1]);
-          try {
-            const missing = (await Promise.all([...new Set(assets)].map(async name =>
-              await cache.match(name,{ignoreVary:true}) ? null : name))).filter(Boolean);
-            await cache.addAll(missing);
-            await cache.put('/',response.clone());
-          } catch {}
-        }
-        return response;
+        return await fetch(request,{cache:'no-store'});
       } catch {
-        return (await cache.match('/',{ignoreVary:true})) || Response.error();
+        return cached || Response.error();
       }
     })());
     return;
