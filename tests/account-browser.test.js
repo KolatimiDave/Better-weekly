@@ -1,6 +1,6 @@
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes} from 'node:crypto';
 import {chromium as browserType} from 'playwright-core';
 import chromium from '@sparticuz/chromium';
 import {createServer} from 'vite';
@@ -35,35 +35,42 @@ async function fixture(route){
  const user=[...users.values()].find(x=>x.id===id);if(!user)return send({message:'Unauthorized'},401);
  const input=req.method()==='POST'||req.method()==='PATCH'?req.postDataJSON():{};
  if(url.pathname==='/functions/v1/accountability'){
-  if(input.action==='list'){await latency();return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&!i.used)}))});}
-  if(input.action==='create'){
-   const w={id:randomUUID(),label:input.label,members:[id]};spaces.set(w.id,w);
-   const code=spaces.size===1?'OD-1839':'AB-2345';invites.push({code,email:input.email,workspace:w.id,used:false});
-   return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
+  const address=[...users.entries()].find(([,u])=>u.id===id)?.[0];
+  const eligible=i=>i.status==='pending'&&spaces.get(i.workspace)?.members.length===1&&i.issuer!==id&&(i.email===address||(i.kind==='link'&&i.token===input.linkToken));
+  if(input.action==='list-v3'){
+   await latency();
+   const incoming=invites.filter(eligible).map(i=>({id:i.id,workspace_id:i.workspace,label:spaces.get(i.workspace).label,inviter_name:[...users.values()].find(u=>u.id===i.issuer).display_name,kind:i.kind,expires_at:i.expires_at}));
+   const outgoing=[...spaces.values()].map(w=>invites.filter(i=>i.workspace===w.id&&i.issuer===id).at(-1)).filter(Boolean).map(i=>({id:i.id,workspace_id:i.workspace,email:i.email,kind:i.kind,status:i.status,email_status:i.email_status,expires_at:i.expires_at}));
+   return send({workspaces:[...spaces.values()].filter(w=>w.members.includes(id)).map(w=>({id:w.id,label:w.label,position:w.members.indexOf(id)+1,display_name:user.display_name,partner_name:[...users.values()].find(x=>x.id===w.members.find(m=>m!==id))?.display_name??null,invite_pending:invites.some(i=>i.workspace===w.id&&i.status==='pending')})),invitations:incoming,outgoing,link_found:incoming.some(i=>i.kind==='link')});
   }
-  if(input.action==='preview'){
-   const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id);
+  if(input.action==='create-v3'){
+   const w={id:randomUUID(),label:input.label,members:[id]};spaces.set(w.id,w);return send({workspace_id:w.id});
+  }
+  if(input.action==='invite-email-v3'||input.action==='invite-link-v3'){
+   const w=spaces.get(input.workspaceId);
+   if(!w||w.members[0]!==id||w.members.length!==1)return send({error:'unavailable'});
+   if(input.email===address)return send({error:'invalid_input'});
+   for(const i of invites.filter(i=>i.workspace===w.id&&i.status==='pending'))i.status='revoked';
+   const kind=input.action==='invite-email-v3'?'email':'link';
+   const invite={id:randomUUID(),issuer:id,kind,email:kind==='email'?input.email:null,token:randomBytes(32).toString('hex'),workspace:w.id,status:'pending',expires_at:'2026-12-22T00:00:00Z',email_status:kind==='email'?'accepted':null};
+   invites.push(invite);
+   return send({workspace_id:w.id,invite_id:invite.id,expires_at:invite.expires_at,...(kind==='link'?{link:base()+'/#invite/'+invite.token}:{email_delivery:'accepted'})});
+  }
+  if(input.action==='respond-v3'){
+   const invite=invites.find(i=>i.id===input.inviteId&&eligible(i));
    if(!invite)return send({error:'invalid_invite'});
-   const w=spaces.get(invite.workspace),inviter=[...users.values()].find(u=>u.id===w.members[0]);
-   return send({workspace_id:w.id,label:w.label,inviter_name:inviter.display_name});
+   if(input.operation==='decline'){invite.status='declined';return send({workspace_id:invite.workspace,declined:true});}
+   invite.status='accepted';spaces.get(invite.workspace).members.push(id);return send({workspace_id:invite.workspace,joined:true});
+  }
+  if(input.action==='revoke'){
+   const w=spaces.get(input.workspaceId);if(!w||w.members[0]!==id)return send({error:'unavailable'});
+   for(const i of invites.filter(i=>i.workspace===w.id&&i.status==='pending'))i.status='revoked';return send({revoked:true});
   }
   if(input.action==='manage'){
    const w=spaces.get(input.workspaceId);
    if(!w?.members.includes(id))return send({error:'forbidden'},403);
    if(input.operation==='rename'){w.label=input.label;return send({ok:true});}
    return send({error:'unavailable'});
-  }
-  if(input.action==='rotate'){
-   const w=spaces.get(input.workspaceId);
-   if(!w||w.members[0]!==id||w.members.length!==1)return send({error:'forbidden'},403);
-   for(const invite of invites.filter(i=>i.workspace===w.id))invite.used=true;
-   const code='CD-3456';invites.push({code,email:input.email,workspace:w.id,used:false});
-   return send({workspace_id:w.id,invite_id:randomUUID(),code,expires_at:'2026-12-22T00:00:00Z'});
-  }
-  if(input.action==='join'){
-   const invite=invites.find(i=>i.code===input.code.toUpperCase()&&!i.used&&users.get(i.email)?.id===id&&i.workspace===input.workspaceId);
-   if(!invite)return send({error:'invalid_invite'});
-   invite.used=true;spaces.get(invite.workspace).members.push(id);return send({workspace_id:invite.workspace,joined:true});
   }
   return send({error:'unavailable'});
  }
@@ -96,19 +103,33 @@ async function open(email,viewport){
  await page.goto(base());await page.getByLabel('Email',{exact:true}).fill(email);await page.getByLabel('Password',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Your accountability'}).waitFor();return page;
 }
 const section=(page,name)=>page.locator('section').filter({has:page.getByRole('heading',{name,exact:true})});
-async function create(page,label,email,code){
+async function create(page,label){
  await page.getByRole('link',{name:'Create a workspace',exact:true}).click();
- const form=section(page,'Create workspace');await form.getByLabel('Workspace name').fill(label);await form.getByLabel('Partner email').fill(email);await form.getByRole('button',{name:'Create & generate code'}).click();
- await page.getByText(code,{exact:true}).waitFor();
- await page.getByRole('heading',{name:'Workspace created'}).waitFor();
- await page.getByRole('link',{name:'All workspaces',exact:true}).click();
+ const form=section(page,'Create workspace');await form.getByLabel('Workspace name').fill(label);
+ assert.equal(await form.getByLabel('Partner email').count(),0);
+ await form.getByRole('button',{name:'Create workspace',exact:true}).click();
+ await page.getByRole('heading',{name:'Workspace settings',exact:true}).waitFor();
+ assert.equal(await page.locator('.active-workspace-name').innerText(),label);
+ assert.ok((await page.getByText('Waiting for partner',{exact:true}).count())>=1);
+}
+async function issueEmail(page,email){
+ await section(page,'Invite your partner').getByLabel('Partner email').fill(email);
+ await page.getByRole('button',{name:'Send invitation',exact:true}).click();
+ await page.getByText('Invitation sent. They can accept after verifying their email.',{exact:true}).waitFor();
+}
+async function goHome(page){
+ await page.locator('.workspace-picker summary').click();
+ await page.locator('.workspace-picker').getByRole('link',{name:'All workspaces',exact:true}).click();
  await page.getByRole('heading',{name:'Your accountability'}).waitFor();
 }
-async function join(page,code){
- await page.getByRole('link',{name:'Join a workspace',exact:true}).click();
- const form=section(page,'Join workspace');await form.getByLabel('Invitation code').fill(code);await form.getByRole('button',{name:'Preview invitation'}).click();await form.getByRole('button',{name:'Confirm and join'}).click();await page.getByRole('heading',{name:'This week'}).waitFor();
+async function join(page,label){
+ await page.getByRole('heading',{name:'Invitations',exact:true}).waitFor();
+ const invite=section(page,label);
+ await invite.getByRole('button',{name:'Accept invitation',exact:true}).click();
+ await page.getByRole('heading',{name:'This week'}).waitFor();
+ assert.equal(await page.locator('.active-workspace-name').innerText(),label);
 }
-test('Flagged account hub creates and joins independent workspaces with the required short code',async()=>{
+test('Email invitations and single-use links create isolated accountability workspaces',async()=>{
  const alex=await open('alex@example.test',{width:1152,height:860});
  const sam=await open('sam@example.test',{width:375,height:812});
  const jordan=await open('jordan@example.test',{width:375,height:812});
@@ -124,21 +145,25 @@ test('Flagged account hub creates and joins independent workspaces with the requ
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }
 
- await create(alex,'Career','sam@example.test','OD-1839');
- await alex.getByRole('link',{name:'Manage Career',exact:true}).click();
- await alex.getByRole('heading',{name:'Workspace settings',exact:true}).waitFor();
- assert.equal(await alex.locator('.active-workspace-name').innerText(),'Career');
- await section(alex,'Partner invitation').getByLabel('Partner email').fill('sam@example.test');
- await alex.getByRole('button',{name:'Generate new code',exact:true}).click();
- await alex.getByText('CD-3456',{exact:true}).waitFor();
- assert.ok(new URL(alex.url()).hash.endsWith('/workspace-settings'));
- await alex.getByRole('link',{name:'Back to workspace',exact:true}).click();
- await alex.getByRole('heading',{name:'This week'}).waitFor();
- await alex.locator('.workspace-picker summary').click();
- await alex.locator('.workspace-picker').getByRole('link',{name:'All workspaces',exact:true}).click();
- await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
- await join(sam,'CD-3456');
- await create(alex,'Fitness','jordan@example.test','AB-2345');await join(jordan,'AB-2345');
+ await create(alex,'Career');
+ await issueEmail(alex,'sam@example.test');
+ await sam.reload();
+ await sam.getByRole('link',{name:'View invitations',exact:true}).click();
+ await join(sam,'Career');
+ await goHome(alex);
+ await create(alex,'Fitness');
+ await alex.getByRole('button',{name:'Generate invitation link',exact:true}).click();
+ const share=alex.getByRole('textbox',{name:'Invitation link',exact:true});
+ await share.waitFor();const link=await share.inputValue();
+ assert.match(link,/#invite\/[0-9a-f]{64}$/);
+ await jordan.goto(link);
+ await jordan.getByRole('heading',{name:'Invitations',exact:true}).waitFor();
+ assert.equal(new URL(jordan.url()).hash,'#invitations');
+ const fitnessFixture=[...spaces.values()].find(w=>w.label==='Fitness');
+ assert.equal(fitnessFixture.members.length,1);
+ await join(jordan,'Fitness');
+ assert.equal(fitnessFixture.members.length,2);
+ await goHome(alex);
  await alex.getByRole('button',{name:'Sign out',exact:true}).count();
  const tile=label=>alex.locator('.workspace-tile').filter({has:alex.getByRole('heading',{name:label,exact:true})});
  await tile('Career').getByRole('link',{name:'Open workspace'}).click();
@@ -156,7 +181,7 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  assert.equal(await picker.locator('.active-workspace-name').innerText(),'Career');
  assert.equal(await picker.locator('.workspace-gear').count(),2);
  assert.equal(await picker.getByRole('link',{name:'Manage Fitness',exact:true}).innerText(),'');
- assert.deepEqual(await picker.locator('.picker-actions a').allTextContents(),['↗ Join a workspace','+ Create a workspace']);
+ assert.deepEqual(await picker.locator('.picker-actions a').allTextContents(),['↗ Invitations','+ Create a workspace']);
  await alex.keyboard.press('Escape');assert.equal(await picker.evaluate(el=>el.open),false);
  await picker.locator('summary').click();await alex.getByRole('heading',{name:'Goals',exact:true}).click();assert.equal(await picker.evaluate(el=>el.open),false);
  await picker.locator('summary').click();
@@ -203,7 +228,7 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  await picker.locator('summary').click();
  await picker.getByRole('link',{name:'Create a workspace',exact:true}).click();
  await alex.getByRole('heading',{name:'Create workspace',exact:true}).waitFor();
- assert.equal(await alex.getByRole('heading',{name:'Join workspace',exact:true}).count(),0);
+ assert.equal(await alex.getByRole('heading',{name:'Invitations',exact:true}).count(),0);
  await alex.getByRole('link',{name:'All workspaces',exact:true}).click();
  await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
  await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
@@ -222,12 +247,39 @@ test('Flagged account hub creates and joins independent workspaces with the requ
  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=375);
  assert.equal(await mobilePicker.locator('.active-workspace-name').innerText(),'Career');
  assert.ok((await mobilePicker.getByRole('link',{name:'Manage Career',exact:true}).boundingBox()).width>=40);
- await mobilePicker.getByRole('link',{name:'Join a workspace',exact:true}).click();
- await sam.getByRole('heading',{name:'Join workspace',exact:true}).waitFor();
+ await mobilePicker.getByRole('link',{name:'Invitations',exact:true}).click();
+ await sam.getByRole('heading',{name:'Invitations',exact:true}).waitFor();
+ await sam.getByRole('heading',{name:'No pending invitations',exact:true}).waitFor();
  assert.equal(await sam.getByRole('heading',{name:'Create workspace',exact:true}).count(),0);
  await sam.getByRole('link',{name:'All workspaces',exact:true}).click();
  await sam.getByRole('heading',{name:'Your accountability'}).waitFor();
  await alex.context().close();await sam.context().close();await jordan.context().close();
+});
+
+test('An invitation sent before registration appears after the verified account signs in, and decline keeps the space open',async()=>{
+ users.set('new-owner@example.test',{id:randomUUID(),display_name:'New owner'});
+ const owner=await open('new-owner@example.test',{width:1100,height:850});
+ let recipient;
+ try{
+  assert.equal(users.has('later@example.test'),false);
+  await create(owner,'Later signup');
+  await issueEmail(owner,'later@example.test');
+  assert.equal([...spaces.values()].find(w=>w.label==='Later signup').members.length,1);
+  // The mock adds the verified identity only after issuance, matching delayed signup.
+  users.set('later@example.test',{id:randomUUID(),display_name:'Later user'});
+  recipient=await open('later@example.test',{width:375,height:812});
+  await recipient.getByRole('link',{name:'View invitations',exact:true}).click();
+  await recipient.getByRole('heading',{name:'Invitations',exact:true}).waitFor();
+  await section(recipient,'Later signup').getByRole('button',{name:'Decline',exact:true}).click();
+  await recipient.getByRole('heading',{name:'No pending invitations',exact:true}).waitFor();
+  assert.equal([...spaces.values()].find(w=>w.label==='Later signup').members.length,1);
+  await owner.reload();
+  await owner.getByRole('heading',{name:'Workspace settings',exact:true}).waitFor();
+  assert.ok((await section(owner,'Invite your partner').innerText()).includes('Declined'));
+  await issueEmail(owner,'later@example.test');
+  await recipient.reload();await join(recipient,'Later signup');
+  assert.equal([...spaces.values()].find(w=>w.label==='Later signup').members.length,2);
+ }finally{await owner.context().close();await recipient?.context().close();}
 });
 
 test('Multi-workspace registration uses verified signup and the recovery form',async()=>{
