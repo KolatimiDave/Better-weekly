@@ -16,7 +16,7 @@ export function accountHome(state){
  const workspaces=state.workspaces??[],profile=state.personal?.profile;
  const manage=(w,op,label,style='text')=>btn(label,'data-action="workspace-manage" data-id="'+esc(w.id)+'" data-value="'+op+'"',style);
  const cards=workspaces.filter(w=>!w.ended_at&&!w.archived_at).map(w=>'<article class="workspace-tile"><div class="workspace-tile-heading"><span class="workspace-letter" aria-hidden="true">'+esc((w.partner_name||w.label||'W').slice(0,1).toUpperCase())+'</span><div><h3>'+esc(w.label)+'</h3><p class="caption">'+esc(w.partner_name?'With '+w.partner_name:(w.invite_pending?'Invitation pending':'Waiting for partner'))+'</p></div></div><a class="btn quiet" href="'+workspaceRoute(w.id)+'">Open workspace</a>'+
- '<div class="tile-manage">'+workspaceGear(w)+'</div></article>').join('');
+ '<div class="tile-manage"><a class="btn text directory-manage" href="'+workspaceRoute(w.id,'workspace-settings')+'" aria-label="Manage '+esc(w.label)+'">'+gearIcon+'<span>Manage</span></a></div></article>').join('');
  const archived=workspaces.filter(w=>w.archived_at&&!w.ended_at).map(w=>'<article class="workspace-tile"><h3>'+esc(w.label)+'</h3><p class="caption">Archived for you</p>'+manage(w,'restore','Restore workspace','quiet')+'</article>').join('');
  const ended=workspaces.filter(w=>w.ended_at).map(w=>'<article class="workspace-tile"><h3>'+esc(w.label)+'</h3><p class="caption">Relationship ended</p>'+(w.blocked?manage(w,'unblock','Unblock future invitations'):'')+'</article>').join('');
  const active=workspaces.filter(w=>!w.archived_at&&!w.ended_at);
@@ -62,7 +62,7 @@ export function workspaceSettings(state){
  const outgoing=(state.outgoing??[]).find(i=>i.workspace_id===w.id);
  const pending=outgoing?.status==='pending';
  const status=outgoing?'<p class="invite-status"><strong>'+esc(outgoing.status[0].toUpperCase()+outgoing.status.slice(1))+'</strong> · '+esc(outgoing.kind==='email'?outgoing.email:'Shared link')+(pending?' · Expires '+esc(inviteDate(outgoing.expires_at)):'')+'</p>':'';
- const emailDelivery=outgoing?.kind==='email'&&pending?'<p class="caption">'+(outgoing.email_status==='accepted'?'Email accepted by provider; inbox delivery is not confirmed.':outgoing.email_status==='failed'?'Email delivery failed. The invitation remains available in the recipient’s account.':'Email delivery not yet confirmed. The invitation is available to the recipient’s verified account.')+'</p>':'';
+ const emailDelivery=outgoing?.kind==='email'&&pending?'<div class="delivery-status '+(outgoing.email_status==='accepted'?'accepted':outgoing.email_status==='failed'?'failed':'pending')+'" role="status"><strong>'+ (outgoing.email_status==='accepted'?'Email accepted':outgoing.email_status==='failed'?'Email delivery failed':'Email delivery pending')+'</strong><p>'+ (outgoing.email_status==='accepted'?'Email accepted by provider; inbox delivery is not confirmed.':outgoing.email_status==='failed'?'Email delivery failed. The invitation remains available in the recipient’s account.':'Email delivery not yet confirmed. The invitation is available to the recipient’s verified account.')+'</p></div>':'';
  const invites=card('Invite your partner',status+emailDelivery+'<p class="caption">Invite by email or share a single-use link. Creating a new invitation replaces any outstanding invitation.</p>'+form('invite-email-v3',hidden+field('Partner email',emailInput),'Send invitation')+'<div class="invite-link-actions">'+btn('Generate invitation link','data-action="invite-link-v3" data-id="'+esc(w.id)+'"','quiet')+(pending||w.invite_pending?btn('Revoke invitation','data-action="invite-revoke" data-id="'+esc(w.id)+'"','text danger'):'')+'</div>');
  return '<div class="workspace-management"><a class="flow-back" href="'+workspaceRoute(w.id)+'"><span aria-hidden="true">←</span> Back to workspace</a><header class="heading"><h1>Workspace settings</h1><p class="caption">'+esc(w.label)+'</p></header>'+
  '<section class="panel"><h2>Workspace details</h2><p class="caption">Accountability partner</p><p class="management-partner"><strong>'+esc(w.partner_name|| (w.invite_pending?'Invitation pending':'Waiting for partner'))+'</strong></p>'+form('workspace-rename',hidden+field('Workspace name','<input name="label" maxlength="80" required value="'+esc(w.label)+'">'),'Save name')+'</section>'+
@@ -81,7 +81,8 @@ export function profileView(state){
 }
 export function authView(page,allowSignup){
  const back='<a class="auth-back" href="#signin"><span aria-hidden="true">←</span> Back to sign in</a>';
- if(page==='recover')return authFrame('Reset your password','Enter your account email and we’ll send you a secure reset link.',form('recover',field('Email',emailInput),'Send reset link'),{actions:back});
+ if(page==='verify-resend')return authFrame('Resend verification email','Enter the email used for your account.',form('verify-resend',field('Email',emailInput),'Send verification email'),{actions:back});
+  if(page==='recover')return authFrame('Reset your password','Enter your account email and we’ll send you a secure reset link.',form('recover',field('Email',emailInput),'Send reset link'),{actions:back});
  if(page==='reset')return authFrame('Choose a new password','Use at least 12 characters.',form('reset-password',field('New password','<input name="password" type="password" autocomplete="new-password" minlength="12" required>'),'Update password'));
  if(page==='signup'&&allowSignup)return authFrame('Create your account','Verify your email, then create or join a workspace.',form('public-signup',field('Your name','<input name="name" autocomplete="given-name" maxlength="60" required>')+field('Email',emailInput)+field('Password','<input name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="signup-password-help">')+'<p id="signup-password-help" class="caption auth-hint">Use at least 12 characters.</p>','Create account'),{actions:back});
  return null;
@@ -91,7 +92,7 @@ export function scopeWorkspaceLinks(root,workspace,state){
   const href=anchor.getAttribute('href'),route=href.slice(1);
   if(anchor.classList.contains('brand')){anchor.href='#home';continue;}
   if(route==='todos'){anchor.href='#personal';continue;}
-  if(['home','workspaces','personal','profile','create-workspace','invitations','join-workspace','signup','signin','recover','reset'].includes(route))continue;
+  if(['home','workspaces','personal','profile','create-workspace','invitations','join-workspace','signup','signin','recover','reset','verify-resend'].includes(route))continue;
   try{anchor.href=workspaceRoute(workspace,route);}catch{}
  }
  const header=root.querySelector('.topbar');
