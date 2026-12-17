@@ -282,6 +282,53 @@ test('An invitation sent before registration appears after the verified account 
  }finally{await owner.context().close();await recipient?.context().close();}
 });
 
+test('Production-mode settings checks retain scroll, open sections and unsaved preferences without reloading workspace',async()=>{
+ users.set('ux-owner@example.test',{id:randomUUID(),display_name:'UX owner'});
+ const page=await open('ux-owner@example.test',{width:1280,height:720});
+ let requests=0,statusRequests=0,delivery='accepted';
+ try{
+  await create(page,'UX test');
+  await page.context().route(api+'/**',async route=>{
+   const request=route.request(),url=new URL(request.url());
+   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'};
+   const send=json=>route.fulfill({json,headers});
+   if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+   if(url.pathname.endsWith('/rpc/workspace_snapshot_v2'))requests++;
+   if(url.pathname.endsWith('/rpc/email_delivery_status')){statusRequests++;await latency();return send({ready:true,test_status:delivery,test_at:'2026-12-17T10:30:00Z'});}
+   if(url.pathname.endsWith('/rpc/test_email_delivery_v2')){delivery='pending';return send(null);}
+   if(url.pathname.endsWith('/rpc/push_application_key'))return send(null);
+   if(url.pathname.endsWith('/google-calendar'))return send({ready:true,connected:true,lastSync:'2026-12-17T10:00:00Z',eventTypes:['wednesday','friday','sunday','activities','quarter'],reminderMinutes:10});
+   return fixture(route);
+  });
+  await page.getByRole('link',{name:'Schedule and notifications'}).click();
+  const email=section(page,'Email reminders'),schedule=section(page,'Individual check-in schedules').locator('details').first();
+  await email.getByRole('button',{name:'Check delivery status'}).waitFor();
+  await schedule.locator('summary').click();
+  await schedule.getByLabel('Time in Lagos').fill('18:35');
+  const whatsapp=section(page,'Default reminders').getByLabel('Partner’s WhatsApp number');
+  await whatsapp.fill('+2348000000000');
+  const check=email.getByRole('button',{name:'Check delivery status'});
+  await check.scrollIntoViewIfNeeded();const scroll=await page.evaluate(()=>scrollY),baseline=requests;
+  await check.click();
+  await email.getByText('Status checked: accepted by the email provider. Inbox delivery is not confirmed.',{exact:true}).waitFor();
+  assert.equal(requests,baseline);
+  assert.ok(statusRequests>=2);
+  assert.equal(await schedule.evaluate(el=>el.open),true);
+  assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
+  assert.equal(await whatsapp.inputValue(),'+2348000000000');
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-scroll)<100);
+  assert.equal(await email.getByText('Accepted by email provider',{exact:true}).count(),1);
+  assert.match(await email.innerText(),/Last test:|ux-owner@example.test/);
+  await email.getByRole('button',{name:'Send test email'}).click();
+  await email.getByText('Delivery pending',{exact:true}).waitFor();
+  delivery='accepted';
+  await email.getByText('Accepted by email provider',{exact:true}).waitFor({timeout:18000});
+  assert.equal(await whatsapp.inputValue(),'+2348000000000');
+  await page.setViewportSize({width:820,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.setViewportSize({width:320,height:740});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }finally{await page.context().close();}
+});
+
 test('Multi-workspace registration uses verified signup and the recovery form',async()=>{
  const context=await browser.newContext();await context.route(api+'/**',fixture);
  try{
