@@ -8,18 +8,22 @@
         sizes="192x192">
   <link rel="apple-touch-icon" href="/app-icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
+  <script>
+    if((matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('bw-intro');
+  </script>
   <style id="launch-critical">
     body{margin:0}
     .launch-screen,.launch-screen *,.launch-screen::before,.launch-screen *::before,.launch-screen *::after{box-sizing:border-box}
     .launch-screen{font:15px/1.45 system-ui,sans-serif}
     .launch-screen p{margin:0}
-    #launch-overlay{position:fixed;inset:0;z-index:1000;animation:launch-dismiss 2s step-end forwards!important}
-    #app{animation:launch-reveal 2s step-end both!important}
+    #launch-overlay{display:none}
+    html.bw-intro #launch-overlay{display:grid;position:fixed;inset:0;z-index:1000;animation:launch-dismiss 2s step-end forwards!important}
+    html.bw-intro #app{animation:launch-reveal 2s step-end both!important}
     @keyframes launch-dismiss{from{visibility:visible}to{visibility:hidden}}
     @keyframes launch-reveal{from{visibility:hidden}to{visibility:visible}}
     .launch-wait{display:grid;place-content:center;min-height:100vh;min-height:100dvh;background:#f7f6fa;color:#615b71;font:15px/1.45 system-ui,sans-serif;text-align:center}
     .launch-wait p{margin:0}
-    @media(prefers-reduced-motion:reduce){#launch-overlay,#app{animation-duration:2s!important;animation-iteration-count:1!important}}
+    @media(prefers-reduced-motion:reduce){html.bw-intro #launch-overlay{display:none;animation:none!important}html.bw-intro #app{animation:none!important}}
 .launch-screen {
   display:grid; place-content:center; justify-items:center; gap:18px; min-height:100vh; min-height:100dvh;
   color:#fff;
@@ -85,6 +89,13 @@
       <p class="launch-tagline" aria-hidden="true">Small steps. Better weeks.</p>
       <div class="launch-progress" aria-hidden="true"><i></i></div>
   </div>
+  <script>
+    (()=>{const overlay=document.getElementById('launch-overlay'),html=document.documentElement;
+      const finish=()=>{html.classList.remove('bw-intro');overlay.remove();};
+      if(!html.classList.contains('bw-intro'))finish();
+      else overlay.addEventListener('animationend',event=>{if(event.target===overlay&&event.animationName==='launch-dismiss')finish();});
+    })();
+  </script>
   <dialog id="install-help" aria-labelledby="install-title">
     <h2 id="install-title">Install Better Weekly</h2><p class="caption">Open Better Weekly directly from your Home Screen or desktop, use it in its own app window, and access supported offline features. Installation is optional.</p>
     <dl>
