@@ -46,7 +46,7 @@ test('Offline launches still show the cached app',async()=>{
   assert.equal(await w.navigate(),cached);
   assert.equal(w.calls.length,0);
 });
-test('Launch assets preserve icon and use an independent one-second intro',async()=>{
+test('Launch assets preserve icon and use an independent two-second intro',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   const css=await readFile(new URL('../app/style.css',import.meta.url),'utf8');
   const main=await readFile(new URL('../app/main.js',import.meta.url),'utf8');
@@ -54,8 +54,8 @@ test('Launch assets preserve icon and use an independent one-second intro',async
   assert.match(html,/Small steps\. Better weeks\./);
   assert.match(html,/class="launch-progress" aria-hidden="true"/);
   assert.match(css,/prefers-reduced-motion:reduce/);
-  assert.match(html,/#launch-overlay\{[^}]*animation:launch-dismiss 1s step-end forwards!important/);
-  assert.match(html,/#app\{animation:launch-reveal 1s step-end both!important/);
+  assert.match(html,/#launch-overlay\{[^}]*animation:launch-dismiss 2s step-end forwards!important/);
+  assert.match(html,/#app\{animation:launch-reveal 2s step-end both!important/);
   assert.match(html,/class="launch-wait" role="status"/);
   assert.match(main,/syncGuideAfterLaunch/);
   assert.doesNotMatch(main,/drawLoading\(|installedLaunch/);
