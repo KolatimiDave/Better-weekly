@@ -325,7 +325,7 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .account-header .brand{font-size:.94rem}
  .account-header-actions{gap:0}
  .account-header-actions .btn{padding-inline:8px;font-size:.77rem}
- .account-header nav{order:3;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .account-header nav{order:3;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
  .account-header nav a{justify-content:center;text-align:center;padding-inline:5px}
  .account-content{padding:24px 16px 48px}
  .account-summary>div{padding:12px}
@@ -452,3 +452,25 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
 .quick-nudge form{margin:12px 0 4px}
 .quick-nudge form textarea{background:var(--surface)}
 @media(prefers-reduced-motion:reduce){.nudge-arrow{transition:none}}
+
+
+/* Account invitations are visible across workspaces without interrupting edits. */
+.invitation-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;margin:0 0 16px;background:var(--tint);border:1px solid #ded4f8;border-radius:12px}
+.invitation-banner strong{font-size:.94rem;color:var(--deep)}
+.invitation-banner .caption{margin-top:3px}
+.invitation-banner .btn{flex:none;white-space:nowrap}
+.invitations-view .incoming-invite,.invitations-view>.panel{margin-bottom:12px}
+.incoming-invite h2{margin:5px 0 12px}
+.incoming-invite>.caption{margin-top:12px}
+.incoming-invite .actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.invitation-kicker{font-size:.72rem;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.08em}
+.invite-status{border:1px solid var(--line);background:var(--page);border-radius:10px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.invite-link-actions{border-top:1px solid var(--line);padding-top:14px;margin-top:18px;display:flex;gap:8px;flex-wrap:wrap}
+.invite-link-value{width:100%;min-width:0;margin:12px 0;font-size:.83rem}
+.invitation-receipt .actions{margin-top:6px}
+@media(max-width:760px){
+ .invitation-banner{align-items:flex-start;gap:10px;padding:12px}
+ .invitation-banner .btn{font-size:.8rem;padding-inline:8px}
+ .account-header nav a{font-size:.77rem;padding-inline:3px}
+}
+@media(max-width:340px){.invitation-banner{flex-direction:column}.invitation-banner .btn{align-self:flex-start}}
