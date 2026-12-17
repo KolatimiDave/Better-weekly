@@ -474,3 +474,27 @@ form[aria-busy=true]>button[type=submit]{opacity:.7}
  .account-header nav a{font-size:.77rem;padding-inline:3px}
 }
 @media(max-width:340px){.invitation-banner{flex-direction:column}.invitation-banner .btn{align-self:flex-start}}
+
+
+/* Coordinated usability pass — retain the existing visual system. */
+.delivery-status{margin:14px 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--page);overflow-wrap:anywhere}
+.delivery-status strong{display:block;font-size:.9rem;margin-bottom:5px}
+.delivery-status p{font-size:.83rem;line-height:1.5;margin-top:3px}
+.delivery-status.accepted{background:#e9f5ee;border-color:#c4e2d0;color:#245e43}
+.delivery-status.pending{background:#fff6e7;border-color:#f2dfb6;color:#79500c}
+.delivery-status.failed,.auth-error{background:#fff0f0;border-color:#e9c6c6;color:#8d332d}
+.auth-error{padding:10px;border-radius:8px}
+.settings-schedules details summary{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px}
+.settings-schedules details summary::before{content:'▸';color:var(--sub)}
+.settings-schedules details[open] summary::before{content:'▾'}
+.schedule-summary{display:block;flex:1 1 100%;padding-left:16px;font-size:.77rem;font-weight:500}
+.character-count{font-weight:400;text-align:right;line-height:1.3}
+.password-toggle.btn{justify-self:end;min-height:32px;padding:2px 6px;margin-top:-3px;font-size:.78rem}
+.priority-title{text-decoration:underline;text-underline-offset:3px;text-decoration-color:#bcb0df}
+.priority-title:hover{color:var(--accent)}
+.inbox-row.unread{border-left:3px solid var(--accent);padding-left:12px;background:var(--tint);border-radius:8px}
+.inbox-row .caption{margin-top:4px}
+.is-busy button:disabled,.is-busy input:disabled,.is-busy select:disabled,.is-busy textarea:disabled{cursor:wait}
+button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
+.habit-days button,.habit-days span{font-size:.77rem}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
