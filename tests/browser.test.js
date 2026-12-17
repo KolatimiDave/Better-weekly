@@ -442,6 +442,7 @@ test('The installed app animates the wordmark, then reveals sign-in', async () =
     return word && getComputedStyle(word).animationName === 'launch-type';
   });
   await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+  await splash.waitFor({state:'detached',timeout:5000});
   assert.equal(await splash.count(), 0);
 });
 
