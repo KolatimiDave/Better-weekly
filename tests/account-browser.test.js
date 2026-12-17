@@ -173,6 +173,24 @@ test('Email invitations and single-use links create isolated accountability work
  const tile=label=>alex.locator('.workspace-tile').filter({has:alex.getByRole('heading',{name:label,exact:true})});
  await tile('Career').getByRole('link',{name:'Open workspace'}).click();
  await alex.getByRole('heading',{name:'This week'}).waitFor();
+ // The refresh action belongs to the heading, not the three-way week navigator.
+ for(const page of [alex,sam]){
+  const title=page.locator('.week-heading-row h1'),refresh=page.getByRole('button',{name:'Refresh week',exact:true});
+  await refresh.waitFor();assert.equal(await refresh.innerText(),'');
+  assert.equal(await refresh.locator('svg').count(),1);
+  const nav=page.getByRole('group',{name:'Choose week'});
+  assert.deepEqual(await nav.locator('button').allTextContents(),['‹ Previous','This week','Next ›']);
+  const [a,b,c]=await Promise.all([title.boundingBox(),refresh.boundingBox(),nav.boundingBox()]);
+  assert.ok(b.x>a.x+a.width-1&&Math.abs(a.y+a.height/2-b.y-b.height/2)<3);
+  assert.ok(c.y>=a.y+a.height&&b.width>=44);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }
+ const refresh=alex.getByRole('button',{name:'Refresh week',exact:true});
+ await refresh.click();
+ await alex.getByText('Up to date.',{exact:true}).waitFor();
+ assert.equal(await refresh.locator('svg').count(),1);
+ assert.equal(await refresh.isEnabled(),true);
+
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
  const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
  // Wait past the delayed snapshot. A stale editor would lose the typed value.
