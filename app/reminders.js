@@ -12,10 +12,12 @@ const dayOffsets = { wednesday:2, friday:4, sunday:6 };
 export const reminderKinds = { wednesday:'Midweek check-in', friday:'Friday review', sunday:'Sunday reflection' };
 export const channelNames = { in_app:'In-app', calendar:'Calendar', push:'Phone push', email:'Email' };
 
+export const defaultReminderChannels=Object.freeze(['in_app','push']);
+
 export function preferencesFor(preferences,kind) {
   const event = preferences?.event_reminders?.[kind];
   return { time:event?.time ?? preferences?.reminder_time?.slice(0,5) ?? '19:00',
-    channels:event?.channels ?? preferences?.channels ?? ['in_app'] };
+    channels:event?.channels ?? preferences?.channels ?? defaultReminderChannels };
 }
 
 export function calendarFile(week, kind, date, time, workspace, origin, scoped=false) {
