@@ -1,5 +1,5 @@
 import { failedEdits, queuedEdits } from './offline.js';
-import { channelNames, currentPush, preferencesFor } from './reminders.js';
+import { channelNames, currentPush, preferencesFor, defaultReminderChannels } from './reminders.js';
 import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
@@ -473,14 +473,14 @@ export function settings(state) {
   }).join('');
   return heading('Settings','Manage your schedule, connected services and notifications') + '<div class="settings-layout"><div class="settings-column">' +
     panel('Default reminders',form('preferences',field('Time in Lagos','<input type="time" name="reminder_time" required value="' +
-      escape(prefs?.reminder_time?.slice(0,5) ?? '19:00') + '">') + channelInputs(prefs?.channels ?? ['in_app']) +
+      escape(prefs?.reminder_time?.slice(0,5) ?? '19:00') + '">') + channelInputs(prefs?.channels ?? defaultReminderChannels) +
       field('Partner’s WhatsApp number','<input name="whatsapp" type="tel" inputmode="tel" placeholder="+234…" value="' +
         escape(prefs?.whatsapp ?? '') + '">'),'Save preferences'),'settings-default') +
     panel('Individual check-in schedules',caption('Set a different reminder time for each check-in.')+events,'settings-schedules') +
     (state.invite?.available?panel('Partner invitation',caption('Your partner has not joined. Send a new single-use code to their reserved email address.')+caption(({accepted:'Last invitation accepted by the email provider.',failed:'Last invitation email failed. Check your sender configuration.',sending:'Invitation email is being processed.'})[state.invite.email_status]??'No invitation email status yet.')+button('Send invitation email','data-action="invite-send"','quiet'),'settings-invite'):'') +
     '</div><div class="settings-column">'+calendarPanel +
-    panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) +
-      button('Enable on this device','data-action="push-on"','quiet') +
+    panel('Phone notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) + caption('Phone push reminders require permission on this device, even when Phone push is selected in your reminder preferences.') +
+      (!state.pushConnected ? button('Enable on this device','data-action="push-on"','quiet') : '') +
       (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Phone push needs an online connection to check availability.'),'settings-phone') +
     panel('Email reminders',emailReady ? caption('Available · Reminders go to your account email. Select Email in the default or individual check-in schedules to receive them.') + caption(({pending:'Test email queued or retrying.',accepted:'Last test accepted by the email provider. Check your inbox and spam folder.',failed:'Last test failed. Contact the administrator.'})[state.email.test_status]??'Send a test to check delivery.') + '<div class="actions">'+button('Send test email','data-action="email-test"','quiet')+button('Check delivery status','data-action="email-status"','text')+'</div>' : caption(state.email?'Email delivery is not configured yet.':'Email availability could not be checked. Refresh when online.'),'settings-email') + '</div></div>';
 }
