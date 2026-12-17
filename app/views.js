@@ -371,7 +371,7 @@ export function habitCard(state,now=new Date()) {
       const mark = checked?'✓':status==='missed'?'×':'';
       const label=day+', '+({completed:'completed',missed:'not recorded',today:'today, not yet completed',upcoming:'upcoming'}[status]);
       const body='<span class="habit-day-name" aria-hidden="true">'+day.slice(0,2)+'</span>'+(mark?'<span class="habit-day-mark" aria-hidden="true">'+mark+'</span>':'');
-      return interactive ? '<button type="button" class="btn quiet habit-day '+status+'" data-action="habit-tick" data-id="'+escape(item.id)+'" data-value="'+index+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" aria-pressed="'+checked+'">'+body+'</button>' :
+      return interactive ? '<button type="button" class="btn quiet habit-day '+status+'" data-action="habit-tick" data-id="'+escape(item.id)+'" data-value="'+index+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" aria-pressed="'+checked+'"'+(status==='upcoming'?' disabled':'')+'>'+body+'</button>' :
         '<span class="habit-day '+status+'" role="img" aria-label="'+escape(label)+'" title="'+escape(label)+'">'+body+'</span>';
     }).join('') + '</div>';
   return '<div class="habit-person"><h3 class="habit-owner">Your habit</h3>'+
