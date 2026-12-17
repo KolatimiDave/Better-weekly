@@ -1,7 +1,7 @@
 // Render showcase images from the application's actual view components.
 // The only data in these pictures is the fictional fixture below. No credentials,
 // authenticated sessions, production queries or app startup code are used.
-import {mkdir,stat} from 'node:fs/promises';
+import {mkdir,stat,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createServer} from 'vite';
 import {chromium as browserType} from 'playwright-core';
@@ -14,6 +14,28 @@ try{
  await server.listen();
  const base='http://127.0.0.1:'+server.httpServer.address().port;
  browser=await browserType.launch({executablePath:await chromium.executablePath(),args:chromium.args.filter(arg=>arg!=='--single-process')});
+ // Verify the actual built app can paint before either external CSS or JS
+ // is available. All requests are intercepted; no production login is used.
+ const launchContext=await browser.newContext({viewport:{width:390,height:820},deviceScaleFactor:1});
+ let releaseAssets;const assetGate=new Promise(resolve=>{releaseAssets=resolve;});
+ try{
+  const html=await readFile(resolve('dist/index.html'),'utf8');
+  const origin='https://startup-test.invalid';
+  await launchContext.route('**/*',async route=>{
+   if(route.request().url()===origin+'/')return route.fulfill({contentType:'text/html',body:html});
+   if(/\.(?:css|js)(?:$|\?)/.test(route.request().url()))await assetGate;
+   await route.abort().catch(()=>{});
+  });
+  const page=await launchContext.newPage();
+  await page.goto(origin+'/',{waitUntil:'commit'});
+  await page.locator('.launch-screen').waitFor({state:'visible'});
+  await page.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0,undefined,{timeout:10000});
+  const launch=await page.locator('.launch-screen').evaluate(el=>({background:getComputedStyle(el).backgroundImage,height:el.getBoundingClientRect().height,viewport:innerHeight}));
+  assert.match(launch.background,/radial-gradient/);
+  assert.ok(launch.height>=launch.viewport-1);
+  assert.ok(await page.locator('link[data-app-style][media="print"]').count()>0);
+  console.log('PWA launch first contentful paint passed with CSS and JavaScript requests held');
+ }finally{releaseAssets();await launchContext.close();}
  const out=resolve('dist/showcase');await mkdir(out,{recursive:true});
  for(const [kind,filename,width,height] of [['week','week-desktop.jpg',1240,840],['progress','reviews-desktop.jpg',1240,770],['todos','todos-mobile.jpg',390,820]]){
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,reducedMotion:'reduce'});
