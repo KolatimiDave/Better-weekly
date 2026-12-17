@@ -6,7 +6,7 @@ import chromium from '@sparticuz/chromium';
 import {createServer} from 'vite';
 const api='https://accountability-fixture.supabase.co';
 const users=new Map(['alex','sam','jordan'].map(name=>[name+'@example.test',{id:randomUUID(),display_name:name[0].toUpperCase()+name.slice(1)}]));
-const spaces=new Map(),goals=[],todos=[],invites=[],notes=[];
+const spaces=new Map(),goals=[],todos=[],invites=[],notes=[],preferences=new Map();
 // Make the asynchronous directory and snapshot requests predictably slower
 // than a user's navigation. The editor must not appear until data is ready.
 const latency=()=>new Promise(resolve=>setTimeout(resolve,350));
@@ -84,9 +84,14 @@ async function fixture(route){
   await latency();
   const w=spaces.get(input.p_workspace);if(!w?.members.includes(id))return send({code:'42501'},403);
   const partner=[...users.values()].find(x=>x.id===w.members.find(m=>m!==id));
-  return send({membership:{workspace_id:w.id,display_name:user.display_name},revision:0,annual:goals.filter(g=>g.workspace_id===w.id),monthly:[],priorities:[],checkins:[],responses:[],todos:todos.filter(t=>t.owner_id===id),partner:{name:partner?.display_name??null,position:w.members.indexOf(id)+1},habits:[],schedule:[],plans:[],reviews:[],preferences:null,notices:[],links:[],detail:null,history:[],decisions:[],eventRows:[],quarterPriorities:[]});
+  return send({membership:{workspace_id:w.id,display_name:user.display_name},revision:0,annual:goals.filter(g=>g.workspace_id===w.id),monthly:[],priorities:[],checkins:[],responses:[],todos:todos.filter(t=>t.owner_id===id),partner:{name:partner?.display_name??null,position:w.members.indexOf(id)+1},habits:[],schedule:[],plans:[],reviews:[],preferences:preferences.get(id+':'+w.id)??null,notices:[],links:[],detail:null,history:[],decisions:[],eventRows:[],quarterPriorities:[]});
  }
  if(url.pathname==='/rest/v1/workspace_change_signals')return send([{revision:0}]);
+ if(url.pathname==='/rest/v1/workspace_preferences'&&['POST','PATCH'].includes(req.method())){
+   const workspace=input.workspace_id??[...spaces.values()].find(w=>preferences.get(id+':'+w.id)?.id===url.searchParams.get('id')?.slice(3))?.id;
+   if(!spaces.get(workspace)?.members.includes(id))return send({code:'42501'},403);
+   const key=id+':'+workspace,row={id:randomUUID(),...preferences.get(key),...input};preferences.set(key,row);return send({id:row.id},201);
+  }
  if(url.pathname==='/rest/v1/annual_goals'&&req.method()==='POST'){
   if(input.owner_id!==id||!spaces.get(input.workspace_id)?.members.includes(id))return send({code:'42501'},403);
   const row={...input,id:randomUUID()};goals.push(row);return send({id:row.id},201);
@@ -285,7 +290,7 @@ test('An invitation sent before registration appears after the verified account 
 test('Production-mode settings checks retain scroll, open sections and unsaved preferences without reloading workspace',async()=>{
  users.set('ux-owner@example.test',{id:randomUUID(),display_name:'UX owner'});
  const page=await open('ux-owner@example.test',{width:1280,height:720});
- let requests=0,statusRequests=0,delivery='accepted';
+ let requests=0,statusRequests=0,delivery='accepted',failStatus=false;
  try{
   await create(page,'UX test');
   await page.context().route(api+'/**',async route=>{
@@ -294,7 +299,7 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
    const send=json=>route.fulfill({json,headers});
    if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
    if(url.pathname.endsWith('/rpc/workspace_snapshot_v2'))requests++;
-   if(url.pathname.endsWith('/rpc/email_delivery_status')){statusRequests++;await latency();return send({ready:true,test_status:delivery,test_at:'2026-12-17T10:30:00Z'});}
+   if(url.pathname.endsWith('/rpc/email_delivery_status')){statusRequests++;await latency();if(failStatus)return route.fulfill({json:{message:'Fixture service temporarily unavailable'},status:503,headers});return send({ready:true,test_status:delivery,test_at:'2026-12-17T10:30:00Z'});}
    if(url.pathname.endsWith('/rpc/test_email_delivery_v2')){delivery='pending';return send(null);}
    if(url.pathname.endsWith('/rpc/push_application_key'))return send(null);
    if(url.pathname.endsWith('/google-calendar'))return send({ready:true,connected:true,lastSync:'2026-12-17T10:00:00Z',eventTypes:['wednesday','friday','sunday','activities','quarter'],reminderMinutes:10});
@@ -324,6 +329,18 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   delivery='accepted';
   await email.getByText('Accepted by email provider',{exact:true}).waitFor({timeout:18000});
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
+  // A settings save triggers the general refresh path; unrelated dirty inputs survive.
+  await schedule.getByRole('button',{name:'Save this schedule'}).click();
+  await schedule.getByText('Check-in schedule saved.',{exact:true}).waitFor();
+  assert.equal(await schedule.evaluate(el=>el.open),true);
+  assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
+  assert.equal(await whatsapp.inputValue(),'+2348000000000');
+  assert.ok(requests>baseline);
+  failStatus=true;await email.getByRole('button',{name:'Check delivery status'}).click();
+  await email.getByRole('alert').waitFor();
+  assert.equal(await whatsapp.inputValue(),'+2348000000000');
+  assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
+  failStatus=false;
   await page.setViewportSize({width:820,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.setViewportSize({width:320,height:740});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }finally{await page.context().close();}
