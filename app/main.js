@@ -137,14 +137,13 @@ const guide=createOnboarding({
  openCalendar:(owner,workspace)=>{if(state.user?.id!==owner||state.workspaceId!==workspace)return;guideCalendarTarget={owner,workspace};const route=workspaceRoute(workspace,'settings');if(location.hash===route)focusGuideCalendar();else location.hash=route;},
  onClose:()=>{settle();}
 });
-// Keep the installed app's launch animation visible during initial data loading,
- // but never hold up a ready view or an error just to finish the animation.
-const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-function drawLoading(){
-  if(installedLaunch&&root.querySelector('.launch-screen'))return;
-  draw();
+// The independent HTML overlay controls its own one-second lifetime.
+const launchOverlay=document.getElementById('launch-overlay');
+function syncGuideAfterLaunch(){
+  if(launchOverlay&&getComputedStyle(launchOverlay).visibility!=='hidden')return;
+  guide.sync();
 }
-
+launchOverlay?.addEventListener('animationend',event=>{if(event.target===launchOverlay&&event.animationName==='launch-dismiss')syncGuideAfterLaunch();});
 
 function message(text, error = false,tone=null) {
   feedback.show(text,error,tone);
@@ -198,7 +197,7 @@ function draw() {
   if(sameView){window.scrollTo(0,previousScroll);restoreFocus(root,focus);}
   if(updateView&&state.user?.id===updateView.owner&&location.hash===updateView.route&&!loading){restoreDisclosures(root,new Set(updateView.open));window.scrollTo(0,updateView.scroll);restoreFocus(root,updateView.focus);updateView=null;}
   if(busy)setBusy(root,true);
-  guide.sync();
+  syncGuideAfterLaunch();
 }
 
 function routeContext() {
@@ -220,7 +219,7 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
   if(!state.user){loading=false;loadedKey=null;state.data=null;if(version===requestVersion)draw();return;}
   const account=state.user,week=state.week,screen=page(),period=['quarter','wrapped'].includes(screen)?(state.reviewPeriod??quarterStart(week)):undefined;
   loading=true;
-  if(!background&&loadedKey!==key){drawLoading();}
+  if(!background&&loadedKey!==key){draw();}
   try{
     if(!navigator.onLine)throw new Error('Offline');
     const rejected=queuedEdits(account.id).length?await flushEdits(supabase,account.id):0;
@@ -273,7 +272,7 @@ async function refresh(options={}){
  if(recoveryOwner===account.id&&page()!=='reset')history.replaceState(null,'','#reset');
  if(page()==='reset'){if(recoveryOwner===account.id){loading=false;draw();return;}history.replaceState(null,'','#home');return refresh(options);}
  // Directory data is private and scoped to the current authenticated account.
- if(!options.background){loading=true;if(renderedRoute!==location.hash||renderedOwner!==account.id||!state.data)drawLoading();}
+ if(!options.background){loading=true;if(renderedRoute!==location.hash||renderedOwner!==account.id||!state.data)draw();}
  try{
   if(navigator.onLine){
    const [directory,personal]=await Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]);
