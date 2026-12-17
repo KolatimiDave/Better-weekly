@@ -210,7 +210,7 @@ export function checkins(state) {
   const dates = form('schedule',hidden('kind',kind) + field('Move this week only',
     '<input type="date" name="date" min="' + state.week + '" max="' + moveDays(state.week,6) +
     '" value="' + checkinDate(state,kind) + '" required>'),'Save date');
-  return refreshHeading('Check-ins',weekLabel(state.week),'Refresh check-ins') + weekControls(false) + '<div class="split">' +
+  return heading('Check-ins', weekLabel(state.week)) + weekControls() + '<div class="split">' +
     panel('Your check-in', form('checkin', fields, 'Save check-in')) +
     panel('Saved check-ins', listCheckins(state)) + panel('Weekly discussion',handoff +
       (kind === 'sunday' ? link('Plan the next week','week/' + moveWeek(state.week,1),'text') : '') +
