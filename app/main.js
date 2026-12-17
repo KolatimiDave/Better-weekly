@@ -23,6 +23,14 @@ import { saveTodoSort } from './todo.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todos, weekPage, wrapped } from './views.js';
 
+// The launch screen is independent of the main stylesheet. Never display
+// an unstyled app view while the nonblocking stylesheet is still arriving.
+const appStyles=[...document.querySelectorAll('link[data-app-style]')];
+await Promise.all(appStyles.map(link=>new Promise(resolve=>{
+  if(link.media==='all'||link.dataset.failed==='true'){resolve();return;}
+  const done=()=>{link.removeEventListener('load',done);link.removeEventListener('error',done);resolve();};
+  link.addEventListener('load',done);link.addEventListener('error',done);
+})));
 const root = document.getElementById('app');
 const announcement = document.getElementById('announcement');
 const feedback=createFeedback(root,announcement);
