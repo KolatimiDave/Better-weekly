@@ -42,16 +42,26 @@ captureInviteLink();
 let requestVersion = 0;
 let busy = false;
 let loading=false,loadedKey=null,loadedAt=0,settingsAt=0,liveOwner=null,stopLive=null,liveTimer=null,liveRevision=-1,accountRevision=-1,livePending=false,updatePending=false,callbackInProgress=false;
-let dirty=new Set(),actionFocus=null,lastSyncAt=null,emailPoll=null,pushPoll=null;
+let dirty=new Set(),actionFocus=null,lastSyncAt=null,emailPoll=null,pushPoll=null,calendarPoll=null,calendarRequestedAt=null,refreshProblem=false;
+const viewPositions=new Map();
 let updateView=null;try{updateView=JSON.parse(sessionStorage.getItem('bw-update-view')??'null');sessionStorage.removeItem('bw-update-view');}catch{}
 const offline=()=>state.offline||!navigator.onLine;
 function beginBusy(){actionFocus=captureFocus(root);busy=true;setBusy(root,true);}
 function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;settle();}
-function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root);feedback.detach();old.replaceWith(fresh);enhanceFields(fresh);offlineControls(root,offline());feedback.place();restoreFocus(root,focus);if(busy)setBusy(root,true);}
+function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root),scroll=window.scrollY;const drafts=captureDirty([...dirty].filter(f=>old.contains(f)));const open=captureDisclosures(old);feedback.detach();old.replaceWith(fresh);dirty=new Set([...dirty].filter(f=>f.isConnected));for(const form of restoreDirty(fresh,drafts))dirty.add(form);restoreDisclosures(fresh,open);enhanceFields(fresh);offlineControls(root,offline());feedback.place();window.scrollTo(0,scroll);restoreFocus(root,focus);if(busy)setBusy(root,true);}
 async function checkEmailStatus(announce=false){const user=state.user?.id,workspace=state.workspaceId;const email=await emailStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.email=email;statusPanel('.settings-email');if(announce)message(email.test_status==='accepted'?'Status checked: accepted by the email provider. Inbox delivery is not confirmed.':email.test_status==='pending'?'Status checked: delivery is pending.':email.test_status==='failed'?'Status checked: delivery failed.':email.ready?'Status checked: no test email yet.':'Email service is unavailable.',email.test_status==='failed'||!email.ready);scheduleEmailCheck();}
 function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>{});else if(page()==='settings')scheduleEmailCheck();},5000);}
 async function checkPushTest(){const user=state.user?.id,workspace=state.workspaceId;const result=await pushTestStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.pushTest=result;statusPanel('.settings-phone');clearTimeout(pushPoll);if(result?.test_status==='pending'&&!offline())pushPoll=setTimeout(()=>{if(page()==='settings')checkPushTest().catch(()=>{});},5000);}
 async function refreshPermission(){if(!state.user||page()!=='settings'||busy||offline())return;const user=state.user.id,workspace=state.workspaceId;try{const result=await pushStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings'||busy)return;state.pushAvailable=result.available;state.pushConnected=result.connected;state.pushReason=result.reason;statusPanel('.settings-phone');}catch{}}
+async function checkCalendarStatus(){
+ const user=state.user?.id,workspace=state.workspaceId;if(!user||page()!=='settings'||offline())return;
+ const result=await calendarAction(supabase,'status',MULTI?{workspaceId:workspace}:{});
+ if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;
+ state.calendar=result;
+ if(result.error||!result.connected||!calendarRequestedAt||Date.parse(result.lastSync??'')>=calendarRequestedAt||Date.now()-calendarRequestedAt>120000){state.calendarQueued=false;calendarRequestedAt=null;}
+ statusPanel('.settings-calendar');scheduleCalendarCheck();
+}
+function scheduleCalendarCheck(){clearTimeout(calendarPoll);if(state.calendarQueued&&page()==='settings'&&!offline())calendarPoll=setTimeout(()=>{if(busy)scheduleCalendarCheck();else checkCalendarStatus().catch(()=>{});},5000);}
 window.addEventListener('focus',refreshPermission);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshPermission();});
 let recoveryOwner=null;
 let applyUpdate=()=>{};
@@ -79,14 +89,14 @@ function connectLive(){
  stopLive=()=>{stopWorkspace?.();stopAccount?.();};
 }
 function settle(){scheduleLive();applyUpdate();}
-const installedLaunch = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const installedLaunch = (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const launchReady = installedLaunch
   ? new Promise(resolve => setTimeout(resolve, 950))
   : Promise.resolve();
 
 
-function message(text, error = false) {
-  feedback.show(text,error);
+function message(text, error = false,tone=null) {
+  feedback.show(text,error,tone);
 }
 
 function page() {
@@ -152,6 +162,7 @@ function routeContext() {
 }
 
 async function refreshLegacy({background=false,settingsForce=false}={}) {
+  refreshProblem=false;
   const priorityId=routeContext(), key=contextKey(), version=++requestVersion;
   connectLive();
   if(!state.user){loading=false;loadedKey=null;state.data=null;await launchReady;if(version===requestVersion)draw();return;}
@@ -165,7 +176,7 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){livePending=true;return;}
-    state.offline=false;state.data=data;lastSyncAt=Date.now();state.lastSyncAt=lastSyncAt;
+    state.offline=false;state.data=data;lastSyncAt=Date.now();state.lastSyncAt=lastSyncAt;try{localStorage.setItem('bw-last-sync:'+account.id,String(lastSyncAt));}catch{}
     if(['settings','checkins'].includes(screen)&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
       const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status',MULTI?{workspaceId:state.workspaceId}:{}).catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),MULTI?Promise.resolve(null):supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
       if(version!==requestVersion||state.user?.id!==account.id)return;
@@ -188,6 +199,8 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
     }
     if(background){livePending=true;return;}
     const authorized=error.status!==403&&error.code!=='42501';
+    refreshProblem=true;
+    if(navigator.onLine&&authorized&&state.data&&loadedKey===key&&renderedOwner===account.id&&renderedRoute===location.hash){message('Couldn’t refresh. Your current view and unsaved changes are still here. Try again.',true);return;}
     state.data=authorized?cachedWorkspace(account.id,week,priorityId,MULTI?state.workspaceId:null):null;
     if(state.data){loadedKey=key;state.offline=true;draw();return;}
     root.innerHTML=shell(state,page(),'<section class="panel"><h1>Couldn’t load this week</h1><p>Connect to the internet to load a week you haven’t opened before.</p><button data-action="refresh" class="btn">Try again</button></section>',weekLabel);
@@ -196,12 +209,12 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
   }
 }
 
-function resetContext(){state.data=null;loadedKey=null;settingsAt=0;state.scope='own';state.weekScope='own';state.goalScope='own';state.reviewPeriod=null;state.routeKind=null;state.week=lagosWeek();state.invite=null;state.calendar=null;state.email=null;state.pushAvailable=false;state.pushConnected=false;state.pushTest=null;connectLive();}
+function resetContext(){state.data=null;loadedKey=null;settingsAt=0;state.scope='own';state.weekScope='own';state.goalScope='own';state.reviewPeriod=null;state.routeKind=null;state.week=lagosWeek();state.invite=null;state.calendar=null;state.email=null;state.pushAvailable=false;state.pushConnected=false;state.pushTest=null;state.calendarQueued=false;calendarRequestedAt=null;clearTimeout(calendarPoll);connectLive();}
 async function refresh(options={}){
  if(!MULTI)return refreshLegacy(options);
  if(!state.user){state.accountError=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;state.invitations=[];state.outgoing=[];return refreshLegacy(options);}
- if(['signin','signup','recover'].includes(page())||!location.hash)history.replaceState(null,'',linkToken?'#invitations':'#home');
- state.accountError=false;
+ if(['signin','signup','recover','verify-resend'].includes(page())||!location.hash)history.replaceState(null,'',linkToken?'#invitations':'#home');
+ state.accountError=false;refreshProblem=false;
  const version=++requestVersion,account=state.user,hash=location.hash;
  if(options.background)loading=true;
  if(recoveryOwner===account.id&&page()!=='reset')history.replaceState(null,'','#reset');
@@ -213,7 +226,7 @@ async function refresh(options={}){
    const [directory,personal]=await Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]);
    if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
    if(personal?.profile?.user_id!==account.id)throw Object.assign(new Error('Account unavailable'),{code:'42501'});
-   state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;state.lastSyncAt=Date.now();
+   state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;
    state.invitations=directory.invitations??[];state.outgoing=directory.outgoing??[];
    if(state.inviteReceipt&&!state.outgoing.some(i=>i.id===state.inviteReceipt.inviteId&&i.status==='pending'))state.inviteReceipt=null;
    if(linkToken&&!directory.link_found){clearLink();state.linkInvalid=true;}
@@ -235,13 +248,14 @@ async function refresh(options={}){
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
   const chosen=target.workspace??null;
   if(chosen!==state.workspaceId){state.workspaceId=chosen;resetContext();}
-  if(!chosen){if(page()==='profile'&&navigator.onLine){const deletion=await accountabilityAction(supabase,'deletion',{operation:'status'});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
+  if(!chosen){if(page()==='profile'&&navigator.onLine){const deletion=await accountabilityAction(supabase,'deletion',{operation:'status'});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;if(!state.offline){state.lastSyncAt=Date.now();try{localStorage.setItem('bw-last-sync:'+account.id,String(state.lastSyncAt));}catch{}}else{try{state.lastSyncAt=Number(localStorage.getItem('bw-last-sync:'+account.id))||null;}catch{}}livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
   loading=false;return refreshLegacy(options);
  }catch(error){
   if(version!==requestVersion||state.user?.id!==account.id)return;
   loading=false;
   if(options.background&&error.code!=='42501'&&error.status!==401&&error.status!==403){livePending=true;banners();return;}
   if(error.code==='42501'||error.status===401||error.status===403){state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;clearWorkspace(account.id);history.replaceState(null,'','#home');draw();message('Your account could not be authorized. Sign in again.',true);return;}
+  if(state.data&&renderedOwner===account.id&&renderedRoute===location.hash){refreshProblem=true;loading=false;message('Couldn’t refresh. Your current view and unsaved changes are still here. Try again.',true);return;}
   // Online authorization failures never reveal cached workspace content.
   state.workspaceId=null;state.data=null;state.personal=null;state.workspaces=[];state.accountError=true;history.replaceState(null,'','#home');draw();message('Couldn’t load your account. Try refreshing.',true);
  }
@@ -265,8 +279,9 @@ async function route(event){
     if(event?.oldURL&&(busy||dirty.size)&&new URL(event.oldURL).hash!==location.hash){
       if(busy||!await confirmAction({title:'Leave this screen?',description:'Unsaved form changes may be lost. Saved check-in drafts and queued offline edits are retained.',label:'Leave screen',danger:false})){history.replaceState(null,'',new URL(event.oldURL).hash);return;}
     }
-    message('');dirty.clear();clearTimeout(emailPoll);clearTimeout(pushPoll);if(event?.oldURL&&parseRoute(new URL(event.oldURL).hash).page==='progress')state.lastReviewWeek=state.week;captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;}
-    await refresh();root.querySelector('main')?.focus({preventScroll:true});window.scrollTo(0,0);settle();return;
+    if(event?.oldURL&&renderedRoute===new URL(event.oldURL).hash)viewPositions.set(renderedOwner+':'+renderedRoute,window.scrollY);
+    message('');dirty.clear();clearTimeout(emailPoll);clearTimeout(pushPoll);clearTimeout(calendarPoll);if(event?.oldURL&&parseRoute(new URL(event.oldURL).hash).page==='progress')state.lastReviewWeek=state.week;captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;}
+    await refresh();root.querySelector('main')?.focus({preventScroll:true});const back=previous?.page==='priority'&&['week','progress'].includes(destination.page)&&state.workspaceId;window.scrollTo(0,back?(viewPositions.get(state.user?.id+':'+location.hash)??viewPositions.get(state.user?.id+':'+workspaceRoute(state.workspaceId,destination.page))??0):0);settle();return;
   }
   message('');dirty.clear();
   const oldWeek=state.week;
@@ -295,11 +310,17 @@ async function handleForm(form,fields=new FormData(form)) {
   const mode = form.dataset.form;
   const field = (name) => String(fields.get(name) ?? '').trim();
 
-  if(MULTI&&['public-signup','recover','reset-password'].includes(mode)){
+  if(MULTI&&['public-signup','recover','reset-password','verify-resend'].includes(mode)){
     if(mode==='public-signup'){
       if(!PUBLIC_SIGNUP)throw new Error('Registration is not enabled yet.');
       const {error}=await supabase.auth.signUp({email:field('email'),password:String(fields.get('password')),options:{data:{display_name:field('name')},emailRedirectTo:new URL('/',location.origin).href}});
       if(error)throw error;dirty.delete(form);form.reset();message('Check your email to verify your account.');return;
+    }
+    if(mode==='verify-resend'){
+      const {error}=await supabase.auth.resend({type:'signup',email:field('email'),options:{emailRedirectTo:new URL('/',location.origin).href}});
+      if(error?.status===429)throw new Error('Too many requests. Try again later.');
+      if(error&&error.status>=500)throw error;
+      form.reset();message('If verification is still needed, an email will be sent. Check your inbox and spam folder.');return;
     }
     if(mode==='recover'){
       const {error}=await supabase.auth.resetPasswordForEmail(field('email'),{redirectTo:new URL('/',location.origin).href});
@@ -492,6 +513,7 @@ root.addEventListener('submit', async event => {
     }
   }
   const fields=new FormData(form);
+  if(form.dataset.form==='account-password'&&fields.get('password')!==fields.get('confirm_password')){const input=form.elements.confirm_password;input.setCustomValidity('New passwords do not match.');input.reportValidity();return;}
   const button = form.querySelector('button[type="submit"]');
   feedback.begin(form);
   const originalLabel=button.textContent;
@@ -512,7 +534,7 @@ root.addEventListener('submit', async event => {
       return;
     }
     const signInError = form.dataset.form === 'signin';
-    if(MULTI&&['workspace-create','invite-email-v3','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password'].includes(form.dataset.form)){
+    if(MULTI&&['workspace-create','invite-email-v3','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password','verify-resend'].includes(form.dataset.form)){
       const messages={invalid_invite:'The invitation is expired, revoked, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',reauthentication_required:'Sign in again with your current password.',invalid_input:'Check your entries and try again.',legacy_invitation:'Ask the sender to send a new invitation.'};message(messages[error.code]??(/^(New passwords do not match|Current password could not be verified|Reconnect to make this change)/.test(error.message)?error.message:'Could not complete that request. Check your connection and try again.'),true);return;
     }
     const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
@@ -616,7 +638,7 @@ root.addEventListener('click', async event => {
     } else if(action==='push-test'){
       await testPush(supabase);
       state.pushTest={test_status:'pending',test_at:new Date().toISOString()};statusPanel('.settings-phone');
-      message('Test notification queued. Delivery usually starts within a minute. Check your device notification centre.');
+      message('Test notification queued. Delivery usually starts within a minute. Check your device notification centre.',false,'pending');
       clearTimeout(pushPoll);pushPoll=setTimeout(()=>checkPushTest().catch(()=>{}),5000);
     } else if(action==='invite-send'){
       if(!await confirmAction({title:'Email a new partner invitation?',description:'A new seven-day code replaces the previous unused code when sending is attempted. It is sent only to the reserved partner email address.',label:'Send invitation',danger:false}))return;
@@ -627,7 +649,7 @@ root.addEventListener('click', async event => {
     } else if(action==='email-test'){
       await testEmail(supabase,MULTI?state.workspaceId:null);
       state.email={ready:true,test_status:'pending',test_at:new Date().toISOString()};statusPanel('.settings-email');scheduleEmailCheck();
-      message('Test email queued to your account address. Check your inbox and spam folder.');
+      message('Test email queued to your account address. Check your inbox and spam folder.',false,'pending');
     } else if(action==='email-status'){
       await checkEmailStatus(true);
     } else if(action==='calendar-connect'){
@@ -637,10 +659,10 @@ root.addEventListener('click', async event => {
       location.assign(target.href);
     } else if(action==='calendar-sync'){
       await calendarAction(supabase,'sync',MULTI?{workspaceId:state.workspaceId}:{});
-      await refresh({settingsForce:true});message('Calendar sync requested. Changes will appear after the next sync.');
+      calendarRequestedAt=Date.now();state.calendarQueued=true;statusPanel('.settings-calendar');scheduleCalendarCheck();message('Calendar sync requested. Status will update automatically.',false,'pending');
     } else if(action==='calendar-disconnect'){
       if(!await confirmAction({title:'Disconnect Google Calendar?',description:'Automatic synchronization will stop. Existing calendar events will stay in Google Calendar.',label:'Disconnect'}))return;
-      await calendarAction(supabase,'disconnect',MULTI?{workspaceId:state.workspaceId}:{});await refresh({settingsForce:true});message('Google Calendar disconnected.');
+      await calendarAction(supabase,'disconnect',MULTI?{workspaceId:state.workspaceId}:{});state.calendarQueued=false;calendarRequestedAt=null;clearTimeout(calendarPoll);await refresh({settingsForce:true});message('Google Calendar disconnected.');
     } else if (action === 'calendar') {
       const day = state.data.schedule.find(row => row.kind === value)?.scheduled_for || button.dataset.date;
       const time = preferencesFor(state.data.preferences,value).time;
@@ -665,7 +687,7 @@ root.addEventListener('click', async event => {
         location.hash = scopedHash(item.destination);
       } else await refresh();
     } else if (action === 'refresh') {
-      await refresh({settingsForce:true});message(state.offline?'Offline — showing previously loaded data.':'Up to date.',state.offline);
+      await refresh({settingsForce:true});if(!refreshProblem)message(state.offline?'Offline — showing previously loaded data.':'Up to date.',state.offline);
     } else if(action==='copy-recovery'){
       const edits=JSON.parse(button.dataset.recovery??'{}');await navigator.clipboard.writeText(edits.text??'');message('Recovery text copied.');
     } else if (action === 'dismiss-sync') {
@@ -729,13 +751,17 @@ root.addEventListener('change', async event => {
   root.querySelector('#checkin-kind')?.focus();
 });
 
-const authForms=new Set(['signin','signup','public-signup','recover','reset-password']);
+const authForms=new Set(['signin','signup','public-signup','recover','reset-password','verify-resend']);
 function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&!authForms.has(form.dataset.form)&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
+let errorSerial=0;
+root.addEventListener('invalid',event=>{const input=event.target,label=input.closest('label');if(!label||!input.validationMessage)return;let error=[...label.parentElement.querySelectorAll('.field-error')].find(x=>x.dataset.for===(input.name||input.id||'field'));if(!error){error=document.createElement('span');error.className='field-error';error.dataset.for=input.name||input.id||'field';error.id='field-error-'+(++errorSerial);label.after(error);input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));}input.setAttribute('aria-invalid','true');error.textContent=input.validationMessage;},true);
 root.addEventListener('change',markDirty,true);
 root.addEventListener('input',markDirty,true);
 root.addEventListener('focusout',()=>setTimeout(settle,50));
 root.addEventListener('input', event => {
   if (event.target.validity?.customError) event.target.setCustomValidity('');
+  if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
+
   if (event.target.id === 'todo-search') {
     state.todoSearch = event.target.value;
     root.querySelector('#todo-history').innerHTML = todoHistory(state);
@@ -774,7 +800,7 @@ if (supabase) {
         state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;clearLink();
         state.data = null;state.email=null;state.invite=null;dirty.clear();loadedKey=null;settingsAt=0;
       }
-      state.user = user;if(recoveryOwner!==user?.id)recoveryOwner=null;connectLive();
+      state.user = user;try{state.lastSyncAt=user?.id?Number(localStorage.getItem('bw-last-sync:'+user.id))||null:null;}catch{state.lastSyncAt=null;}if(recoveryOwner!==user?.id)recoveryOwner=null;connectLive();
       if(calendarCallback){
         const pending=calendarCallback;calendarCallback=null;callbackInProgress=true;
         (async()=>{
