@@ -61,7 +61,7 @@ const messages=Object.freeze({
  workspace:'Couldn’t update the workspace. Refresh and try again.',
  todo:'Couldn’t update the to-do. Try again.'
 });
-class FriendlyError extends Error {constructor(key){super(messages[key]??messages.action);this.key=key;}}
+class FriendlyError extends Error {constructor(key){super(Object.hasOwn(messages,key)?messages[key]:messages.action);this.key=key;}}
 export const friendlyError=key=>new FriendlyError(key);
 const codes=Object.freeze({
  invalid_invite:'invite',already_connected:'connected',verification_required:'verify',reauthentication_required:'session',invalid_input:'invalid',legacy_invitation:'legacy',unavailable:'unavailable',retry:'conflict',rate_limited:'rate',over_request_rate_limit:'rate',over_email_send_rate_limit:'rate',over_sms_send_rate_limit:'rate',email_not_confirmed:'verify',invalid_credentials:'credentials',weak_password:'weak',otp_expired:'recovery',session_not_found:'session',refresh_token_not_found:'session',PGRST301:'session',PGRST303:'session',42501:'denied',23505:'conflict',23503:'unavailable',23514:'invalid',22007:'invalid',22P02:'invalid',PGRST116:'unavailable'
@@ -75,12 +75,12 @@ const exact=Object.freeze({
 });
 const domainPrefixes=[['Next week is full','nextFull'],['Your partner must join first','partner'],['The activity date must be within its period','activityDate'],['Plan changed','changed'],['It is your partner’s turn','turn'],['That action is no longer available','actionUnavailable']];
 export function userError(error,context='action',online=true){
- if(error instanceof FriendlyError)return messages[error.key]??messages.action;
+ if(error instanceof FriendlyError)return Object.hasOwn(messages,error.key)?messages[error.key]:messages.action;
  if(!online)return messages.offline;
  const code=String(error?.code??''),status=Number(error?.status??error?.statusCode),raw=typeof error?.message==='string'?error.message:'';
  // Account recovery and registration must not disclose whether an email exists.
  const privateAuth=['public-signup','recover','verify-resend'].includes(context);
- if(status===429||codes[code]==='rate')return messages.rate;
+ if(status===429||(Object.hasOwn(codes,code)&&codes[code]==='rate'))return messages.rate;
  if(privateAuth&&['user_already_exists','email_exists','user_not_found','account_exists'].includes(code))return context==='public-signup'?messages.signup:messages.authRequest;
  if(context==='signup'&&code==='invalid_invite')return 'Check your invitation code and email. After five attempts, wait an hour and try again.';
  if(context==='signup'&&code==='account_exists')return 'An account is already set up for this email. Try signing in.';
@@ -108,5 +108,5 @@ export function userError(error,context='action',online=true){
  if(context==='account-export')return messages.export;
  if(context==='workspace-manage')return messages.workspace;
  if(context==='todo-complete')return messages.todo;
- return messages[context==='save'?'save':'action'];
+ return messages[['save','priority-edit','todo-add','todo-edit'].includes(context)?'save':'action'];
 }
