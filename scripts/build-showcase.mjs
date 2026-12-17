@@ -45,4 +45,47 @@ try{
    console.log('Generated fictional '+kind+' showcase: '+filename);
   }finally{await context.close();}
  }
+ // Smoke-test the public showcase in the same Chromium session, using the real
+ // generated images and CSS. Do not start a production-authenticated session.
+ for(const width of [320,390,768,1440]){
+  const context=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
+  try{
+   await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==base)return route.abort();
+    if(/^\/showcase\/(week-desktop|reviews-desktop|todos-mobile)\.jpg$/.test(url.pathname))return route.fulfill({path:resolve(out,url.pathname.split('/').pop()),contentType:'image/jpeg'});
+    return route.continue();
+   });
+   const page=await context.newPage();
+   await page.goto(base+'/about.html');
+   const nav=page.locator('.nav-actions');
+   assert.deepEqual(await nav.locator('a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['#how-it-works','#features','/#signup']);
+   const {parseRoute}=await import('../app/workspace-routes.js');
+   for(const a of await page.locator('a.button').all()){
+    const href=await a.getAttribute('href');
+    assert.ok(href.startsWith('/#'));
+    const parsed=parseRoute(new URL(href,base).hash);
+    assert.ok(!parsed.invalid&&['signup','signin','invitations'].includes(parsed.page));
+    const contrast=()=>a.evaluate(el=>{
+     const rgb=s=>s.match(/[\d.]+/g).map(Number);
+     const lum=values=>values.slice(0,3).map(v=>{const x=v/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+     const fg=rgb(getComputedStyle(el).color);let bgNode=el,bg;
+     while(bgNode){bg=rgb(getComputedStyle(bgNode).backgroundColor);if(bg.length<4||bg[3]>0)break;bgNode=bgNode.parentElement;}
+     const vals=[lum(fg),lum(bg)].sort((a,b)=>b-a);return (vals[0]+.05)/(vals[1]+.05);
+    });
+    assert.ok(await contrast()>=4.5,'Default CTA contrast at '+width+': '+href);
+    await a.hover();
+    assert.ok(await contrast()>=4.5,'Hovered CTA contrast at '+width+': '+href);
+    await page.mouse.move(0,0);
+    await a.focus();
+    assert.ok(await contrast()>=4.5,'Focused CTA contrast at '+width+': '+href);
+    await a.evaluate(el=>el.blur());
+   }
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Welcome horizontal overflow at '+width);
+   assert.ok(await page.locator('main p').evaluateAll(ps=>ps.every(p=>p.textContent.trim().split(/\s+/).length<=30)),'Welcome copy exceeds 30 words');
+   for(const img of await page.locator('main img').all()){await img.scrollIntoViewIfNeeded();await img.evaluate(el=>el.decode());assert.ok(await img.evaluate(el=>el.naturalWidth>0));}
+   for(const hash of ['#how-it-works','#features']){await nav.locator('a[href="'+hash+'"]').click();assert.equal(new URL(page.url()).hash,hash);assert.equal(await page.locator(hash).count(),1);}
+   console.log('Welcome responsive, image, link, copy and CTA contrast checks passed: '+width+'px');
+  }finally{await context.close();}
+ }
 }finally{await browser?.close();await server.close();}
