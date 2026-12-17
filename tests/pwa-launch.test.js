@@ -46,7 +46,7 @@ test('Offline launches still show the cached app',async()=>{
   assert.equal(await w.navigate(),cached);
   assert.equal(w.calls.length,0);
 });
-test('Launch assets preserve icon, reduced-motion support and no fixed launch delay',async()=>{
+test('Launch assets preserve icon and use an independent one-second intro',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   const css=await readFile(new URL('../app/style.css',import.meta.url),'utf8');
   const main=await readFile(new URL('../app/main.js',import.meta.url),'utf8');
@@ -54,7 +54,11 @@ test('Launch assets preserve icon, reduced-motion support and no fixed launch de
   assert.match(html,/Small steps\. Better weeks\./);
   assert.match(html,/class="launch-progress" aria-hidden="true"/);
   assert.match(css,/prefers-reduced-motion:reduce/);
-  assert.match(main,/if\(installedLaunch&&root\.querySelector\('\.launch-screen'\)\)return;/);
+  assert.match(html,/#launch-overlay\{[^}]*animation:launch-dismiss 1s step-end forwards!important/);
+  assert.match(html,/#app\{animation:launch-reveal 1s step-end both!important/);
+  assert.match(html,/class="launch-wait" role="status"/);
+  assert.match(main,/syncGuideAfterLaunch/);
+  assert.doesNotMatch(main,/drawLoading\(|installedLaunch/);
   assert.doesNotMatch(main,/launchReady|setTimeout\(resolve, 950\)/);
   assert.equal(manifest.icons[0].src,'/app-icon-192.png');
   assert.equal(manifest.icons[1].src,'/app-icon-512.png');
