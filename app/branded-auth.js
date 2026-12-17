@@ -18,11 +18,12 @@ const client = url && key ? createClient(url,key,{
 let recoveryUser = null;
 
 function show(text){status.textContent=text;status.classList.toggle('auth-error',/invalid|could not|expired|do not match|make sure/i.test(text));}
+function recoveryLinks(type){const host=document.querySelector('.auth-actions');if(!host)return;const links=type==='recovery'?[['/#recover','Request a new password reset email']]:type==='email'?[['/#verify-resend','Request a new verification email']]:[['/#verify-resend','Request a new verification email'],['/#recover','Request a new password reset email']];for(const [href,text] of links){const a=document.createElement('a');a.href=href;a.textContent=text;host.prepend(a);}}
 function setVisible(element,visible){element.hidden=!visible;element.style.display=visible?'':'none';}
 setVisible(action,false);setVisible(form,false);
 
 if(!proof || !client){
-  show('This verification link is invalid or unavailable. Return to Better Weekly and request a new email.');
+  show('This verification link is invalid or unavailable. Request a new email below.');recoveryLinks(null);
 }else{
   title.textContent=proof.type==='recovery'?'Reset your password':'Verify your email';
   action.textContent=proof.type==='recovery'?'Continue to password reset':'Verify email address';
@@ -33,6 +34,7 @@ if(!proof || !client){
 action.addEventListener('click',async()=>{
   if(!proof || !client || action.disabled)return;
   action.disabled=true;show('Verifying your request…');
+  const proofType=proof.type;
   try{
     const result=await verifyEmailProof(client,proof);
     proof=null;setVisible(action,false);
@@ -48,7 +50,7 @@ action.addEventListener('click',async()=>{
     }
   }catch{
     proof=null;setVisible(action,false);
-    show('This link could not be verified. It may have expired or already been used. Request a fresh verification or password reset email from Better Weekly.');
+    show('This link could not be verified. It may have expired or already been used. Request a fresh verification or password reset email below.');recoveryLinks(proofType);
   }finally{action.disabled=false;}
 });
 
