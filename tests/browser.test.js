@@ -213,7 +213,7 @@ async function signIn(email, viewport) {
   page.setDefaultTimeout(10000);
   await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('fixture-password');
+  await page.getByLabel('Password',{exact:true}).fill('fixture-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('heading', { name: 'This week' }).waitFor();
   return page;
@@ -304,10 +304,10 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByRole('link', { name: 'Create an account' }).click();
   await page.getByLabel('Your name').fill('Fixture partner');
   await page.getByLabel('Email').fill('invitee@example.com');
-  await page.getByLabel('Password').fill('fixture-password-for-invite');
+  await page.getByLabel('Password',{exact:true}).fill('fixture-password-for-invite');
   await page.getByLabel('Invite code').fill('XX-0000');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('status').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
+  await page.getByRole('alert').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
   assert.equal(await page.locator('form[data-form=signup] #announcement.error').count(),1);
   assert.equal(await page.getByLabel('Email').inputValue(), 'invitee@example.com');
   await page.getByLabel('Invite code').fill('od-1839');
@@ -533,7 +533,7 @@ test('Signing out clears the cached private workspace before another account ope
   await page.goBack();
   await page.getByRole('heading',{name:'Sign in'}).waitFor();
   await page.getByLabel('Email').fill('alex@example.com');
-  await page.getByLabel('Password').fill('fixture-password');
+  await page.getByLabel('Password',{exact:true}).fill('fixture-password');
   await page.getByRole('button',{name:'Sign in'}).click();
   await nav(page,'To-do').click();
   await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
@@ -705,7 +705,7 @@ test('Calendar settings controls use full-width fieldsets and remain responsive'
  });
  const page=await context.newPage();page.setDefaultTimeout(5000);
  await page.goto('http://127.0.0.1:'+server.httpServer.address().port+'/#settings');
- await page.getByLabel('Email').fill('alex@example.com');await page.getByLabel('Password').fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.getByLabel('Email').fill('alex@example.com');await page.getByLabel('Password',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
  const calendar=section(page,'Google Calendar');await calendar.getByText('First sync pending',{exact:true}).waitFor();
  const widths=await calendar.locator('fieldset').evaluate(el=>({field:el.getBoundingClientRect().width,form:el.parentElement.getBoundingClientRect().width}));
  assert.ok(Math.abs(widths.field-widths.form)<2);
@@ -726,7 +726,7 @@ test('Loading skeletons resolve to one snapshot and same-week navigation reuses 
  });
  await page.goto('http://127.0.0.1:'+server.httpServer.address().port);
  await page.getByLabel('Email').fill('sam@example.com');
- await page.getByLabel('Password').fill('fixture-password');
+ await page.getByLabel('Password',{exact:true}).fill('fixture-password');
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await page.getByRole('status').filter({hasText:'Loading your workspace'}).waitFor();
  assert.ok(await page.locator('.skeleton-card').count()>0);
