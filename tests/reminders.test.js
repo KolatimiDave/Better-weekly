@@ -37,3 +37,18 @@ test('Workspace calendar downloads open the correct relationship',()=>{
  const calendar=calendarFile('2026-12-07','friday','2026-12-12','18:30',workspace,'https://example.com',true);
  assert.ok(calendar.includes('URL:https://example.com/#w/'+workspace+'/checkins/2026-12-07/friday'));
 });
+
+
+import {preferencesFor,defaultReminderChannels} from '../app/reminders.js';
+test('Unsaved default and individual reminder preferences include in-app and phone push',()=>{
+ assert.deepEqual(defaultReminderChannels,['in_app','push']);
+ for(const kind of ['wednesday','friday','sunday']){
+  assert.deepEqual(preferencesFor(null,kind).channels,['in_app','push']);
+  assert.deepEqual(preferencesFor({event_reminders:{}},kind).channels,['in_app','push']);
+ }
+});
+test('Explicit reminder choices override defaults including disabled reminders',()=>{
+ assert.deepEqual(preferencesFor({channels:['email']},'friday').channels,['email']);
+ assert.deepEqual(preferencesFor({channels:[]},'friday').channels,[]);
+ assert.deepEqual(preferencesFor({channels:['in_app','push'],event_reminders:{friday:{channels:['calendar'],time:'08:00'}}},'friday'),{time:'08:00',channels:['calendar']});
+});
