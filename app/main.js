@@ -563,7 +563,8 @@ root.addEventListener('click', async event => {
   const originalLabel=button.textContent;
   button.disabled = true;
   const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…','habit-tick':'Saving…','notice-read':'Marking…','invite-respond':'Responding…','invite-link-v3':'Creating link…','workspace-manage':'Updating…','account-export':'Exporting…'}[action];
-  if(pendingLabel){button.textContent=pendingLabel;button.setAttribute('aria-busy','true');}
+  const iconRefresh=button.classList.contains('week-refresh');
+  if(pendingLabel){if(!iconRefresh)button.textContent=pendingLabel;button.setAttribute('aria-busy','true');if(iconRefresh)button.setAttribute('aria-label','Refreshing week');}
   try {
     if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
@@ -712,7 +713,7 @@ root.addEventListener('click', async event => {
     const invitationErrors={invalid_invite:'This invitation is expired, revoked, already accepted or unavailable to your account.',already_connected:'You already have a workspace with this person.',rate_limited:'Too many attempts. Try again later.',unavailable:'This workspace or invitation is no longer available.'};
     message(action.startsWith('invite-')?(invitationErrors[error.code]??(error.message==='Accountability request failed'?'Couldn’t complete the invitation request. Try again.':error.message)):((['push-on','push-off','push-test','email-test','email-status'].includes(action)||action.startsWith('calendar-'))?error.message:'Couldn’t complete that action. Please try again.'),true);
   } finally {
-    button.textContent=originalLabel;button.removeAttribute('aria-busy');endBusy();
+    if(!iconRefresh)button.textContent=originalLabel;else button.setAttribute('aria-label','Refresh week');button.removeAttribute('aria-busy');endBusy();
   }
 });
 
