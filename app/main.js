@@ -1,4 +1,4 @@
-import './install.js';
+import {requestInstall} from './install.js';
 import {createOnboarding,GUIDE_VERSION} from './onboarding.js';
 import {captureDirty,restoreDirty,captureFocus,restoreFocus,enhanceFields,setBusy,offlineControls} from './ui-continuity.js';
 import {accountShell,accountHome,workspaceFlow,workspaceSettings,invitationsView,invitationBanner,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
@@ -90,6 +90,13 @@ function connectLive(){
  stopLive=()=>{stopWorkspace?.();stopAccount?.();};
 }
 function settle(){scheduleLive();applyUpdate();}
+let guideCalendarTarget=null;
+function focusGuideCalendar(){
+ if(!guideCalendarTarget)return;
+ const target=guideCalendarTarget;guideCalendarTarget=null;
+ if(state.user?.id!==target.owner||state.workspaceId!==target.workspace||page()!=='settings')return;
+ const panel=root.querySelector('.settings-calendar');if(panel){panel.tabIndex=-1;panel.focus({preventScroll:true});panel.scrollIntoView({block:'start',behavior:'instant'});}
+}
 const guide=createOnboarding({
  context:()=>{
   const workspace=state.workspaceId&&state.data?.membership?.workspace_id===state.workspaceId?state.workspaces.find(w=>w.id===state.workspaceId&&!w.archived_at&&!w.ended_at):null;
@@ -115,6 +122,8 @@ const guide=createOnboarding({
   if(error)throw error;
   if(state.user?.id===owner&&data?.user?.id===owner)state.user=data.user;
  },
+ installApp:()=>{requestInstall();},
+ openCalendar:(owner,workspace)=>{if(state.user?.id!==owner||state.workspaceId!==workspace)return;guideCalendarTarget={owner,workspace};const route=workspaceRoute(workspace,'settings');if(location.hash===route)focusGuideCalendar();else location.hash=route;},
  onClose:()=>{settle();}
 });
 const installedLaunch = (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -311,7 +320,7 @@ async function route(event){
     }
     if(event?.oldURL&&renderedRoute===new URL(event.oldURL).hash)viewPositions.set(renderedOwner+':'+renderedRoute,window.scrollY);
     message('');dirty.clear();clearTimeout(emailPoll);clearTimeout(pushPoll);clearTimeout(calendarPoll);if(event?.oldURL&&parseRoute(new URL(event.oldURL).hash).page==='progress')state.lastReviewWeek=state.week;captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;}
-    await refresh();root.querySelector('main')?.focus({preventScroll:true});const back=previous?.page==='priority'&&['week','progress'].includes(destination.page)&&state.workspaceId;window.scrollTo(0,back?(viewPositions.get(state.user?.id+':'+location.hash)??viewPositions.get(state.user?.id+':'+workspaceRoute(state.workspaceId,destination.page))??0):0);settle();return;
+    await refresh();root.querySelector('main')?.focus({preventScroll:true});const back=previous?.page==='priority'&&['week','progress'].includes(destination.page)&&state.workspaceId;window.scrollTo(0,back?(viewPositions.get(state.user?.id+':'+location.hash)??viewPositions.get(state.user?.id+':'+workspaceRoute(state.workspaceId,destination.page))??0):0);focusGuideCalendar();settle();return;
   }
   message('');dirty.clear();
   const oldWeek=state.week;
