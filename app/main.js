@@ -594,7 +594,8 @@ root.addEventListener('click', async event => {
   button.disabled = true;
   const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…','habit-tick':'Saving…','notice-read':'Marking…','invite-respond':'Responding…','invite-link-v3':'Creating link…','account-export':'Exporting…'}[action];
   const iconRefresh=button.classList.contains('week-refresh');
-  if(pendingLabel){if(!iconRefresh)button.textContent=pendingLabel;button.setAttribute('aria-busy','true');if(iconRefresh)button.setAttribute('aria-label','Refreshing week');}
+  const refreshLabel=iconRefresh?button.getAttribute('aria-label'):null;
+  if(pendingLabel){if(!iconRefresh)button.textContent=pendingLabel;button.setAttribute('aria-busy','true');if(iconRefresh)button.setAttribute('aria-label',refreshLabel?.replace(/^Refresh /,'Refreshing ')||'Refreshing');}
   try {
     if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
@@ -752,7 +753,7 @@ root.addEventListener('click', async event => {
     if(action==='invite-share'&&error?.name==='AbortError')return;
     message(userError(error,action,navigator.onLine),true);
   } finally {
-    if(!iconRefresh)button.textContent=originalLabel;else button.setAttribute('aria-label','Refresh week');button.removeAttribute('aria-busy');endBusy();
+    if(!iconRefresh)button.textContent=originalLabel;else button.setAttribute('aria-label',refreshLabel||'Refresh');button.removeAttribute('aria-busy');endBusy();
   }
 });
 
