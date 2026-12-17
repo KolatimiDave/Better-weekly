@@ -28,6 +28,8 @@ try{
   });
   const page=await launchContext.newPage();
   await page.addInitScript(()=>{
+   const match=window.matchMedia.bind(window);
+   window.matchMedia=query=>query==='(display-mode: standalone)'?{matches:true,addEventListener(){}}:match(query);
    window.introEvents=[];
    for(const name of ['animationstart','animationend'])document.addEventListener(name,event=>{
     if(event.target.id==='launch-overlay'&&event.animationName==='launch-dismiss'){
@@ -43,7 +45,7 @@ try{
   assert.match(events[0].background,/radial-gradient/);
   assert.ok(events[0].height>=events[0].viewport-1);
   assert.equal(events.at(-1).elapsed,2);
-  assert.equal(await page.locator('#launch-overlay').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+  assert.equal(await page.locator('#launch-overlay').count(),0);
   assert.equal(await page.locator('#app').evaluate(el=>getComputedStyle(el).visibility),'visible');
   assert.ok(await page.locator('.launch-wait').isVisible());
   assert.ok(await page.locator('link[data-app-style][media="print"]').count()>0);
