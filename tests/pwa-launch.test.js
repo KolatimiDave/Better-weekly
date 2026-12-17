@@ -1,0 +1,61 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+
+const source=await readFile(new URL('../public/sw.js',import.meta.url),'utf8');
+function worker({cached,networkFails=false}={}){
+  const handlers={},calls=[];
+  const network={ok:true,source:'network'};
+  runInNewContext(source,{
+    self:{location:{origin:'https://better-weekly.test'},addEventListener:(name,fn)=>handlers[name]=fn},
+    caches:{open:async()=>({match:async()=>cached})},
+    fetch:async(request,options)=>{calls.push({request,options});if(networkFails)throw Error('Offline');return network;},
+    URL,Response,
+  });
+  function navigate(path='/'){
+    let response;
+    handlers.fetch({request:{method:'GET',mode:'navigate',url:'https://better-weekly.test'+path},respondWith:p=>response=p});
+    return response;
+  }
+  return {navigate,calls,network};
+}
+test('Cached startup shell opens without waiting for any network request',async()=>{
+  const cached={source:'versioned-shell'};
+  const w=worker({cached});
+  assert.equal(await w.navigate(),cached);
+  assert.equal(w.calls.length,0);
+});
+test('A cache miss still fetches the app from the network',async()=>{
+  const w=worker();
+  assert.equal(await w.navigate(),w.network);
+  assert.equal(w.calls.length,1);
+});
+test('Auth and query navigations remain network-first',async()=>{
+  const cached={source:'versioned-shell'};
+  const w=worker({cached});
+  assert.equal(await w.navigate('/?code=example'),w.network);
+  assert.equal(w.calls.length,1);
+  assert.equal(w.calls[0].options.cache,'no-store');
+  const offline=worker({cached,networkFails:true});
+  assert.equal(await offline.navigate('/?code=example'),cached);
+});
+test('Offline launches still show the cached app',async()=>{
+  const cached={source:'versioned-shell'};
+  const w=worker({cached,networkFails:true});
+  assert.equal(await w.navigate(),cached);
+  assert.equal(w.calls.length,0);
+});
+test('Launch assets preserve icon, reduced-motion support and no fixed launch delay',async()=>{
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  const css=await readFile(new URL('../app/style.css',import.meta.url),'utf8');
+  const main=await readFile(new URL('../app/main.js',import.meta.url),'utf8');
+  const manifest=JSON.parse(await readFile(new URL('../public/manifest.webmanifest',import.meta.url),'utf8'));
+  assert.match(html,/Small steps\. Better weeks\./);
+  assert.match(html,/class="launch-progress" aria-hidden="true"/);
+  assert.match(css,/prefers-reduced-motion:reduce/);
+  assert.match(main,/if\(installedLaunch&&root\.querySelector\('\.launch-screen'\)\)return;/);
+  assert.doesNotMatch(main,/launchReady|setTimeout\(resolve, 950\)/);
+  assert.equal(manifest.icons[0].src,'/app-icon-192.png');
+  assert.equal(manifest.icons[1].src,'/app-icon-512.png');
+});
