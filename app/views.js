@@ -10,6 +10,13 @@ const checkinKinds = { wednesday: 'Wednesday · Midweek', friday: 'Friday · Rev
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
+const dateTime=value=>{const d=new Date(value);return value&&Number.isFinite(d.getTime())?d.toLocaleString('en-GB',{timeZone:'Africa/Lagos',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' WAT':'';};
+const monthName=value=>new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(value.slice(0,7)+'-01T00:00:00Z'));
+const ratio=(n,d)=>d?n+' / '+d:'No data recorded';
+const deliveryStatus=(data,kind)=>{const status=data?.test_status??'none',isEmail=kind==='email';const labels={none:'No test recorded',pending:'Delivery pending',accepted:isEmail?'Accepted by email provider':'Accepted by push service',failed:'Delivery failed'};
+ const detail={none:'Send a test to check delivery.',pending:'Queued for processing. Status checks automatically while this page is open.',accepted:isEmail?'Accepted for delivery. Check your inbox or spam folder. Receipt is not confirmed.':'Accepted for delivery. Check your device notification centre. Display is not confirmed.',failed:'Could not deliver the test. Check your connection or contact the administrator before retrying.'};
+ return '<div class="delivery-status '+(status==='accepted'?'accepted':status==='failed'?'failed':status==='pending'?'pending':'')+'" role="status"><strong>'+escape(labels[status]??'Status unavailable')+'</strong><p>'+escape(detail[status]??'Check status again.')+'</p>'+(data?.test_at?'<p class="caption">Last test: '+escape(dateTime(data.test_at))+'</p>':'')+'</div>';
+};
 const caption = text => '<p class="caption">' + escape(text) + '</p>';
 const panel = (title, body, extra = '') => '<section class="panel '+extra+'"><h2>' + escape(title) + '</h2>' + body + '</section>';
 const heading = (title, subtitle) => '<header class="heading"><h1>' + title + '</h1>' + caption(subtitle) + '</header>';
@@ -65,14 +72,14 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     '</span><details class="profile"><summary aria-label="Account menu for ' + escape(state.data?.membership.display_name ?? 'Account') + '"><span class="avatar" aria-hidden="true">' +
     escape(state.data?.membership.display_name?.[0] ?? 'A') + '</span><span class="account-name">' +
     escape(state.data?.membership.display_name ?? 'Account') + '</span><svg class="profile-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg></summary><div class="profile-menu">' +
-    link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
+    (state.workspaceId?link('Profile','profile','text'):'') + link('Settings', 'settings', 'text') + link('Sync and recovery','sync','text') + installButton + button('Sign out', 'data-action="signout"', 'text') +
     '</div></details></header><main id="content" tabindex="-1"><div id="live-banners"></div>' + content + '</main></div></div>';
 }
 
 function weekControls() {
   return '<div class="week-controls">' +
     button('‹ Previous', 'data-action="week" data-value="-1" aria-label="Previous week"', 'text') +
-    button('Refresh', 'data-action="refresh"', 'text') +
+    button('This week', 'data-action="current-week"', 'text') + button('Refresh', 'data-action="refresh"', 'text') +
     button('Next ›', 'data-action="week" data-value="1" aria-label="Next week"', 'text') + '</div>';
 }
 
@@ -154,7 +161,7 @@ export function goals(state) {
     panel('Goal path', scoped.map(item => '<div class="goal"><strong>' + escape(item.title) +
       '</strong> ' + badge(who(state, item)) + caption(item.year) + '<ul>' +
       state.data.monthly.filter(goal => goal.annual_goal_id === item.id)
-        .map(goal => '<li>' + escape(goal.title) + ' <span class="caption">' + escape(goal.month.slice(0, 7)) + '</span></li>').join('') +
+        .map(goal => '<li>' + escape(goal.title) + ' <span class="caption">' + escape(monthName(goal.month)) + '</span></li>').join('') +
       '</ul></div>').join('') || emptyState(scope==='partner'?'Your partner hasn’t added an annual goal yet.':'Start with an annual goal',scope==='partner'?'Their goals will appear here automatically.':'Add your first annual goal to get started.',scope==='own'?button('Create a goal','data-action="focus-annual"','quiet'):'')) +
     (scope === 'own' ? panel('Add an annual goal', form('annual', field('Goal', titleInput) +
       field('Year', '<input type="number" name="year" required min="2000" max="2200" value="' + escape(state.week.slice(0, 4)) + '">'), 'Add annual goal')) +
@@ -193,7 +200,7 @@ export function checkins(state) {
     field('Related priority','<select name="priority_id">' + option('','None') +
       thisWeek(state).map(item=>option(item.id,item.title,item.id===draft.priorityId)).join('') + '</select>') +
     field('How did it go?', '<textarea name="body" required maxlength="2000">' + escape(draft.body) + '</textarea>') +
-    caption('Both partners can read this check-in once you save it. Unsaved drafts stay on this device.');
+    caption('Both partners can read this check-in once you save it. Unsaved drafts stay in this browser tab until you close it.');
   const kind = draft.kind;
   const whatsapp = state.data.preferences?.whatsapp;
   const handoff = whatsapp ? '<a class="btn quiet" href="https://wa.me/' + escape(whatsapp) +
@@ -209,7 +216,7 @@ export function checkins(state) {
         ? '<div class="inbox-row">' + caption('Choose what to do with your unfinished priorities.') +
           thisWeek(state).filter(item => item.owner_id === state.user.id && ['on_track','blocked'].includes(item.status))
             .map(item => link(item.title,'priority/' + item.id,'text')).join('') + '</div>' : '')) +
-    panel('Calendar',link('Connect Google Calendar','settings','quiet')+caption('Automatic sync is managed in Settings. You can also download an individual event.')+button('Download .ics','data-action="calendar" data-value="' + kind +
+    panel('Calendar',link(state.calendar?.connected?'Manage Google Calendar':'Connect Google Calendar','settings','quiet')+caption('Automatic sync is managed in Settings. You can also download an individual event.')+button('Download .ics','data-action="calendar" data-value="' + kind +
       '" data-date="' + checkinDate(state,kind) + '"','quiet')) +
     panel('One-off schedule change',dates) + '</div>';
 }
@@ -225,11 +232,11 @@ export function progress(state) {
     const stats = summarize(state.data.priorities.filter(item => item.week_start === start), state.user.id, scope);
     return '<div class="history-row"><span>' + escape(weekLabel(start)) + '</span>' +
       (stats.count ? '<progress aria-label="Priorities completed" max="' + stats.count + '" value="' + stats.complete + '"></progress>' : '<span></span>') +
-      '<strong>' + stats.complete + ' / ' + stats.count + '</strong></div>';
+      '<strong>' + escape(ratio(stats.complete,stats.count)) + '</strong></div>';
   }).join('');
   const scoped = thisWeek(state).filter(item=>item.status!=='dropped'&&(scope==='own')===(item.owner_id===state.user.id));
   const moved = scoped.filter(item=>item.status==='carried').length;
-  const metric = '<div class="review-metrics"><div><p class="metric">'+current.complete+' of '+current.count+'</p>'+caption('Priorities completed')+'</div>'+
+  const metric = '<div class="review-metrics"><div><p class="metric">'+(current.count?current.complete+' of '+current.count:'No data recorded')+'</p>'+caption('Priorities completed')+'</div>'+
     '<div><p class="metric">'+moved+'</p>'+caption('Moved to next week')+'</div></div>';
   const open = current.blocked.map(item=>'<a class="schedule-link" href="#priority/'+escape(item.id)+'">'+escape(item.title)+caption(item.blocker||'No details added')+'</a>').join('')||caption('No open blockers in this view.');
   return heading('Progress and blockers',weekLabel(state.week)) + reviewNav(state,'progress') + scopes + weekControls() +
@@ -358,9 +365,9 @@ function habitCard(state) {
   const ticks = (item, interactive) => '<div class="habit-days" aria-label="Daily habit ticks">' +
     ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((day,index) => {
       const checked = Boolean(item.ticks & (1 << index));
-      return interactive ? button(day.slice(0,2),'data-action="habit-tick" data-id="' + escape(item.id) +
+      return interactive ? button(day.slice(0,2)+(checked?' ✓':''),'data-action="habit-tick" data-id="' + escape(item.id) +
         '" data-value="' + index + '" aria-label="' + day + '" aria-pressed="' + checked + '"','quiet') :
-        '<span class="' + (checked ? 'ticked' : '') + '" aria-label="' + day + (checked ? ' completed' : ' open') + '">' + day.slice(0,2) + '</span>';
+        '<span class="' + (checked ? 'ticked' : '') + '" aria-label="' + day + (checked ? ' completed' : ' open') + '">' + day.slice(0,2) + (checked?' ✓':'') + '</span>';
     }).join('') + '</div>';
   return (habit ? '<h3>' + escape(habit.title) + '</h3>' + ticks(habit,true) : caption('Choose one habit to practise this week.')) +
     '<details><summary>' + (habit ? 'Rename habit' : 'Set your habit') + '</summary>' +
@@ -403,7 +410,7 @@ export function quarter(state) {
   const blocked=open.filter(item=>item.status==='blocked');
   const pager='<nav class="week-controls" aria-label="Choose a quarter">'+
     link('‹ Previous quarter','quarter/'+quarterStart(moveDays(period,-1)),'text')+
-    button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
+    link('Current quarter','quarter/'+quarterStart(lagosWeek()),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','quarter/'+next,'text')+'</nav>';
   const spot='<section class="focus-card" aria-labelledby="quarter-focus-title"><div><p class="eyebrow">Your next step</p><h2 id="quarter-focus-title">'+
     (own?'Your reflection is published':'Reflect on your quarter')+'</h2><p class="focus-detail">'+
     (own?'Your partner can read your reflection. You can revisit it whenever you need to.':'Review your recorded progress and publish a reflection for both partners.')+'</p></div>'+
@@ -429,23 +436,23 @@ export function quarter(state) {
 export function wrapped(state) {
   const recap=state.data.wrappedSummary;
   const period=state.reviewPeriod??quarterStart(state.week),label='Q'+Math.ceil(Number(period.slice(5,7))/3)+' '+period.slice(0,4);
-  const pager='<nav class="week-controls" aria-label="Choose a Wrapped quarter">'+link('‹ Previous quarter','wrapped/'+quarterStart(moveDays(period,-1)),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','wrapped/'+nextQuarter(period),'text')+'</nav>';
+  const pager='<nav class="week-controls" aria-label="Choose a Wrapped quarter">'+link('‹ Previous quarter','wrapped/'+quarterStart(moveDays(period,-1)),'text')+link('Current quarter','wrapped/'+quarterStart(lagosWeek()),'text')+button('Refresh','data-action="refresh"','text')+link('Next quarter ›','wrapped/'+nextQuarter(period),'text')+'</nav>';
   const headingText=heading('Review Wrapped',label)+reviewNav(state,'wrapped')+pager;
   if(!recap||recap.period!==period)return headingText+panel('Quarter recap unavailable',caption('Reconnect to load the full recorded quarter. We do not estimate missing history.'));
   if(!recap.has_history)return headingText+panel('Your story starts here',caption('No goals, check-ins, habit records or shared activities have been recorded in this quarter yet.'));
   const own=recap.own,partner=recap.partner;
   const rate=own.commitments?Math.round(own.completed*100/own.commitments):null;
   const metric=(n,label)=>'<div class="wrapped-stat"><p class="metric">'+escape(n)+'</p>'+caption(label)+'</div>';
-  const trend=(recap.trend??[]).map(row=>'<div class="history-row"><span>'+escape(weekLabel(row.week_start))+'</span>'+(row.commitments?'<progress aria-label="Priorities completed" value="'+row.completed+'" max="'+row.commitments+'"></progress>':'<span></span>')+'<strong>'+row.completed+' / '+row.commitments+'</strong></div>').join('');
+  const trend=(recap.trend??[]).map(row=>'<div class="history-row"><span>'+escape(weekLabel(row.week_start))+'</span>'+(row.commitments?'<progress aria-label="Priorities completed" value="'+row.completed+'" max="'+row.commitments+'"></progress>':'<span></span>')+'<strong>'+escape(ratio(row.completed,row.commitments))+'</strong></div>').join('');
   return headingText+'<section class="wrapped-hero"><p class="eyebrow">Your recorded quarter</p><h2>'+escape(own.completed)+' commitments completed</h2><p>'+escape(rate===null?'No recorded commitments for you yet.':rate+'% of your recorded commitments completed.')+'</p><p class="caption">Recorded state through '+escape(recap.through)+'. Missing activity is not treated as failure.</p></section>'+
-  '<div class="wrapped-grid">'+metric(own.checkins,'Your published check-ins')+metric(own.habit_ticks+' / '+own.habit_days,'Your tracked habit days ticked')+metric(own.carried,'Commitments carried forward')+metric(own.resolved,'Distinct blockers resolved')+metric(own.blocked,'Currently blocked commitments')+metric(recap.weekly_activities,'Shared activities completed')+'</div>'+
-  '<div class="split">'+panel('Your weekly follow-through',trend||caption('No weekly commitments recorded for you.'))+panel('Partner progress',metric(partner.completed+' / '+partner.commitments,'Recorded commitments completed')+metric(partner.checkins,'Visible check-ins')+metric(partner.habit_ticks+' / '+partner.habit_days,'Tracked habit days ticked')+caption('Based on records visible in this workspace only.'))+'</div>';
+  '<div class="wrapped-grid">'+metric(own.checkins,'Your published check-ins')+metric(ratio(own.habit_ticks,own.habit_days),'Your tracked habit days ticked')+metric(own.carried,'Commitments carried forward')+metric(own.resolved,'Distinct blockers resolved')+metric(own.blocked,'Currently blocked commitments')+metric(recap.weekly_activities,'Shared activities completed')+'</div>'+
+  '<div class="split">'+panel('Your weekly follow-through',trend||caption('No weekly commitments recorded for you.'))+panel('Partner progress',metric(ratio(partner.completed,partner.commitments),'Recorded commitments completed')+metric(partner.checkins,'Visible check-ins')+metric(ratio(partner.habit_ticks,partner.habit_days),'Tracked habit days ticked')+caption('Based on records visible in this workspace only.'))+'</div>';
 }
 
 export function inbox(state) {
   return heading('Inbox',countUnread(state) ? countUnread(state) + ' unread' : 'You’re caught up') +
     panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
-      '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><strong>' + escape(item.title) + '</strong>' +
+      '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><div class="row"><strong>' + escape(item.title) + '</strong>'+(item.read_at?'':badge('Unread'))+'</div>'+caption(dateTime(item.created_at)) +
       (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
       button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
       (item.read_at ? '' : button('Mark read','data-action="notice-read" data-id="' + escape(item.id) + '"','text')) + '</div></article>'
@@ -467,7 +474,7 @@ export function settings(state) {
       id + '"' + (enabled.includes(id) ? ' checked' : '') + '> ' + label + '</label>').join('') + '</fieldset>';
   const events = Object.entries(checkinKinds).map(([kind,title]) => {
     const schedule = preferencesFor(prefs,kind);
-    return '<details><summary>' + escape(title) + '</summary>' + form('event-preferences',hidden('kind',kind) +
+    return '<details><summary><span>' + escape(title) + '</span><span class="schedule-summary caption">'+escape(schedule.time+' · '+(schedule.channels.map(c=>channelNames[c]??c).join(', ')||'No reminders')+' · '+(prefs?.event_reminders?.[kind]?'Customized':'Default'))+'</span></summary>' + form('event-preferences',hidden('kind',kind) +
       field('Time in Lagos','<input type="time" name="reminder_time" required value="' + escape(schedule.time) + '">') +
       channelInputs(schedule.channels),'Save this schedule') + '</details>';
   }).join('');
@@ -479,10 +486,10 @@ export function settings(state) {
     panel('Individual check-in schedules',caption('Set a different reminder time for each check-in.')+events,'settings-schedules') +
     (state.invite?.available?panel('Partner invitation',caption('Your partner has not joined. Send a new single-use code to their reserved email address.')+caption(({accepted:'Last invitation accepted by the email provider.',failed:'Last invitation email failed. Check your sender configuration.',sending:'Invitation email is being processed.'})[state.invite.email_status]??'No invitation email status yet.')+button('Send invitation email','data-action="invite-send"','quiet'),'settings-invite'):'') +
     '</div><div class="settings-column">'+calendarPanel +
-    panel('Push notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) + caption('Allow notifications in this browser or installed app to receive reminders on this device.') +
+    panel('Push notifications',state.pushAvailable ? caption(currentPush(state.pushConnected)) + caption(state.pushConnected?'This browser or installed app can receive your reminders.':'Allow notifications in this browser or installed app to receive reminders on this device.') +
       (!state.pushConnected ? button('Enable on this device','data-action="push-on"','quiet') : '') +
-      (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text') : '') : caption('Push notifications need an online connection to check availability.'),'settings-phone') +
-    panel('Email reminders',emailReady ? caption('Available · Reminders go to your account email. Select Email in the default or individual check-in schedules to receive them.') + caption(({pending:'Test email queued or retrying.',accepted:'Last test accepted by the email provider. Check your inbox and spam folder.',failed:'Last test failed. Contact the administrator.'})[state.email.test_status]??'Send a test to check delivery.') + '<div class="actions">'+button('Send test email','data-action="email-test"','quiet')+button('Check delivery status','data-action="email-status"','text')+'</div>' : caption(state.email?'Email delivery is not configured yet.':'Email availability could not be checked. Refresh when online.'),'settings-email') + '</div></div>';
+      (state.pushConnected ? button('Send a test notification','data-action="push-test"','quiet') + button('Turn off on this device','data-action="push-off"','text')+deliveryStatus(state.pushTest,'push') : '') : caption(state.pushReason||'Push notifications need an online connection to check availability.'),'settings-phone') +
+    panel('Email reminders',emailReady ? '<div class="integration-status"><span class="status-dot ready" aria-hidden="true"></span><strong>Email service available</strong></div>'+caption('Reminders go to '+(state.user?.email??'your account email')+'. Select Email in your reminder preferences to receive them.')+deliveryStatus(state.email,'email') + '<div class="actions">'+button('Send test email','data-action="email-test"','quiet')+button('Check delivery status','data-action="email-status"','text')+'</div>' : caption(state.email?'Email delivery is not configured yet.':'Email availability could not be checked. Refresh when online.'),'settings-email') + '</div></div>';
 }
 
 export function priority(state) {
@@ -501,7 +508,7 @@ export function priority(state) {
       field('Status','<select name="status">' + ['on_track','blocked','done']
         .map(status => option(status,statusLabels[status],status === item.status)).join('') + '</select>') +
       field('Blocker',textArea('blocker',item.blocker)),'Save priority');
-    if (['on_track','blocked'].includes(item.status)) actions += '<details><summary>Unfinished priority</summary>' +
+    if (['on_track','blocked'].includes(item.status)) actions += '<details open><summary>Unfinished priority · choose next step</summary>' +
       actionForm('carry',id,'Carry forward') +
       actionForm('break_down',id + field('Smaller next step','<input name="title" maxlength="160" required>'),'Break down') +
       actionForm('drop',id,'Drop priority') + '</details>';
@@ -534,11 +541,11 @@ export function sync(state) {
   const pending = queuedEdits(state.user.id);
   const failed = failedEdits(state.user.id);
   return heading('Sync and recovery',state.offline ? 'Offline' : 'Connected') +
-    panel('Pending edits',caption(pending.length + ' queued') + button('Sync now','data-action="refresh"','quiet')) +
+    panel('Pending edits',caption(pending.length + ' queued') + caption(state.lastSyncAt?'Last refreshed: '+dateTime(state.lastSyncAt):'No successful refresh recorded in this session.') + button('Sync now','data-action="refresh"'+(state.offline||!pending.length?' disabled title="'+(state.offline?'Reconnect to sync':'No pending edits')+'"':''),'quiet')) +
     panel('Recover unsent text',failed.length ? failed.map(edit => '<article class="inbox-row">' +
-      caption('Couldn’t sync ' + (edit.action === 'priority' ? 'priority' : 'to-do')) +
+      caption('Couldn’t sync ' + (edit.action === 'priority' ? 'priority' : 'to-do')+' · '+(state.workspaces?.find(w=>w.id===edit.workspace_id)?.label??(edit.workspace_id?'Original workspace unavailable':'Personal to-do')))+caption(edit.recoveryReason||'The change was rejected by the server. Copy the text and apply it again where appropriate.') +
       '<p class="preserve">' + escape([edit.values.title,edit.values.blocker,edit.values.status].filter(Boolean).join('\n') || 'Completion changed') + '</p>' +
-      button('Dismiss','data-action="dismiss-sync" data-id="' + escape(edit.id) + '"','text') + '</article>').join('') : emptyState('No failed edits to recover.','Your saved changes are in good shape.'));
+      button('Copy text','data-action="copy-recovery" data-recovery="'+escape(JSON.stringify({text:[edit.values.title,edit.values.blocker,edit.values.status].filter(Boolean).join('\n')||'Completion changed'}))+'"','quiet')+button('Dismiss','data-action="dismiss-sync" data-id="' + escape(edit.id) + '"','text') + '</article>').join('') : emptyState('No failed edits to recover.','Your saved changes are in good shape.'));
 }
 
 function goalDecisionCard(state) {
