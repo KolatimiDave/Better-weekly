@@ -10,7 +10,7 @@ export async function testEmail(client,workspace=null){
 }
 const dayOffsets = { wednesday:2, friday:4, sunday:6 };
 export const reminderKinds = { wednesday:'Midweek check-in', friday:'Friday review', sunday:'Sunday reflection' };
-export const channelNames = { in_app:'In-app', calendar:'Calendar', push:'Phone push', email:'Email' };
+export const channelNames = { in_app:'In-app', calendar:'Calendar', push:'Push notifications', email:'Email' };
 
 export const defaultReminderChannels=Object.freeze(['in_app','push']);
 
@@ -36,7 +36,7 @@ export function calendarFile(week, kind, date, time, workspace, origin, scoped=f
 
 export async function setPush(client,state,enabled) {
   if (!('Notification' in window) || !('PushManager' in window) || !navigator.serviceWorker) {
-    throw new Error('This browser doesn’t support phone push. Try the installed app.');
+    throw new Error('This browser doesn’t support push notifications. Try a supported browser or the installed app.');
   }
   if (enabled && await Notification.requestPermission() !== 'granted') {
     throw new Error('Push permission was denied. You can change it in your browser settings.');
@@ -55,7 +55,7 @@ export async function setPush(client,state,enabled) {
     return;
   }
   const { data:key,error:keyError } = await client.rpc('push_application_key');
-  if (keyError || !key) throw new Error('Phone push is unavailable right now.');
+  if (keyError || !key) throw new Error('Push notifications are unavailable right now.');
   const applicationServerKey = decodePublicKey(key);
   let subscription = previous;
   const existingKey = previous?.options?.applicationServerKey;
@@ -73,14 +73,14 @@ export async function setPush(client,state,enabled) {
 
 export function currentPush(connected) {
   if (!('Notification' in window) || !('PushManager' in window)) return 'Unavailable in this browser';
-  if (connected && Notification.permission === 'granted') return 'Enabled on this device';
-  return { denied:'Permission blocked', granted:'Permission granted · enable on this device', default:'Permission needed' }[Notification.permission];
+  if (connected && Notification.permission === 'granted') return 'Push notifications are enabled on this device.';
+  return { denied:'Permission blocked in browser settings', granted:'Permission granted · enable on this device', default:'Permission needed on this device' }[Notification.permission];
 }
 
 export function decodePublicKey(key) {
   const base64=key.replace(/-/g,'+').replace(/_/g,'/');
   const bytes=Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length/4)*4,'=')),c=>c.charCodeAt(0));
-  if(bytes.length!==65||bytes[0]!==4) throw new Error('Invalid phone push key.');
+  if(bytes.length!==65||bytes[0]!==4) throw new Error('Invalid push notification key.');
   return bytes;
 }
 function equalBytes(a,b){return a.length===b.length && a.every((value,index)=>value===b[index]);}
@@ -98,7 +98,7 @@ export async function pushStatus(client) {
 export async function testPush(client) {
   const worker=await navigator.serviceWorker?.getRegistration();
   const subscription=await worker?.pushManager.getSubscription();
-  if(!subscription||Notification.permission!=='granted')throw new Error('Enable phone push first.');
+  if(!subscription||Notification.permission!=='granted')throw new Error('Enable push notifications first.');
   const {error}=await client.rpc('test_phone_push',{device_endpoint:subscription.endpoint});
   if(error)throw new Error('Unable to queue a test. Wait a minute and try again.');
 }
