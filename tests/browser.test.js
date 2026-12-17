@@ -427,7 +427,7 @@ test('Chromium accepts Better Weekly’s install manifest', async () => {
 test('The installed app animates the wordmark, then reveals sign-in', async () => {
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(() => {
     const nativeMatch = window.matchMedia.bind(window);
     window.matchMedia = query => query === '(display-mode: standalone)'
@@ -443,6 +443,14 @@ test('The installed app animates the wordmark, then reveals sign-in', async () =
   });
   await page.getByRole('heading', { name: 'Sign in' }).waitFor();
   assert.equal(await splash.count(), 0);
+});
+
+test('Installed app respects reduced motion and immediately reveals sign-in',async()=>{
+ const page=await browser.newPage({reducedMotion:'reduce'});page.setDefaultTimeout(5000);
+ await page.addInitScript(()=>{const match=window.matchMedia.bind(window);window.matchMedia=query=>query==='(display-mode: standalone)'?{matches:true,addEventListener(){}}:match(query);});
+ await page.goto('http://127.0.0.1:'+server.httpServer.address().port);
+ await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
+ assert.equal(await page.locator('.launch-screen').count(),0);
 });
 
 test('Mobile restores the five prototype tabs and keeps the dated activity reachable', async () => {
