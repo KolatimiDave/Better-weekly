@@ -20,13 +20,13 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();await server?.close();});
 async function fixture(route){
- const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS'};
+ const req=route.request(),url=new URL(req.url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,PUT,PATCH,DELETE,OPTIONS'};
  const send=(json,status=200)=>route.fulfill({json,status,headers});
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
  if(url.pathname==='/auth/v1/token'){
   const input=req.postDataJSON(),user=users.get(input.email);
   if(!user)return send({message:'Invalid credentials'},400);
-  return send({access_token:token(user.id),refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:user.id,email:input.email,email_confirmed_at:'2026-12-01T12:00:00Z',aud:'authenticated',role:'authenticated'}});
+  return send({access_token:token(user.id),refresh_token:'test-refresh',token_type:'bearer',expires_in:3600,user:{id:user.id,email:input.email,email_confirmed_at:'2026-12-01T12:00:00Z',aud:'authenticated',role:'authenticated',user_metadata:{bw_onboarding_v1:user.onboarding===false?null:'done'}}});
  }
  if(url.pathname==='/auth/v1/signup'){const input=req.postDataJSON();return send({id:randomUUID(),email:input.email,identities:[{}],aud:'authenticated',role:'authenticated'});}
  if(url.pathname==='/auth/v1/recover')return send({});
@@ -34,6 +34,10 @@ async function fixture(route){
  const jwt=req.headers().authorization?.split(' ')[1],id=jwt?JSON.parse(Buffer.from(jwt.split('.')[1],'base64url')).sub:null;
  const user=[...users.values()].find(x=>x.id===id);if(!user)return send({message:'Unauthorized'},401);
  const input=req.method()==='POST'||req.method()==='PATCH'?req.postDataJSON():{};
+ if(url.pathname==='/auth/v1/user'&&req.method()==='PUT'){
+  const body=req.postDataJSON();if(body.data?.bw_onboarding_v1==='done')user.onboarding=true;
+  return send({id,email:[...users.entries()].find(([,u])=>u.id===id)?.[0],email_confirmed_at:'2026-12-01T12:00:00Z',aud:'authenticated',role:'authenticated',user_metadata:{bw_onboarding_v1:user.onboarding===false?null:'done'}});
+ }
  if(url.pathname==='/functions/v1/accountability'){
   const address=[...users.entries()].find(([,u])=>u.id===id)?.[0];
   const eligible=i=>i.status==='pending'&&spaces.get(i.workspace)?.members.length===1&&i.issuer!==id&&(i.email===address||(i.kind==='link'&&i.token===input.linkToken));
@@ -362,6 +366,53 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   await page.setViewportSize({width:820,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.setViewportSize({width:320,height:740});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  }finally{await page.context().close();}
+});
+
+test('Five-step onboarding pauses without a workspace, saves scoped preferences and persists completion',async()=>{
+ const email='welcome@example.test',id=randomUUID();users.set(email,{id,display_name:'Welcome user',onboarding:false});
+ const context=await browser.newContext({viewport:{width:375,height:680}});await context.route(api+'/**',fixture);
+ const page=await context.newPage();page.setDefaultTimeout(12000);
+ try{
+  await page.goto(base());await page.getByLabel('Email',{exact:true}).fill(email);await page.getByLabel('Password',{exact:true}).fill('fixture-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  const guide=page.locator('.welcome-guide[open]');
+  await guide.getByRole('heading',{name:'Your accountability spaces'}).waitFor();
+  assert.equal(await guide.getByText('Step 1 of 5',{exact:true}).count(),1);
+  await guide.getByRole('button',{name:'Next',exact:true}).click();await guide.getByRole('heading',{name:'One personal to-do list'}).waitFor();
+  await guide.getByRole('button',{name:'Back',exact:true}).click();await guide.getByRole('heading',{name:'Your accountability spaces'}).waitFor();
+  await guide.getByRole('button',{name:'Next',exact:true}).click();await guide.getByRole('button',{name:'Next',exact:true}).click();
+  await guide.getByRole('heading',{name:'Your weekly rhythm'}).waitFor();
+  assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().bottom<=innerHeight+1));
+  await guide.getByRole('button',{name:'Next',exact:true}).click();
+  await guide.getByRole('button',{name:'Choose a workspace'}).click();
+  await page.getByRole('heading',{name:'Create workspace'}).waitFor();
+  assert.equal(await guide.count(),0);
+  await page.getByLabel('Workspace name').fill('Welcome workspace');
+  await page.getByRole('button',{name:'Create workspace',exact:true}).click();
+  await guide.getByRole('heading',{name:'Set your reminders'}).waitFor();
+  assert.equal(await guide.getByLabel('In-app',{exact:true}).isChecked(),true);
+  assert.equal(await guide.getByLabel('Push notifications',{exact:true}).isChecked(),true);
+  assert.equal(await guide.getByLabel('Email',{exact:true}).isChecked(),false);
+  await guide.getByLabel('Default reminder time (Lagos)').fill('18:15');
+  await guide.getByLabel('Email',{exact:true}).check();
+  await guide.getByRole('button',{name:'Save and continue'}).click();
+  await guide.getByRole('heading',{name:'Enable push notifications'}).waitFor();
+  const workspace=[...spaces.values()].find(w=>w.label==='Welcome workspace').id;
+  assert.equal(preferences.get(id+':'+workspace).reminder_time,'18:15');
+  assert.deepEqual(preferences.get(id+':'+workspace).channels,['in_app','push','email']);
+  await guide.getByRole('button',{name:'Finish for now'}).click();
+  await guide.waitFor({state:'hidden'});
+  await page.waitForFunction(key=>localStorage.getItem(key)==='done','better-weekly:bw_onboarding_v1:'+id);
+  await page.reload();await page.getByRole('heading',{name:'Workspace settings',exact:true}).waitFor();
+  assert.equal(await guide.count(),0);
+  // Replay from account menu without changing stored preferences.
+  await page.locator('.profile summary').click();
+  await page.getByRole('button',{name:'Welcome guide',exact:true}).click();
+  await guide.getByRole('heading',{name:'Your accountability spaces'}).waitFor();
+  await page.setViewportSize({width:1280,height:800});
+  assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth));
+  await guide.getByRole('button',{name:'Skip guide'}).click();
+  assert.deepEqual(preferences.get(id+':'+workspace).channels,['in_app','push','email']);
+ }finally{await context.close();}
 });
 
 test('Multi-workspace registration uses verified signup and the recovery form',async()=>{
