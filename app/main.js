@@ -1,4 +1,5 @@
 import {requestInstall} from './install.js';
+import {userError,friendlyError} from './user-errors.js';
 import {createOnboarding,GUIDE_VERSION} from './onboarding.js';
 import {captureDirty,restoreDirty,captureFocus,restoreFocus,enhanceFields,setBusy,offlineControls} from './ui-continuity.js';
 import {accountShell,accountHome,workspaceFlow,workspaceSettings,invitationsView,invitationBanner,profileView,authView,scopeWorkspaceLinks} from './account-views.js';
@@ -53,7 +54,8 @@ function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline()
 function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root),scroll=window.scrollY;const drafts=captureDirty([...dirty].filter(f=>old.contains(f)));const open=captureDisclosures(old);feedback.detach();old.replaceWith(fresh);dirty=new Set([...dirty].filter(f=>f.isConnected));for(const form of restoreDirty(fresh,drafts))dirty.add(form);restoreDisclosures(fresh,open);enhanceFields(fresh);offlineControls(root,offline());feedback.place();window.scrollTo(0,scroll);restoreFocus(root,focus);if(busy)setBusy(root,true);}
 async function checkEmailStatus(announce=false){const user=state.user?.id,workspace=state.workspaceId;const email=await emailStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.email=email;statusPanel('.settings-email');if(announce)message(email.test_status==='accepted'?'Status checked: accepted by the email provider. Inbox delivery is not confirmed.':email.test_status==='pending'?'Status checked: delivery is pending.':email.test_status==='failed'?'Status checked: delivery failed.':email.ready?'Status checked: no test email yet.':'Email service is unavailable.',email.test_status==='failed'||!email.ready);scheduleEmailCheck();}
 function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>scheduleEmailCheck());else if(page()==='settings')scheduleEmailCheck();},5000);}
-async function checkPushTest(){const user=state.user?.id,workspace=state.workspaceId;const result=await pushTestStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.pushTest=result;statusPanel('.settings-phone');clearTimeout(pushPoll);if(result?.test_status==='pending'&&!offline())pushPoll=setTimeout(()=>{if(page()==='settings')checkPushTest().catch(()=>{});},5000);}
+function schedulePushCheck(){clearTimeout(pushPoll);if(page()==='settings'&&state.pushTest?.test_status==='pending'&&!offline())pushPoll=setTimeout(()=>checkPushTest().catch(()=>schedulePushCheck()),5000);}
+async function checkPushTest(){const user=state.user?.id,workspace=state.workspaceId;const result=await pushTestStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.pushTest=result;statusPanel('.settings-phone');clearTimeout(pushPoll);if(result?.test_status==='pending'&&!offline())pushPoll=setTimeout(()=>{if(page()==='settings'&&!offline())checkPushTest().catch(()=>schedulePushCheck());},5000);}
 async function refreshPermission(){if(!state.user||page()!=='settings'||busy||offline())return;const user=state.user.id,workspace=state.workspaceId;try{const result=await pushStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings'||busy)return;state.pushAvailable=result.available;state.pushConnected=result.connected;state.pushReason=result.reason;statusPanel('.settings-phone');}catch{}}
 async function checkCalendarStatus(){
  const user=state.user?.id,workspace=state.workspaceId;if(!user||page()!=='settings'||offline())return;
@@ -368,7 +370,7 @@ async function handleForm(form,fields=new FormData(form)) {
     }
     if(!state.user||recoveryOwner!==state.user.id)throw new Error('Open a valid password recovery link first.');
     const {error}=await supabase.auth.updateUser({password:String(fields.get('password'))});if(error)throw error;
-    dirty.delete(form);form.reset();recoveryOwner=null;history.replaceState(null,'','#home');await refresh();message('Password updated.');return;
+    dirty.delete(form);form.reset();recoveryOwner=null;history.replaceState(null,'','#home');await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Password updated.');return;
   }
   if (mode === 'signin' || mode === 'signup') {
     if(MULTI&&mode==='signup')throw new Error('Use verified account registration when it is enabled.');
@@ -389,7 +391,7 @@ async function handleForm(form,fields=new FormData(form)) {
     if(MULTI)history.replaceState(null,'',linkToken||page()==='invitations'?'#invitations':'#home');
     dirty.clear();await refresh();
     if (!MULTI&&mode === 'signup') location.hash = '#week';
-    message('');
+    if(!refreshProblem&&!state.accountError)message('');
     return;
   }
 
@@ -405,30 +407,31 @@ async function handleForm(form,fields=new FormData(form)) {
       const operation=field('operation');
       if(operation==='request'&&field('confirmation')!=='DELETE')throw new Error('Type DELETE to confirm.');
       await accountabilityAction(supabase,'deletion',{operation,confirmation:field('confirmation')});
-      dirty.delete(form);await refresh();message(operation==='request'?'Deletion request recorded. Your account remains active until the request is processed.':'Deletion request cancelled.');return;
+      dirty.delete(form);await refresh();if(!refreshProblem&&state.user&&!state.accountError)message(operation==='request'?'Deletion request recorded. Your account remains active until the request is processed.':'Deletion request cancelled.');return;
     }
     if(mode==='account-email'&&!PUBLIC_SIGNUP)throw new Error('Email changes are not enabled yet.');
     const {error}=await supabase.auth.updateUser(mode==='account-email'?{email:field('email')}:{password:String(fields.get('password'))});if(error)throw error;
-    dirty.delete(form);await refresh();message(mode==='account-email'?'Check your email to confirm the address change.':'Password updated.');return;
+    dirty.delete(form);await refresh();if(!refreshProblem&&state.user&&!state.accountError)message(mode==='account-email'?'Check your email to confirm the address change.':'Password updated.');return;
   }
   if(MULTI&&['workspace-create','invite-email-v3','profile-name','workspace-rename'].includes(mode)){
     if(mode==='workspace-rename'){
       await accountabilityAction(supabase,'manage',{workspaceId:field('workspace'),operation:'rename',label:field('label')});
-      dirty.delete(form);await refresh();message('Workspace renamed.');return;
+      dirty.delete(form);await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Workspace renamed.');return;
     }
     if(mode==='profile-name'){
       const {error}=await supabase.from('account_profiles').update({display_name:field('name')}).eq('user_id',state.user.id);if(error)throw error;
-      dirty.delete(form);await refresh();message('Profile saved.');return;
+      dirty.delete(form);await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Profile saved.');return;
     }
     if(mode==='workspace-create'){
       const result=await accountabilityAction(supabase,'create-v3',{label:field('label')});
       state.inviteReceipt=null;history.replaceState(null,'',workspaceRoute(result.workspace_id,'workspace-settings'));
-      dirty.delete(form);await refresh();message('Workspace created. You can invite a partner whenever you’re ready.');return;
+      dirty.delete(form);await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Workspace created. You can invite a partner whenever you’re ready.');return;
     }
     const workspaceId=field('workspace');
     if(!await confirmReplacement(workspaceId))return;
     const result=await accountabilityAction(supabase,'invite-email-v3',{workspaceId,email:field('email')});
     state.inviteReceipt=null;dirty.delete(form);await refresh();
+    if(refreshProblem||!state.user||state.accountError)return;
     message(result.email_delivery==='accepted'?'Invitation sent. They can accept after verifying their email.':'Invitation created. Email delivery was not confirmed; they can still accept from Invitations after signing in.',result.email_delivery!=='accepted');return;
   }
   const shared = { ...(MULTI&&!state.workspaceId?{}:{workspace_id:state.data.membership.workspace_id}), owner_id: state.user.id };
@@ -534,6 +537,7 @@ async function handleForm(form,fields=new FormData(form)) {
     message('Saved on this device. It will sync after reconnecting.');
   } else {
     await refresh({settingsForce:mode==='calendar-preferences'});
+    if(refreshProblem||!state.user||state.accountError)return;
     const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
     message(mode==='workspace-action'&&field('action')==='nudge'?'Note sent to your partner.':success[mode]??'Changes saved.');
   }
@@ -557,30 +561,16 @@ root.addEventListener('submit', async event => {
   const button = form.querySelector('button[type="submit"]');
   feedback.begin(form);
   const originalLabel=button.textContent;
-  beginBusy();button.disabled = true;button.textContent=form.dataset.form==='signin'?'Signing in…':form.dataset.form==='signup'?'Creating account…':'Saving…';form.setAttribute('aria-busy','true');
+  beginBusy();button.disabled = true;button.textContent=form.dataset.form==='signin'?'Signing in…':['signup','public-signup'].includes(form.dataset.form)?'Creating account…':'Saving…';form.setAttribute('aria-busy','true');
   try {
     const mode=form.dataset.form,action=fields.get('action');
     if(mode==='todo-remove'&&!await confirmAction({title:'Remove this to-do?',description:'This permanently removes the item from your list and history.',label:'Remove to-do'}))return;
     if(mode==='workspace-action'&&action==='drop'&&!await confirmAction({title:'Drop this priority?',description:'It will be removed from active priorities and recorded in your review history.',label:'Drop priority'}))return;
     await handleForm(form,fields);
   } catch (error) {
-    if (form.dataset.form === 'signup') {
-      const detail = {
-        invalid_invite: 'Check the code and email. After five attempts, wait an hour and try again.',
-        invalid_input: 'Check your email and use a password of at least 12 characters.',
-        account_exists: 'An account is already set up for this email. Try signing in.',
-      }[error.code];
-      message(detail ?? 'Couldn’t create your account. Please try again.', true);
-      return;
-    }
-    const signInError = form.dataset.form === 'signin';
-    if(MULTI&&['workspace-create','invite-email-v3','profile-name','workspace-rename','account-password','account-email','account-deletion','public-signup','recover','reset-password','verify-resend'].includes(form.dataset.form)){
-      const messages={invalid_invite:'The invitation is expired, revoked, already used or not assigned to your email.',rate_limited:'Too many attempts. Try again later.',already_connected:'You already have a workspace with this person.',verification_required:'Verify your email first.',reauthentication_required:'Sign in again with your current password.',invalid_input:'Check your entries and try again.',legacy_invitation:'Ask the sender to send a new invitation.'};message(messages[error.code]??(/^(New passwords do not match|Current password could not be verified|Reconnect to make this change)/.test(error.message)?error.message:'Could not complete that request. Check your connection and try again.'),true);return;
-    }
-    const domainError = /^(Reconnect to make this change|Next week is full|Your partner must join first|The activity date must be within its period|Plan changed|It is your partner’s turn|That action is no longer available)/.test(error.message ?? '');
-    message(signInError ? 'Couldn’t sign in. Check your credentials and connection.' :
-      domainError ? error.message : error.code === '23505' ? 'This week changed in another view. Refresh the week and try again.' :
-      'Couldn’t save. Your form is still here. Please try again.', true);
+    const mode=form.dataset.form;
+    const context=['signin','signup','public-signup','recover','reset-password','verify-resend','account-password','account-email','account-deletion','calendar-preferences','priority-edit','todo-add','todo-edit'].includes(mode)?mode:'save';
+    message(userError(error,context,navigator.onLine),true);
   } finally {
     button.textContent=originalLabel;form.removeAttribute('aria-busy');endBusy();
   }
@@ -619,18 +609,18 @@ root.addEventListener('click', async event => {
     } else if(MULTI&&action==='invite-respond'){
       if(!navigator.onLine)throw new Error('Reconnect to respond to an invitation.');
       const invite=state.invitations.find(i=>i.id===id);if(!invite)throw new Error('Invitation unavailable.');
-      if(invite.kind==='link'&&value==='decline'){clearLink();state.linkInvalid=false;await refresh();message('Invitation link dismissed.');return;}
+      if(invite.kind==='link'&&value==='decline'){clearLink();state.linkInvalid=false;await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Invitation link dismissed.');return;}
       const result=await accountabilityAction(supabase,'respond-v3',{inviteId:id,operation:value,...(invite.kind==='link'?{linkToken}:{})});
       if(invite.kind==='link')clearLink();
       state.linkInvalid=false;
       if(value==='accept'){history.replaceState(null,'',workspaceRoute(result.workspace_id));dirty.clear();}
-      await refresh();message(value==='accept'?'Workspace joined.':'Invitation declined.');
+      await refresh();if(!refreshProblem&&state.user&&!state.accountError)message(value==='accept'?'Workspace joined.':'Invitation declined.');
     } else if(MULTI&&action==='invite-link-v3'){
       if(!navigator.onLine)throw new Error('Reconnect to generate an invitation link.');
       if(!await confirmReplacement(id))return;
       const result=await accountabilityAction(supabase,'invite-link-v3',{workspaceId:id});
       state.inviteReceipt={link:result.link,workspaceId:result.workspace_id,inviteId:result.invite_id,expiresAt:result.expires_at};
-      await refresh();message('Invitation link created. Copy or share it now.');
+      await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Invitation link created. Copy or share it now.');
     } else if(MULTI&&action==='account-export'){
       if(!navigator.onLine)throw new Error('Reconnect to export your data.');
       const exported=await accountabilityAction(supabase,'export');
@@ -657,7 +647,7 @@ root.addEventListener('click', async event => {
     } else if(MULTI&&['invite-copy','invite-share','invite-revoke'].includes(action)){
       if(action==='invite-revoke'){
         if(!await confirmAction({title:'Revoke invitation?',description:'The outstanding invitation will stop working immediately.',label:'Revoke invitation'}))return;
-        await accountabilityAction(supabase,'revoke',{workspaceId:id});state.inviteReceipt=null;await refresh();message('Invitation revoked.');
+        await accountabilityAction(supabase,'revoke',{workspaceId:id});state.inviteReceipt=null;await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Invitation revoked.');
       }else{
         const invite=state.inviteReceipt;if(!invite?.link)throw new Error('Generate a fresh invitation link first.');
         const text='Join me on Better Weekly: '+invite.link;
@@ -691,23 +681,23 @@ root.addEventListener('click', async event => {
       await testPush(supabase);
       state.pushTest={test_status:'pending',test_at:new Date().toISOString()};statusPanel('.settings-phone');
       message('Test notification queued. Delivery usually starts within a minute. Check your device notification centre.',false,'pending');
-      clearTimeout(pushPoll);pushPoll=setTimeout(()=>checkPushTest().catch(()=>{}),5000);
+      clearTimeout(pushPoll);schedulePushCheck();
     } else if(action==='invite-send'){
       if(!await confirmAction({title:'Email a new partner invitation?',description:'A new seven-day code replaces the previous unused code when sending is attempted. It is sent only to the reserved partner email address.',label:'Send invitation',danger:false}))return;
       const {data,error}=await supabase.functions.invoke('send-partner-invite',{body:{}});
       await refresh({settingsForce:true});
-      if(error||!data?.accepted){const messages={rate_limited:'Try again later. Invitation emails are limited to one per minute and five per day.',delivery_failed:'The email provider rejected the invitation. Check the sending domain and API key, then retry.',sender_unverified:'Configure a sender on your verified domain first.',email_not_configured:'Email delivery is not configured.',status_unavailable:'Could not confirm delivery status. Check the provider before retrying.'};throw new Error(messages[data?.error]??'Could not send the invitation.');}
+      if(error||!data?.accepted){const keys={rate_limited:'rate',delivery_failed:'emailDelivery',sender_unverified:'emailConfig',email_not_configured:'emailConfig',status_unavailable:'emailDelivery'};throw friendlyError(Object.hasOwn(keys,data?.error)?keys[data.error]:'emailDelivery');}
       message('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.');
     } else if(action==='email-test'){
       await testEmail(supabase,MULTI?state.workspaceId:null);
       state.email={ready:true,test_status:'pending',test_at:new Date().toISOString()};statusPanel('.settings-email');scheduleEmailCheck();
       message('Test email queued to your account address. Check your inbox and spam folder.',false,'pending');
     } else if(action==='email-status'){
-      try{await checkEmailStatus(true);}catch{throw new Error('Could not check email delivery status. Your preferences are unchanged. Try again.');}
+      try{await checkEmailStatus(true);}catch{throw friendlyError('emailStatus');}
     } else if(action==='calendar-connect'){
       const result=await calendarAction(supabase,'start',MULTI?{workspaceId:state.workspaceId}:{});
       const target=new URL(result.url);
-      if(target.origin!=='https://accounts.google.com')throw new Error('Invalid authorization destination.');
+      if(target.origin!=='https://accounts.google.com')throw friendlyError('calendarUnavailable');
       location.assign(target.href);
     } else if(action==='calendar-sync'){
       await calendarAction(supabase,'sync',MULTI?{workspaceId:state.workspaceId}:{});
@@ -729,7 +719,7 @@ root.addEventListener('click', async event => {
       const habit = state.data.habits.find(row => row.id === id);
       if (!habit) return;
       await saveScoped(supabase,'weekly_habits',{ticks:habit.ticks ^ (1 << Number(value))},id);
-      await refresh();message('Habit updated.');
+      await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Habit updated.');
     } else if (action === 'notice-open' || action === 'notice-read') {
       const item = state.data.notices.find(row => row.id === id);
       if (!item) return;
@@ -751,17 +741,16 @@ root.addEventListener('click', async event => {
       if(!await confirmAction({title:'Restore an earlier version?',description:'The selected version becomes the current priority. Version history is retained.',label:'Restore version',danger:false}))return;
       await restoreVersion(supabase,state.data.detail.id,id,MULTI?state.workspaceId:null);
       await refresh();
-      message('Version restored.');
+      if(!refreshProblem&&state.user&&!state.accountError)message('Version restored.');
     } else if (action === 'status') {
       await saveOrQueue('priority','weekly_priorities',{status:value},id);
       if (state.offline) draw();
-      else await refresh();
+      else {await refresh();if(refreshProblem||!state.user||state.accountError)return;}
       message(state.offline ? 'Saved on this device.' : 'Priority updated.');
     }
   } catch (error) {
-    if(action==='invite-share'&&error.name==='AbortError')return;
-    const invitationErrors={invalid_invite:'This invitation is expired, revoked, already accepted or unavailable to your account.',already_connected:'You already have a workspace with this person.',rate_limited:'Too many attempts. Try again later.',unavailable:'This workspace or invitation is no longer available.'};
-    message(action.startsWith('invite-')?(invitationErrors[error.code]??(error.message==='Accountability request failed'?'Couldn’t complete the invitation request. Try again.':error.message)):((['push-on','push-off','push-test','email-test','email-status'].includes(action)||action.startsWith('calendar-'))?error.message:'Couldn’t complete that action. Please try again.'),true);
+    if(action==='invite-share'&&error?.name==='AbortError')return;
+    message(userError(error,action,navigator.onLine),true);
   } finally {
     if(!iconRefresh)button.textContent=originalLabel;else button.setAttribute('aria-label','Refresh week');button.removeAttribute('aria-busy');endBusy();
   }
@@ -784,12 +773,12 @@ root.addEventListener('change', async event => {
       await saveOrQueue('todo-complete','daily_todos',{completed_at:checked ? new Date().toISOString() : null},
         target.dataset.todoId);
       if (state.offline){if(MULTI&&!state.workspaceId)state.personal=state.data;draw();}
-      else await refresh();
+      else {await refresh();if(refreshProblem||!state.user||state.accountError)return;}
       message(checked ? 'Moved to history.' : 'To-do reopened.');
       root.querySelector('[data-todo-id="' + target.dataset.todoId + '"]')?.focus({ preventScroll: true });
-    } catch {
+    } catch (error) {
       target.checked = !checked;
-      message('Couldn’t update the to-do. Please try again.', true);
+      message(userError(error,'todo-complete',navigator.onLine),true);
     } finally {
       endBusy();
     }
@@ -860,8 +849,8 @@ if (supabase) {
           try{
             if(!user||pending.error||!pending.code||!pending.state)throw new Error('Calendar authorization was not completed. Sign in and connect again.');
             await calendarAction(supabase,'complete',{code:pending.code,state:pending.state});
-          }catch(error){failed=true;resultMessage=error.message;}
-          callbackInProgress=false;await refresh({settingsForce:true});message(resultMessage,failed);settle();
+          }catch(error){failed=true;resultMessage=userError(error,'calendar-connect',navigator.onLine);}
+          callbackInProgress=false;await refresh({settingsForce:true});if(!refreshProblem&&!state.accountError)message(resultMessage,failed);settle();
         })();
       }else refresh();
     }, 0);
