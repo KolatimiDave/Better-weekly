@@ -148,7 +148,7 @@ export function weekPage(state) {
     (archived.length ? '<details class="week-archive"><summary>Priority history · '+archived.length+'</summary>' + taskList(state, archived) + '</details>' : '') +
     '</section><div class="week-side"><section class="panel soft-card"><h2>Together</h2><a class="schedule-link" href="#activity/' + state.week +
       '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a>' +
-    (state.data.partner?.name?'<details id="quick-nudge" class="quick-nudge"><summary><span><strong>Quick nudge</strong><span class="caption">Send '+escape(partnerName(state))+' a short note</span></span><span class="nudge-arrow" aria-hidden="true">›</span></summary>'+actionForm('nudge',field('Note',textArea('note','',500,true)),'Send nudge')+'</details>':'')+'</section>' +
+    (state.data.partner?.name?'<details id="quick-nudge" class="quick-nudge"><summary><span><strong>Quick nudge</strong><span class="caption">Send '+escape(partnerName(state))+' a short encouragement or reminder</span></span><span class="nudge-arrow" aria-hidden="true">›</span></summary>'+caption('Your note goes directly to your partner’s Inbox. Use it anytime, without waiting for a scheduled check-in.')+actionForm('nudge',field('Note',textArea('note','',500,true)),'Send nudge')+'</details>':'')+'</section>' +
     panel('Your habit', habitCard(state)) + schedule + link('Open check-ins','checkins/' + state.week,'text') + '</div></div>';
 }
 
