@@ -48,7 +48,7 @@ export function createOnboarding({context,savePreferences,enablePush,checkPush,r
   const ctx=context(),id=ctx.user?.id;
   if(dialog.open){if(id!==owner||!ctx.eligible||ctx.route!==origin||(ctx.workspace?.id??null)!==workspaceId){close();return;}mark(ctx);return;}
   if(!id||!ctx.eligible||!ctx.auto||ctx.pendingInvitations)return;
-  const stored=read(id);if(stored==='done'||ctx.user.user_metadata?.[GUIDE_VERSION]==='done')return;
+  const stored=read(id);if(stored==='done'||(ctx.user.user_metadata?.[GUIDE_VERSION]==='done'&&stored<3))return;
   if(stored>=3&&!ctx.workspace)return;
   open(ctx,stored);
  }
