@@ -3,7 +3,7 @@ import { channelNames, currentPush, preferencesFor, defaultReminderChannels } fr
 import { navigation } from './navigation.js';
 import { completedTodos, sortOptions, todoSort } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
-import { moveDays, moveWeek, proposerPosition, quarterStart, summarize, weekLabel, lagosWeek, weeklyAgenda, weekFocus } from './week.js';
+import { moveDays, moveWeek, proposerPosition, quarterStart, summarize, weekLabel, lagosWeek, weeklyAgenda, weekFocus, habitDayStatus } from './week.js';
 
 const statusLabels = { on_track: 'On track', blocked: 'Blocked', done: 'Done', carried: 'Carried forward', dropped: 'Dropped', broken_down: 'Broken down' };
 const checkinKinds = { wednesday: 'Wednesday · Midweek', friday: 'Friday · Review', sunday: 'Sunday · Reflection' };
@@ -150,7 +150,7 @@ export function weekPage(state) {
     '</section><div class="week-side"><section class="panel soft-card"><h2>Together</h2><a class="schedule-link" href="#activity/' + state.week +
       '"><strong>' + escape(plan?.title || 'Shared activity') + '</strong>' + caption(plan ? planStatus(state, plan) : proposerText(state)) + '<span class="feature-arrow" aria-hidden="true">›</span></a>' +
     (state.data.partner?.name?'<details id="quick-nudge" class="quick-nudge"><summary><span><strong>Quick nudge</strong><span class="caption">Send '+escape(partnerName(state))+' a short encouragement or reminder</span></span><span class="nudge-arrow" aria-hidden="true">›</span></summary>'+caption('Your note goes directly to your partner’s Inbox. Use it anytime, without waiting for a scheduled check-in.')+actionForm('nudge',field('Note',textArea('note','',500,true)),'Send nudge')+'</details>':'')+'</section>' +
-    panel('Your habit', habitCard(state)) + schedule + link('Open check-ins','checkins/' + state.week,'text') + '</div></div>';
+    panel('Weekly habits', habitCard(state)) + schedule + link('Open check-ins','checkins/' + state.week,'text') + '</div></div>';
 }
 
 export function goals(state) {
@@ -361,20 +361,25 @@ export function activity(state) {
       ? 'You propose next week.' : partnerName(state) + ' proposes next week.');
 }
 
-function habitCard(state) {
+export function habitCard(state,now=new Date()) {
   const habit = state.data.habits.find(item => item.owner_id === state.user.id);
   const other = state.data.habits.find(item => item.owner_id !== state.user.id);
-  const ticks = (item, interactive) => '<div class="habit-days" aria-label="Daily habit ticks">' +
+  const ticks = (item, interactive,owner) => '<div class="habit-days" role="group" aria-label="' + escape(owner+' daily habit progress') + '">' +
     ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((day,index) => {
-      const checked = Boolean(item.ticks & (1 << index));
-      return interactive ? button(day.slice(0,2)+(checked?' ✓':''),'data-action="habit-tick" data-id="' + escape(item.id) +
-        '" data-value="' + index + '" aria-label="' + day + '" aria-pressed="' + checked + '"','quiet') :
-        '<span class="' + (checked ? 'ticked' : '') + '" aria-label="' + day + (checked ? ' completed' : ' open') + '">' + day.slice(0,2) + (checked?' ✓':'') + '</span>';
+      const status = habitDayStatus(state.week,index,item.ticks,now);
+      const checked = status==='completed';
+      const mark = checked?'✓':status==='missed'?'×':'';
+      const label=day+', '+({completed:'completed',missed:'not recorded',today:'today, not yet completed',upcoming:'upcoming'}[status]);
+      const body='<span class="habit-day-name" aria-hidden="true">'+day.slice(0,2)+'</span>'+(mark?'<span class="habit-day-mark" aria-hidden="true">'+mark+'</span>':'');
+      return interactive ? '<button type="button" class="btn quiet habit-day '+status+'" data-action="habit-tick" data-id="'+escape(item.id)+'" data-value="'+index+'" aria-label="'+escape(label)+'" title="'+escape(label)+'" aria-pressed="'+checked+'">'+body+'</button>' :
+        '<span class="habit-day '+status+'" role="img" aria-label="'+escape(label)+'" title="'+escape(label)+'">'+body+'</span>';
     }).join('') + '</div>';
-  return (habit ? '<h3>' + escape(habit.title) + '</h3>' + ticks(habit,true) : caption('Choose one habit to practise this week.')) +
+  return '<div class="habit-person"><h3 class="habit-owner">Your habit</h3>'+
+    (habit ? '<p class="habit-title">' + escape(habit.title) + '</p>' + ticks(habit,true,'Your') : caption('Choose one habit to practise this week.')) +
     '<details><summary>' + (habit ? 'Rename habit' : 'Set your habit') + '</summary>' +
-    form('habit',field('Habit','<input name="title" required maxlength="160" value="' + escape(habit?.title) + '">'),'Save habit') + '</details>' +
-    (other ? '<h3>' + escape(partnerName(state) + ' · ' + other.title) + '</h3>' + ticks(other,false) : '');
+    form('habit',field('Habit','<input name="title" required maxlength="160" value="' + escape(habit?.title) + '">'),'Save habit') + '</details></div>' +
+    '<div class="habit-person habit-partner"><h3 class="habit-owner">'+escape(state.data.partner?.name?partnerName(state)+'’s habit':'Partner’s habit')+'</h3>'+
+    (other ? '<p class="habit-title">'+escape(other.title)+'</p>'+ticks(other,false,partnerName(state)+'’s') : caption(state.data.partner?.name?'Your partner hasn’t set a habit for this week yet.':'Your partner’s habit will appear here once they join and set one.'))+'</div>';
 }
 
 function reviewNav(state, current) {
