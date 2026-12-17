@@ -76,10 +76,11 @@ export function shell(state, current, content, dateLabel = weekLabel) {
     '</div></details></header><main id="content" tabindex="-1"><div id="live-banners"></div>' + content + '</main></div></div>';
 }
 
-function weekControls() {
-  return '<div class="week-controls">' +
+const weekRefresh='<button type="button" class="btn text week-refresh" data-action="refresh" aria-label="Refresh week" title="Refresh week"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 7a7 7 0 0 1 11.5-1L20 9M4 15l2.3 3A7 7 0 0 0 17.8 17"/></svg></button>';
+function weekControls(showRefresh=true) {
+  return '<div class="week-controls'+(showRefresh?'':' week-navigation')+'"'+(showRefresh?'':' role="group" aria-label="Choose week"')+'>' +
     button('‹ Previous', 'data-action="week" data-value="-1" aria-label="Previous week"', 'text') +
-    button('This week', 'data-action="current-week"', 'text') + button('Refresh', 'data-action="refresh"', 'text') +
+    button('This week', 'data-action="current-week"', 'text') + (showRefresh?button('Refresh', 'data-action="refresh"', 'text'):'') +
     button('Next ›', 'data-action="week" data-value="1" aria-label="Next week"', 'text') + '</div>';
 }
 
@@ -140,7 +141,7 @@ export function weekPage(state) {
   const schedule = '<details class="panel week-disclosure"><summary><span>Weekly schedule</span><span aria-hidden="true" class="disclosure-arrow">›</span></summary>'+
     '<nav aria-label="Weekly schedule">'+agenda.map(item=>'<a class="agenda-link" href="#checkins/'+state.week+'/'+item.kind+'"><span><strong>'+
       escape(checkinKinds[item.kind])+'</strong>'+caption(formatDate(item.date))+'</span>'+badge(item.status,item.complete?'green':item.status==='Overdue'?'warm':'')+'</a>').join('')+'</nav></details>';
-  return heading(state.week===lagosWeek()?'This week':'Weekly plan',weekLabel(state.week)) + weekControls() + focusCard +
+  return '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+weekRefresh+'</div>'+caption(weekLabel(state.week))+'</header>' + weekControls(false) + focusCard +
     '<div class="week-layout"><section class="panel priority-panel" id="weekly-priorities"><h2>Priorities</h2>' + tabs +
     (visible.length ? '<p class="caption priority-count">'+visible.filter(item=>item.status==='done').length+' of '+visible.length+' complete'+(showOwn&&own.length===3?' · 3 slots used':'')+'</p>' : '') +
     taskList(state,ordered) + (showOwn ? add : '') +
