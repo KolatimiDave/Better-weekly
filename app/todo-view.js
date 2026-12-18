@@ -68,29 +68,47 @@ export function taskCaptureHint(task){
  const when=formatDate(task.due_date)+(task.due_time?' · '+task.due_time:'');
  return (task.reminder_at?'Reminder: ':'Due: ')+when;
 }
+function detailRow(key,label,glyph,value,body){
+ return '<details id="task-editor-'+key+'" class="task-setting" name="task-settings"><summary><span class="task-setting-icon">'+icon(glyph)+'</span><span class="task-setting-label">'+esc(label)+'</span><span class="task-setting-value" data-task-summary="'+key+'">'+esc(value)+'</span><span class="task-setting-chevron">'+icon('arrow')+'</span></summary><div class="task-setting-body">'+body+'</div></details>';
+}
+const clockLabel=time=>time?time.slice(0,5):'';
+const dueLabel=(date,time)=>date?formatDate(date)+(time?' · '+clockLabel(time):''):'Not set';
+const reminderLabel=local=>local?formatDate(local.slice(0,10))+' · '+local.slice(11,16):'Off';
+export function updateTaskDetailSummaries(form){
+ if(!form)return;
+ const f=form.elements;
+ const steps=[...form.querySelectorAll('[data-step-row]')].filter(el=>el.querySelector('input:not([type=checkbox])')?.value.trim());
+ const repeat=f.repeat_rule.value==='custom'?'Selected days':repeatLabels[f.repeat_rule.value]??'Never';
+ const values={due:dueLabel(f.due_date.value,f.due_time.value),reminder:reminderLabel(f.reminder_at.value),repeat,list:f.list_name.value||'No list',priority:priorityLabels[f.priority.value]??'Normal',calendar:f.calendar_sync.checked?'On':'Off',steps:steps.length?steps.filter(el=>el.querySelector('input[type=checkbox]').checked).length+'/'+steps.length:'Add steps',notes:f.notes.value.trim()?'Added':'Add note'};
+ for(const [key,value] of Object.entries(values)){const el=form.querySelector('[data-task-summary="'+key+'"]');if(el)el.textContent=value;}
+}
 function details(state){
  const t=state.data.todos.find(t=>t.id===state.todoDetail);if(!t)return '';
  const steps=Array.isArray(t.steps)?t.steps:[],lists=listsFor(state),trash=Boolean(t.deleted_at);
  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((day,i)=>'<label class="task-day"><input type="checkbox" name="repeat_days" value="'+(i+1)+'"'+((t.repeat_days??[]).includes(i+1)?' checked':'')+'><span>'+day+'</span></label>').join('');
  const proposed=!t.due_date&&!t.reminder_at?quickTask(t.title):null;
  const suggestion=proposed?.due_date?'<div class="task-suggestion"><div><strong>'+esc(taskCaptureHint(proposed))+'</strong><p>Detected in your task name.</p></div>'+btn('Apply','todo-apply-schedule',{id:t.id,kind:'quiet'})+'</div>':'';
+ const dateEditor='<div class="task-fields">'+input('Due date','<input type="date" name="due_date" value="'+esc(t.due_date)+'">')+input('Time (WAT)','<input type="time" name="due_time" value="'+esc(clockLabel(t.due_time))+'">')+'</div><div class="task-date-shortcuts">'+btn('Today','todo-pick-date',{value:'today',kind:'quiet'})+btn('Tomorrow','todo-pick-date',{value:'tomorrow',kind:'quiet'})+btn('Clear date','todo-pick-date',{value:'clear',kind:'text'})+'</div>';
+ const reminderEditor=input('Remind me (WAT)','<input type="datetime-local" name="reminder_at" value="'+esc(taskReminderLocal(t.reminder_at))+'">')+'<div class="task-date-shortcuts">'+btn('At due time','todo-reminder-due',{kind:'quiet'})+btn('Clear reminder','todo-reminder-clear',{kind:'text'})+'</div><p class="task-muted">Enable phone notifications in workspace settings to receive reminders.</p>';
+ const repeatEditor=input('Repeat','<select name="repeat_rule">'+options(Object.entries(repeatLabels),t.repeat_rule??'none')+'</select>')+'<fieldset class="task-weekdays"'+(t.repeat_rule==='custom'?'':' hidden')+'><legend>Repeat on</legend><div>'+days+'</div></fieldset>';
+ const calendarEditor='<label class="task-toggle"><input type="checkbox" name="calendar_sync"'+(t.calendar_sync?' checked':'')+'><span>Sync to connected Google Calendar</span></label><p class="task-muted">Only your own connected calendar will receive this task.</p>'+(t.due_date?btn('Export calendar event','todo-calendar',{id:t.id,glyph:'calendar',kind:'text'}):'');
  const form=trash?'<p class="task-trash-note">This task is in Trash. Restore it to edit it.</p><div class="task-inline-actions">'+btn('Restore task','todo-restore',{id:t.id,glyph:'repeat'})+btn('Delete permanently','todo-purge',{id:t.id,kind:'text'})+'</div>':
- '<form id="todo-edit-form" data-form="todo-edit" class="task-edit-form">'+hidden('id',t.id)+input('Task name','<textarea class="task-name-input" name="title" maxlength="160" required rows="2">'+esc(t.title)+'</textarea>')+suggestion+
- '<section class="task-detail-section task-scheduling"><h3>'+icon('calendar')+' Schedule</h3>'+
- '<div class="task-fields">'+input('Due date','<input type="date" name="due_date" value="'+esc(t.due_date)+'">')+input('Time (WAT)','<input type="time" name="due_time" value="'+esc(t.due_time?.slice(0,5))+'">')+'</div>'+
- '<div class="task-date-shortcuts">'+btn('Today','todo-pick-date',{value:'today',kind:'quiet'})+btn('Tomorrow','todo-pick-date',{value:'tomorrow',kind:'quiet'})+btn('Clear date','todo-pick-date',{value:'clear',kind:'text'})+'</div>'+
- input('Remind me (WAT)','<input type="datetime-local" name="reminder_at" value="'+esc(taskReminderLocal(t.reminder_at))+'">')+
- '<div class="task-date-shortcuts">'+btn('At due time','todo-reminder-due',{kind:'quiet'})+btn('Clear reminder','todo-reminder-clear',{kind:'text'})+'</div>'+
- '<p class="task-muted">Phone notifications must be enabled in workspace settings.</p>'+
- input('Repeat','<select name="repeat_rule">'+options(Object.entries(repeatLabels),t.repeat_rule??'none')+'</select>')+'<fieldset class="task-weekdays"'+(t.repeat_rule==='custom'?'':' hidden')+'><legend>Repeat on</legend><div>'+days+'</div></fieldset>'+
- '<label class="task-toggle"><input type="checkbox" name="calendar_sync"'+(t.calendar_sync?' checked':'')+'><span>Sync to connected Google Calendar</span></label></section>'+
- '<section class="task-detail-section"><h3>'+icon('folder')+' Organise</h3><div class="task-fields">'+input('List','<select name="list_name">'+options([['','No list'],...lists.map(n=>[n,n])],t.list_name??'')+'</select>')+input('Priority','<select name="priority">'+options(Object.entries(priorityLabels),t.priority??'normal')+'</select>')+'</div>'+
- '<label class="task-toggle"><input type="checkbox" name="my_day"'+(t.my_day===taskToday()?' checked':'')+'><span>Add to My Day</span></label></section>'+
- '<section class="task-detail-section"><h3>'+icon('check')+' Steps'+(steps.length?' <small>'+steps.filter(s=>s.done).length+'/'+steps.length+'</small>':'')+'</h3><div id="todo-steps">'+steps.map((s,i)=>stepEditorRow(s,i)).join('')+'</div>'+btn('Add step','todo-step-add',{glyph:'plus',kind:'text'})+'</section>'+
- '<section class="task-detail-section task-notes"><h3>Notes</h3><label><span class="sr-only">Notes</span><textarea aria-label="Notes" name="notes" maxlength="4000" rows="2" placeholder="Add a note…">'+esc(t.notes)+'</textarea></label></section>'+
- '<div class="task-inline-actions">'+(t.due_date?btn('Export calendar event','todo-calendar',{id:t.id,glyph:'calendar',kind:'text'}):'')+'</div></form>';
- const footer=trash?'':'<footer class="task-sheet-footer">'+btn('Move to Trash','todo-trash',{id:t.id,glyph:'trash',kind:'text'})+'<button type="submit" form="todo-edit-form" class="btn">Save task</button></footer>';
- return '<dialog id="todo-detail-dialog" class="task-dialog task-sheet" aria-labelledby="todo-detail-title"><div class="task-dialog-header"><h2 id="todo-detail-title">Task details</h2>'+btn('Close task','todo-close-detail',{glyph:'close',only:true,kind:'task-plain'})+'</div><div class="task-sheet-body">'+form+'</div>'+footer+'</dialog>';
+ '<form id="todo-edit-form" data-form="todo-edit" class="task-edit-form task-compact-form">'+hidden('id',t.id)+'<label class="task-title-label"><span class="sr-only">Task name</span><textarea class="task-name-input" aria-label="Task name" name="title" maxlength="160" required rows="1" placeholder="Task name">'+esc(t.title)+'</textarea></label>'+suggestion+
+ '<div class="task-setting-group" aria-label="Schedule">'+
+ detailRow('due','Due date','calendar',dueLabel(t.due_date,t.due_time),dateEditor)+
+ detailRow('reminder','Reminder','bell',reminderLabel(taskReminderLocal(t.reminder_at)),reminderEditor)+
+ detailRow('repeat','Repeat','repeat',repeatLabels[t.repeat_rule]??'Never',repeatEditor)+
+ '</div><div class="task-setting-group" aria-label="Organise">'+
+ detailRow('list','List','folder',t.list_name??'No list',input('List','<select name="list_name">'+options([['','No list'],...lists.map(n=>[n,n])],t.list_name??'')+'</select>'))+
+ detailRow('priority','Priority','star',priorityLabels[t.priority]??'Normal',input('Priority','<select name="priority">'+options(Object.entries(priorityLabels),t.priority??'normal')+'</select>'))+
+ '<label class="task-setting task-day-toggle"><span class="task-setting-icon">'+icon('today')+'</span><span class="task-setting-label">Add to My Day</span><input type="checkbox" name="my_day" aria-label="Add to My Day"'+(t.my_day===taskToday()?' checked':'')+'></label>'+
+ detailRow('calendar','Google Calendar','calendar',t.calendar_sync?'On':'Off',calendarEditor)+
+ '</div><div class="task-setting-group" aria-label="Task content">'+
+ detailRow('steps','Steps','check',steps.length?steps.filter(s=>s.done).length+'/'+steps.length:'Add steps','<div id="todo-steps">'+steps.map((s,i)=>stepEditorRow(s,i)).join('')+'</div>'+btn('Add step','todo-step-add',{glyph:'plus',kind:'text'}))+
+ detailRow('notes','Notes','list',t.notes?.trim()?'Added':'Add note','<label><span class="sr-only">Notes</span><textarea aria-label="Notes" name="notes" maxlength="4000" rows="3" placeholder="Add a note…">'+esc(t.notes)+'</textarea></label>')+
+ '</div></form>';
+ const footer=trash?'':'<footer class="task-sheet-footer">'+btn('Move to Trash','todo-trash',{id:t.id,glyph:'trash',only:true,kind:'task-plain'})+'<button type="submit" form="todo-edit-form" class="btn">Save task</button></footer>';
+ return '<dialog id="todo-detail-dialog" class="task-dialog task-sheet task-compact-sheet" aria-labelledby="todo-detail-title"><div class="task-dialog-header"><h2 id="todo-detail-title">Task details</h2>'+btn('Close task','todo-close-detail',{glyph:'close',only:true,kind:'task-plain'})+'</div><div class="task-sheet-body">'+form+'</div>'+footer+'</dialog>';
 }
 function bulk(state){
  if(!state.todoSelecting)return '';
