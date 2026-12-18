@@ -56,6 +56,7 @@ test('Reminder phrases recognise by/at, next occurrence, explicit dates and the 
  assert.deepEqual(quickTask('Remind me to call Kiitan by 8am',today,now),{title:'Call Kiitan',due_date:today,due_time:'08:00',reminder_at:'2026-12-19T07:00:00.000Z'});
  assert.deepEqual(quickTask('Remind me to call Kiitan at 8am',today,new Date('2026-12-19T10:00:00Z')),{title:'Call Kiitan',due_date:'2026-12-20',due_time:'08:00',reminder_at:'2026-12-20T07:00:00.000Z'});
  assert.deepEqual(quickTask('Pay rent by 6pm tomorrow',today,now),{title:'Pay rent',due_date:'2026-12-20',due_time:'18:00'});
+ assert.deepEqual(quickTask('Pay rent at 18:00 tomorrow',today,now),{title:'Pay rent',due_date:'2026-12-20',due_time:'18:00'});
  assert.deepEqual(quickTask('Multiply by 8',today,now),{title:'Multiply by 8',due_date:null,due_time:null});
  assert.deepEqual(quickTask('Remind me to call today at 8am',today,new Date('2026-12-19T10:00:00Z')),{title:'Call',due_date:today,due_time:'08:00'});
 });
