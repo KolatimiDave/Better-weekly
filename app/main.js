@@ -21,7 +21,7 @@ import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo,
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail, pushTestStatus } from './reminders.js';
 import {saveTodoSort,quickTask,taskFields,taskToday,taskDateOffset,taskCalendarFile,taskReminderLocal,tomorrowFields,visibleTasks,moveTaskOrder} from './todo.js';
-import {taskRows,stepEditorRow,taskCaptureHint} from './todo-view.js';
+import {taskRows,stepEditorRow,taskCaptureHint,updateTaskDetailSummaries} from './todo-view.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todoOpen, todos, weekPage, wrapped } from './views.js';
 
@@ -197,7 +197,7 @@ function draw() {
   renderedRoute=location.hash;renderedOwner=state.user?.id;
   restoreDisclosures(root,open);
   for(const id of ['todo-drawer','todo-detail-dialog']){const modal=root.querySelector('#'+id);if(modal&&!modal.open)modal.showModal();}
-  dirty=restoreDirty(root,draftForms);enhanceFields(root);offlineControls(root,offline());feedback.place();banners();
+  dirty=restoreDirty(root,draftForms);updateTaskDetailSummaries(root.querySelector('.task-compact-form'));enhanceFields(root);offlineControls(root,offline());feedback.place();banners();
   if(sameView){window.scrollTo(0,previousScroll);restoreFocus(root,focus);}
   if(updateView&&state.user?.id===updateView.owner&&location.hash===updateView.route&&!loading){restoreDisclosures(root,new Set(updateView.open));window.scrollTo(0,updateView.scroll);restoreFocus(root,updateView.focus);updateView=null;}
   if(busy)setBusy(root,true);
@@ -648,7 +648,7 @@ root.addEventListener('submit', async event => {
   }
   if(form.dataset.form==='todo-edit'){
     const f=form.elements,existing=state.data.todos.find(t=>t.id===f.id.value);
-    const invalid=(field,reason)=>{field.setCustomValidity(reason);field.reportValidity();field.focus();};
+    const invalid=(field,reason)=>{const editor=field.closest('details');if(editor)editor.open=true;field.setCustomValidity(reason);field.reportValidity();field.focus();};
     if(f.due_time.value&&!f.due_date.value){invalid(f.due_date,'Choose a due date for this time.');return;}
     if(f.repeat_rule.value!=='none'&&!f.due_date.value){invalid(f.due_date,'Choose a due date before setting a repeat schedule.');return;}
     if(f.repeat_rule.value==='custom'&&!new FormData(form).getAll('repeat_days').length){const day=form.querySelector('.task-day input');invalid(day,'Choose at least one repeat day.');return;}
@@ -703,16 +703,16 @@ root.addEventListener('click', async event => {
     if(value==='clear'){f.due_time.value='';f.repeat_rule.value='none';form.querySelector('.task-weekdays').hidden=true;f.calendar_sync.checked=false;}
    }else if(action==='todo-reminder-clear')f.reminder_at.value='';
    else if(f.due_date.value&&f.due_time.value)f.reminder_at.value=f.due_date.value+'T'+f.due_time.value;
-   else{const field=f.due_date.value?f.due_time:f.due_date;field.setCustomValidity('Choose a due date and time first.');field.reportValidity();field.focus();return;}
+   else{const field=f.due_date.value?f.due_time:f.due_date;const editor=field.closest('details');if(editor)editor.open=true;field.setCustomValidity('Choose a due date and time first.');field.reportValidity();field.focus();return;}
    for(const field of [f.due_date,f.due_time,f.reminder_at])field.setCustomValidity('');
-   dirty.add(form);return;
+   updateTaskDetailSummaries(form);dirty.add(form);return;
   }
   if(action==='todo-step-add'){
    const holder=root.querySelector('#todo-steps'),form=holder?.closest('form');if(!holder||holder.children.length>=50)return;
    const index=Math.max(-1,...Array.from(holder.children).map(el=>Number(el.dataset.stepRow)))+1;
    holder.insertAdjacentHTML('beforeend',stepEditorRow({},index));dirty.add(form);holder.lastElementChild?.querySelector('input:not([type=checkbox])')?.focus();return;
   }
-  if(action==='todo-step-remove'){const row=button.closest('[data-step-row]'),form=row?.closest('form');if(row){row.remove();dirty.add(form);}return;}
+  if(action==='todo-step-remove'){const row=button.closest('[data-step-row]'),form=row?.closest('form');if(row){row.remove();updateTaskDetailSummaries(form);dirty.add(form);}return;}
   if(action==='welcome-guide'){for(const menu of root.querySelectorAll('.profile[open],.workspace-picker[open]'))menu.open=false;guide.start();return;}
   const scope = {scope:'scope','week-scope':'weekScope','goal-scope':'goalScope'}[action];
   if (scope) {
@@ -924,6 +924,7 @@ root.addEventListener('click', async event => {
 
 root.addEventListener('change', async event => {
   const target = event.target;
+  if(target.closest('.task-compact-form'))updateTaskDetailSummaries(target.form);
   if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');}
   if(target.name==='repeat_days'&&target.closest('.task-edit-form'))for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
   if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');target.form.elements.due_date.setCustomValidity('');const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
@@ -955,7 +956,7 @@ root.addEventListener('change', async event => {
 const authForms=new Set(['signin','signup','public-signup','recover','reset-password','verify-resend']);
 function markDirty(event){const form=event.target.closest('form[data-form]');if(form&&!authForms.has(form.dataset.form)&&event.target.name&&event.target.type!=='hidden')dirty.add(form);}
 let errorSerial=0;
-root.addEventListener('invalid',event=>{const input=event.target,label=input.closest('label');if(!label||!input.validationMessage)return;let error=[...label.parentElement.querySelectorAll('.field-error')].find(x=>x.dataset.for===(input.name||input.id||'field'));if(!error){error=document.createElement('span');error.className='field-error';error.dataset.for=input.name||input.id||'field';error.id='field-error-'+(++errorSerial);label.after(error);input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));}input.setAttribute('aria-invalid','true');error.textContent=input.validationMessage;},true);
+root.addEventListener('invalid',event=>{const input=event.target,label=input.closest('label');const editor=input.closest('.task-setting');if(editor?.tagName==='DETAILS')editor.open=true;if(!label||!input.validationMessage)return;let error=[...label.parentElement.querySelectorAll('.field-error')].find(x=>x.dataset.for===(input.name||input.id||'field'));if(!error){error=document.createElement('span');error.className='field-error';error.dataset.for=input.name||input.id||'field';error.id='field-error-'+(++errorSerial);label.after(error);input.setAttribute('aria-describedby',[input.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));}input.setAttribute('aria-invalid','true');error.textContent=input.validationMessage;},true);
 root.addEventListener('change',markDirty,true);
 root.addEventListener('input',markDirty,true);
 root.addEventListener('focusout',()=>setTimeout(settle,50));
@@ -963,6 +964,7 @@ root.addEventListener('input', event => {
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
 
+  if(event.target.closest('.task-compact-form'))updateTaskDetailSummaries(event.target.form);
   if(event.target.id==='new-todo'){const hint=root.querySelector('#todo-capture-hint');if(hint){hint.textContent=taskCaptureHint(quickTask(event.target.value));hint.hidden=!hint.textContent;}return;}
   if(event.target.id==='todo-active-search'){state.todoActiveSearch=event.target.value;updateTaskRows();return;}
   if (event.target.id === 'todo-search') {
