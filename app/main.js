@@ -524,9 +524,6 @@ async function handleForm(form,fields=new FormData(form)) {
   }
   if(mode==='todo-edit'){
     const item=state.data.todos.find(t=>t.id===field('id')&&!t.deleted_at);if(!item)throw new Error('Task unavailable');
-    const f=form.elements;
-    if(f.due_time.value&&!f.due_date.value){f.due_date.setCustomValidity('Choose a due date for this time.');f.due_date.reportValidity();f.due_date.focus();return;}
-    if(f.repeat_rule.value!=='none'&&!f.due_date.value){f.due_date.setCustomValidity('Choose a due date before setting a repeat schedule.');f.due_date.reportValidity();f.due_date.focus();return;}
     const values=taskFields(fields,item);
     dirty.delete(form);state.todoDetail=null;await applyTaskChanges([{id:item.id,values}],{notice:'Task saved.'});return;
   }
@@ -649,9 +646,18 @@ root.addEventListener('submit', async event => {
       return;
     }
   }
+  if(form.dataset.form==='todo-edit'){
+    const f=form.elements,existing=state.data.todos.find(t=>t.id===f.id.value);
+    const invalid=(field,reason)=>{field.setCustomValidity(reason);field.reportValidity();field.focus();};
+    if(f.due_time.value&&!f.due_date.value){invalid(f.due_date,'Choose a due date for this time.');return;}
+    if(f.repeat_rule.value!=='none'&&!f.due_date.value){invalid(f.due_date,'Choose a due date before setting a repeat schedule.');return;}
+    if(f.repeat_rule.value==='custom'&&!new FormData(form).getAll('repeat_days').length){message('Choose at least one repeat day.',true);form.querySelector('.task-day input')?.focus();return;}
+    if(f.reminder_at.value&&f.reminder_at.value!==taskReminderLocal(existing?.reminder_at)&&Date.parse(f.reminder_at.value+':00+01:00')<=Date.now()){invalid(f.reminder_at,'Choose a reminder time in the future.');return;}
+  }
   const fields=new FormData(form);
   if(form.dataset.form==='account-password'&&fields.get('password')!==fields.get('confirm_password')){const input=form.elements.confirm_password;input.setCustomValidity('New passwords do not match.');input.reportValidity();return;}
-  const button = form.querySelector('button[type="submit"]');
+  const button = event.submitter??form.querySelector('button[type="submit"]')??[...form.elements].find(el=>el.type==='submit');
+  if(!button)return;
   feedback.begin(form);
   const originalLabel=button.textContent;
   beginBusy();button.disabled = true;button.textContent=form.dataset.form==='signin'?'Signing in…':['signup','public-signup'].includes(form.dataset.form)?'Creating account…':'Saving…';form.setAttribute('aria-busy','true');
@@ -919,7 +925,7 @@ root.addEventListener('click', async event => {
 root.addEventListener('change', async event => {
   const target = event.target;
   if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');}
-  if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
+  if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){target.form.elements.due_date.setCustomValidity('');const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
   if(target.dataset.todoSelect){const ids=new Set(state.todoSelected??[]);if(target.checked)ids.add(target.dataset.todoSelect);else ids.delete(target.dataset.todoSelect);state.todoSelected=[...ids];draw();return;}
   if(target.id==='todo-active-sort'){state.todoActiveSort=target.value;updateTaskRows();return;}
   if (target.id === 'todo-sort') {
