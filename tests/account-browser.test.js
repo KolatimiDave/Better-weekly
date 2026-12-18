@@ -643,7 +643,8 @@ test('Task manager creates empty lists, schedules tasks, edits steps, filters, r
  await page.getByRole('dialog',{name:'Delete this list?'}).getByRole('button',{name:'Delete list',exact:true}).click();
  await page.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
  assert.equal(todos.filter(t=>t.owner_id===owner&&t.list_name==='Appointments').length,0);
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.querySelectorAll('body *')].map(el=>({tag:el.tagName,cls:String(el.className).slice(0,120),right:Math.round(el.getBoundingClientRect().right)})).filter(el=>el.right>innerWidth+1).slice(0,15)}));
+ assert.ok(overflow.scroll<=overflow.width,JSON.stringify(overflow));
  await page.close();
 });
 test('Weak network stops account loading in about five seconds and opens the owner’s offline copy, then retries safely',async()=>{
