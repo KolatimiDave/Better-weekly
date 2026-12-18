@@ -10,7 +10,7 @@ export const authStorageKey = supabase ? 'sb-' +
   new URL(config.VITE_SUPABASE_URL).hostname.split('.')[0] + '-auth-token' : null;
 
 function requireData(response) {
-  if (response.error) throw response.error;
+  if (response.error) throw Object.assign(new Error(response.error.message),response.error,{status:response.status??response.error.status});
   return response.data;
 }
 
