@@ -19,9 +19,9 @@ import { clearAccountDrafts, clearScopedDrafts, clearCheckinDraft, readCheckinFo
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail, pushTestStatus } from './reminders.js';
-import { saveTodoSort } from './todo.js';
+import { saveTodoSort, quickTask, taskFields, taskToday, taskDateOffset, taskCalendarFile } from './todo.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
-import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todos, weekPage, wrapped } from './views.js';
+import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todoOpen, todos, weekPage, wrapped } from './views.js';
 
 // The launch screen is independent of the main stylesheet. Never display
 // an unstyled app view while the nonblocking stylesheet is still arriving.
@@ -498,10 +498,10 @@ async function handleForm(form,fields=new FormData(form)) {
       break;
     }
     case 'todo-add':
-      await saveOrQueue('todo-add','daily_todos',{ ...(MULTI?{owner_id:state.user.id}:shared),title:field('title') });
+      await saveOrQueue('todo-add','daily_todos',{ ...(MULTI?{owner_id:state.user.id}:shared),...quickTask(field('title')), ...(state.todoView?.startsWith('list:')?{list_name:state.todoView.slice(5)}:{}), ...(state.todoView==='today'?{my_day:taskToday()}:{}), ...(state.todoView==='important'?{priority:'high'}:{}) });
       break;
     case 'todo-edit':
-      await saveOrQueue('todo-edit','daily_todos',{title:field('title')},field('id'));
+      await saveOrQueue('todo-edit','daily_todos',taskFields(fields,state.data.todos.find(t=>t.id===field('id'))),field('id'));
       break;
     case 'todo-remove':
       await removeTodo(supabase, field('id'));
@@ -590,6 +590,7 @@ root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
+  if(action==='todo-view'){state.todoView=value;draw();return;}
   if(action==='welcome-guide'){for(const menu of root.querySelectorAll('.profile[open],.workspace-picker[open]'))menu.open=false;guide.start();return;}
   const scope = {scope:'scope','week-scope':'weekScope','goal-scope':'goalScope'}[action];
   if (scope) {
@@ -608,7 +609,11 @@ root.addEventListener('click', async event => {
   const refreshLabel=iconRefresh?button.getAttribute('aria-label'):null;
   if(pendingLabel){if(!iconRefresh&&!habitTick)button.textContent=pendingLabel;button.setAttribute('aria-busy','true');if(iconRefresh)button.setAttribute('aria-label',refreshLabel?.replace(/^Refresh /,'Refreshing ')||'Refreshing');}
   try {
-    if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
+    if(action==='todo-calendar'){
+      const item=state.data.todos.find(t=>t.id===id);const ics=item&&taskCalendarFile(item);if(ics){const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='better-weekly-task.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    } else if(action==='todo-tomorrow'){
+      const item=state.data.todos.find(t=>t.id===id);if(!item||item.completed_at)return;await saveOrQueue('todo-edit','daily_todos',{due_date:taskDateOffset(taskToday(),1),my_day:null},id);if(state.offline){if(MULTI&&!state.workspaceId)state.personal=state.data;draw();}else await refresh();message('Moved to tomorrow.');
+    } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
     } else if (action === 'plan-priority') {
       state.weekScope='own';
@@ -678,7 +683,7 @@ root.addEventListener('click', async event => {
       state.workspaceId=null;state.personal=null;state.workspaces=[];state.inviteReceipt=null;state.invitations=[];state.outgoing=[];state.linkInvalid=false;clearLink();recoveryOwner=null;
       state.user = null;dirty.clear();loadedKey=null;settingsAt=0;connectLive();
       state.pushAvailable=false;state.pushConnected=false;state.calendar=null;state.email=null;state.invite=null;
-      state.todoSearch = '';
+      state.todoSearch = '';state.todoActiveSearch='';state.todoView='all';state.todoActiveSort='newest';
       await refresh();
     } else if (action === 'week'||action==='current-week') {
       if(dirty.size&&!await confirmAction({title:'Change week?',description:'Unsaved form changes may be lost. Published records and saved check-in drafts are retained.',label:'Change week',danger:false}))return;
@@ -772,6 +777,8 @@ root.addEventListener('click', async event => {
 
 root.addEventListener('change', async event => {
   const target = event.target;
+  if(target.id==='todo-list-filter'){state.todoView=target.value;draw();return;}
+  if(target.id==='todo-active-sort'){state.todoActiveSort=target.value;root.querySelector('#todo-open').innerHTML=todoOpen(state);return;}
   if (target.id === 'todo-sort') {
     saveTodoSort(state.user.id, target.value);
     root.querySelector('#todo-history').innerHTML = todoHistory(state);
@@ -817,6 +824,7 @@ root.addEventListener('input', event => {
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
 
+  if(event.target.id==='todo-active-search'){state.todoActiveSearch=event.target.value;root.querySelector('#todo-open').innerHTML=todoOpen(state);return;}
   if (event.target.id === 'todo-search') {
     state.todoSearch = event.target.value;
     root.querySelector('#todo-history').innerHTML = todoHistory(state);
