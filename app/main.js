@@ -20,7 +20,8 @@ import { clearAccountDrafts, clearScopedDrafts, clearCheckinDraft, readCheckinFo
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail, pushTestStatus } from './reminders.js';
-import { saveTodoSort, quickTask, taskFields, taskToday, taskDateOffset, taskCalendarFile } from './todo.js';
+import {saveTodoSort,quickTask,taskFields,taskToday,taskDateOffset,taskCalendarFile,tomorrowFields,visibleTasks,moveTaskOrder} from './todo.js';
+import {taskRows,stepEditorRow} from './todo-view.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todoOpen, todos, weekPage, wrapped } from './views.js';
 
@@ -157,6 +158,7 @@ function page() {
 }
 
 function draw() {
+  if(renderedOwner!==state.user?.id)Object.assign(state,{todoView:'all',todoSearch:'',todoActiveSearch:'',todoActiveSort:'newest',todoMenu:false,todoDetail:null,todoListAction:null,todoTools:false,todoSelecting:false,todoSelected:[],todoUndo:null});
   const sameView=renderedRoute===location.hash&&renderedOwner===state.user?.id;
   const open=sameView?captureDisclosures(root):new Set();
   const previousScroll=window.scrollY;
@@ -194,6 +196,7 @@ function draw() {
   if(MULTI&&state.workspaceId&&parseRoute(location.hash).workspace===state.workspaceId)scopeWorkspaceLinks(root,state.workspaceId,state);
   renderedRoute=location.hash;renderedOwner=state.user?.id;
   restoreDisclosures(root,open);
+  for(const id of ['todo-drawer','todo-detail-dialog']){const modal=root.querySelector('#'+id);if(modal&&!modal.open)modal.showModal();}
   dirty=restoreDirty(root,draftForms);enhanceFields(root);offlineControls(root,offline());feedback.place();banners();
   if(sameView){window.scrollTo(0,previousScroll);restoreFocus(root,focus);}
   if(updateView&&state.user?.id===updateView.owner&&location.hash===updateView.route&&!loading){restoreDisclosures(root,new Set(updateView.open));window.scrollTo(0,updateView.scroll);restoreFocus(root,updateView.focus);updateView=null;}
@@ -332,13 +335,70 @@ async function saveOrQueue(action,table,values,id) {
   await saveScoped(supabase,table,values,id);
 }
 
+// Queue first: the same receipt and record ID are reused if a connection drops
+// after the server receives an edit. The visible task list updates immediately.
+async function applyTaskChanges(changes,{notice='Task updated.',undo=null,close=false}={}){
+ const owner=state.user?.id;if(!owner||!state.data?.todos)return;
+ const edits=changes.map(change=>queueEdit(owner,change.action??'todo-edit',change.id,change.values));
+ state.data=projectEdits(state.data,edits);
+ if(MULTI&&!state.workspaceId)state.personal=state.data;
+ if(undo)state.todoUndo={owner,label:notice,changes:undo};
+ if(close){state.todoDetail=null;state.todoMenu=false;}
+ draw();
+ if(offline()){message('Saved on this device. It will sync after reconnecting.');return;}
+ try{
+  const rejected=await withinConnection(signal=>flushEdits(supabase,owner,{signal}));
+  if(state.user?.id!==owner)return;
+  if(!rejected){if(MULTI&&!state.workspaceId)rememberPersonal(owner,state.data);else rememberWorkspace(state.user,state.week,state.data,MULTI?state.workspaceId:null);}
+  else state.todoUndo=null;
+  await refresh();
+  if(state.user?.id!==owner||state.accountError)return;
+  if(rejected)message('Some task edits need attention. Open Sync and recovery to retrieve them.',true);
+  else if(state.offline)message('Connection interrupted. Your task changes are saved locally.');
+  else if(!refreshProblem)message(notice);
+ }catch(error){
+  if(state.user?.id!==owner)return;
+  if(connectionFailure(error)){state.offline=true;state.connectionSlow=navigator.onLine;draw();message('Connection interrupted. Your changes are queued for sync.');}
+  else message('Your task changes are saved on this device, but could not sync. Retry when connected.',true);
+ }
+}
+function updateTaskRows(){
+ const host=root.querySelector('#todo-open');if(!host||!state.data?.todos)return;
+ host.innerHTML=todoOpen(state);
+ const count=root.querySelector('#todo-count');if(count){const n=taskRows(state).length;count.textContent=n+(n===1?' task':' tasks');}
+ offlineControls(root,offline());
+}
+function setTaskView(view){
+ state.todoView=view;state.todoMenu=false;state.todoListAction=null;state.todoSelecting=false;state.todoSelected=[];
+ state.todoSearch='';state.todoActiveSearch='';draw();root.querySelector('#todo-view-title')?.focus();
+}
+async function closeTaskModal(which){
+ const modal=root.querySelector(which==='detail'?'#todo-detail-dialog':'#todo-drawer');
+ if(!modal)return true;
+ const unsaved=[...dirty].filter(f=>modal.contains(f));
+ if(unsaved.length&&!await confirmAction({title:'Discard unsaved changes?',description:'Your saved tasks and lists will not change.',label:'Discard changes',danger:false}))return false;
+ for(const form of unsaved)dirty.delete(form);
+ if(which==='detail')state.todoDetail=null;else{state.todoMenu=false;state.todoListAction=null;}
+ draw();return true;
+}
+async function manageTaskList(action,old,name){
+ const {data,error}=await supabase.rpc('manage_personal_todo_list',{p_action:action,p_old:old||null,p_name:name||null});
+ if(error||!data)throw error??new Error('List unavailable');
+}
+async function reorderTask(source,target){
+ const items=visibleTasks(state.data.todos,'all','','manual');
+ const changes=moveTaskOrder(items,source,target).filter(x=>items.find(t=>t.id===x.id)?.sort_order!==x.sort_order);
+ if(!changes.length)return;
+ await applyTaskChanges(changes.map(({id,sort_order})=>({id,values:{sort_order}})),{notice:'Task order updated.'});
+}
+
 async function route(event){
   if(MULTI){
     if(event?.oldURL&&(busy||dirty.size)&&new URL(event.oldURL).hash!==location.hash){
       if(busy||!await confirmAction({title:'Leave this screen?',description:'Unsaved form changes may be lost. Saved check-in drafts and queued offline edits are retained.',label:'Leave screen',danger:false})){history.replaceState(null,'',new URL(event.oldURL).hash);return;}
     }
     if(event?.oldURL&&renderedRoute===new URL(event.oldURL).hash)viewPositions.set(renderedOwner+':'+renderedRoute,window.scrollY);
-    message('');dirty.clear();clearTimeout(emailPoll);clearTimeout(pushPoll);clearTimeout(calendarPoll);if(event?.oldURL&&parseRoute(new URL(event.oldURL).hash).page==='progress')state.lastReviewWeek=state.week;captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;}
+    message('');dirty.clear();clearTimeout(emailPoll);clearTimeout(pushPoll);clearTimeout(calendarPoll);if(event?.oldURL&&parseRoute(new URL(event.oldURL).hash).page==='progress')state.lastReviewWeek=state.week;captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;state.todoMenu=false;state.todoDetail=null;state.todoListAction=null;state.todoSelecting=false;state.todoSelected=[];}
     await refresh({cached:state.offline});root.querySelector('main')?.focus({preventScroll:true});const back=previous?.page==='priority'&&['week','progress'].includes(destination.page)&&state.workspaceId;window.scrollTo(0,back?(viewPositions.get(state.user?.id+':'+location.hash)??viewPositions.get(state.user?.id+':'+workspaceRoute(state.workspaceId,destination.page))??0):0);focusGuideCalendar();settle();return;
   }
   message('');dirty.clear();
@@ -450,6 +510,27 @@ async function handleForm(form,fields=new FormData(form)) {
     if(refreshProblem||!state.user||state.accountError)return;
     message(result.email_delivery==='accepted'?'Invitation sent. They can accept after verifying their email.':'Invitation created. Email delivery was not confirmed; they can still accept from Invitations after signing in.',result.email_delivery!=='accepted');return;
   }
+  if(mode==='todo-add'){
+    const values={...quickTask(field('title'))};
+    if(state.todoView?.startsWith('list:'))values.list_name=state.todoView.slice(5);
+    if(state.todoView==='today')values.my_day=taskToday();
+    if(state.todoView==='important')values.priority='high';
+    if(state.todoView==='upcoming'&&!values.due_date)values.due_date=taskDateOffset(taskToday(),1);
+    if(state.todoView==='overdue'&&(!values.due_date||values.due_date>=taskToday()))state.todoView='all';
+    dirty.delete(form);form.reset();await applyTaskChanges([{action:'todo-add',values}],{notice:'To-do added.'});
+    root.querySelector('#new-todo')?.focus({preventScroll:true});return;
+  }
+  if(mode==='todo-edit'){
+    const item=state.data.todos.find(t=>t.id===field('id')&&!t.deleted_at);if(!item)throw new Error('Task unavailable');
+    const values=taskFields(fields,item);
+    dirty.delete(form);state.todoDetail=null;await applyTaskChanges([{id:item.id,values}],{notice:'Task saved.'});return;
+  }
+  if(mode==='todo-list'){
+    const action=field('operation'),name=field('name'),old=field('old');
+    if(!['create','rename'].includes(action)||!name||name.length>60)throw new Error('Enter a valid list name.');
+    await manageTaskList(action,old,name);
+    dirty.delete(form);state.todoListAction=null;state.todoMenu=false;state.todoView='list:'+name;state.todoSearch='';state.todoActiveSearch='';await refresh();if(!refreshProblem)message(action==='create'?'List created.':'List renamed.');return;
+  }
   const shared = { ...(MULTI&&!state.workspaceId?{}:{workspace_id:state.data.membership.workspace_id}), owner_id: state.user.id };
   switch (mode) {
     case 'workspace-action': {
@@ -503,15 +584,6 @@ async function handleForm(form,fields=new FormData(form)) {
       await saveScoped(supabase,'workspace_preferences',existing ? values : {...shared,...values},existing?.id);
       break;
     }
-    case 'todo-add':
-      await saveOrQueue('todo-add','daily_todos',{ ...(MULTI?{owner_id:state.user.id}:shared),...quickTask(field('title')), ...(state.todoView?.startsWith('list:')?{list_name:state.todoView.slice(5)}:{}), ...(state.todoView==='today'?{my_day:taskToday()}:{}), ...(state.todoView==='important'?{priority:'high'}:{}) });
-      break;
-    case 'todo-edit':
-      await saveOrQueue('todo-edit','daily_todos',taskFields(fields,state.data.todos.find(t=>t.id===field('id'))),field('id'));
-      break;
-    case 'todo-remove':
-      await removeTodo(supabase, field('id'));
-      break;
     case 'annual':
       await saveScoped(supabase, 'annual_goals', {
         ...shared, title: field('title'), year: Number(field('year')),
@@ -596,7 +668,22 @@ root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
-  if(action==='todo-view'){state.todoView=value;draw();return;}
+  if(action==='todo-menu'){state.todoMenu=true;state.todoDetail=null;state.todoListAction=null;draw();return;}
+  if(action==='todo-close-menu'){await closeTaskModal('menu');return;}
+  if(action==='todo-close-detail'){await closeTaskModal('detail');return;}
+  if(action==='todo-view'){if(await closeTaskModal('menu'))setTaskView(value);return;}
+  if(action==='todo-detail'){state.todoDetail=id;state.todoMenu=false;draw();return;}
+  if(action==='todo-tools'){state.todoTools=!state.todoTools;if(!state.todoTools){state.todoSearch='';state.todoActiveSearch='';}draw();if(state.todoTools)root.querySelector('#todo-search,#todo-active-search')?.focus();return;}
+  if(action==='todo-list-action'){state.todoListAction=value||null;for(const f of [...dirty])if(f.dataset.form==='todo-list')dirty.delete(f);draw();return;}
+  if(action==='todo-select-mode'){state.todoSelecting=!state.todoSelecting;state.todoSelected=[];draw();return;}
+  if(action==='todo-select-all'){state.todoSelected=taskRows(state).map(t=>t.id);draw();return;}
+  if(action==='todo-dismiss-undo'){state.todoUndo=null;draw();return;}
+  if(action==='todo-step-add'){
+   const holder=root.querySelector('#todo-steps'),form=holder?.closest('form');if(!holder||holder.children.length>=50)return;
+   const index=Math.max(-1,...Array.from(holder.children).map(el=>Number(el.dataset.stepRow)))+1;
+   holder.insertAdjacentHTML('beforeend',stepEditorRow({},index));dirty.add(form);holder.lastElementChild?.querySelector('input:not([type=checkbox])')?.focus();return;
+  }
+  if(action==='todo-step-remove'){const row=button.closest('[data-step-row]'),form=row?.closest('form');if(row){row.remove();dirty.add(form);}return;}
   if(action==='welcome-guide'){for(const menu of root.querySelectorAll('.profile[open],.workspace-picker[open]'))menu.open=false;guide.start();return;}
   const scope = {scope:'scope','week-scope':'weekScope','goal-scope':'goalScope'}[action];
   if (scope) {
@@ -617,8 +704,33 @@ root.addEventListener('click', async event => {
   try {
     if(action==='todo-calendar'){
       const item=state.data.todos.find(t=>t.id===id);const ics=item&&taskCalendarFile(item);if(ics){const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='better-weekly-task.ics';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-    } else if(action==='todo-tomorrow'){
-      const item=state.data.todos.find(t=>t.id===id);if(!item||item.completed_at)return;await saveOrQueue('todo-edit','daily_todos',{due_date:taskDateOffset(taskToday(),1),my_day:null},id);if(state.offline){if(MULTI&&!state.workspaceId)state.personal=state.data;draw();}else await refresh();message('Moved to tomorrow.');
+    } else if(action==='todo-list-delete'){
+      if(!await confirmAction({title:'Delete this list?',description:'Tasks will remain in All tasks, without this list.',label:'Delete list'}))return;
+      await manageTaskList('delete',value,null);state.todoMenu=false;state.todoListAction=null;state.todoView='all';await refresh();if(!refreshProblem)message('List deleted. Tasks were kept.');
+    } else if(action==='todo-purge'){
+      const item=state.data.todos.find(t=>t.id===id&&t.deleted_at);if(!item)return;
+      if(!await confirmAction({title:'Delete this task permanently?',description:'This cannot be undone.',label:'Delete permanently'}))return;
+      await removeTodo(supabase,id);state.todoDetail=null;state.todoUndo=null;await refresh();if(!refreshProblem)message('Task permanently deleted.');
+    } else if(action==='todo-undo'){
+      const undo=state.todoUndo;state.todoUndo=null;if(undo?.owner===state.user.id)await applyTaskChanges(undo.changes,{notice:'Change undone.'});
+    } else if(action==='todo-bulk'){
+      const selected=new Set(state.todoSelected??[]),items=taskRows(state).filter(t=>selected.has(t.id));
+      if(!items.length)return;
+      const now=new Date().toISOString(),list=root.querySelector('#todo-bulk-list')?.value||null;
+      const values=t=>value==='complete'?{completed_at:now}:value==='tomorrow'?tomorrowFields(t):value==='trash'?{deleted_at:now}:{list_name:list};
+      const reverse=t=>value==='complete'?{completed_at:t.completed_at??null}:value==='tomorrow'?{due_date:t.due_date??null,my_day:t.my_day??null,reminder_at:t.reminder_at??null}:value==='trash'?{deleted_at:t.deleted_at??null}:{list_name:t.list_name??null};
+      if(!['complete','tomorrow','trash','move'].includes(value))return;
+      state.todoSelected=[];state.todoSelecting=false;
+      await applyTaskChanges(items.map(t=>({id:t.id,action:value==='complete'?'todo-complete':'todo-edit',values:values(t)})),{notice:items.length+' tasks updated.',undo:items.map(t=>({id:t.id,action:value==='complete'?'todo-complete':'todo-edit',values:reverse(t)}))});
+    } else if(action==='todo-reorder'){
+      const rows=taskRows(state),index=rows.findIndex(t=>t.id===id),target=rows[index+(value==='up'?-1:1)];if(target)await reorderTask(id,target.id);
+    } else if(['todo-tomorrow','todo-star','todo-trash','todo-restore'].includes(action)){
+      const item=state.data.todos.find(t=>t.id===id);if(!item)return;
+      if(state.todoDetail&&['todo-tomorrow','todo-trash'].includes(action)&&!await closeTaskModal('detail'))return;
+      const patch=action==='todo-tomorrow'?tomorrowFields(item):action==='todo-star'?{priority:item.priority==='high'?'normal':'high'}:{deleted_at:action==='todo-trash'?new Date().toISOString():null};
+      const old=Object.fromEntries(Object.keys(patch).map(k=>[k,item[k]??null]));
+      const notice=action==='todo-tomorrow'?'Moved to tomorrow.':action==='todo-star'?'Importance updated.':action==='todo-trash'?'Moved to Trash.':'Task restored.';
+      await applyTaskChanges([{id,values:patch}],{notice,undo:[{id,values:old}],close:action==='todo-trash'||action==='todo-restore'});
     } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
     } else if (action === 'plan-priority') {
@@ -783,32 +895,22 @@ root.addEventListener('click', async event => {
 
 root.addEventListener('change', async event => {
   const target = event.target;
-  if(target.id==='todo-list-filter'){state.todoView=target.value;draw();return;}
-  if(target.id==='todo-active-sort'){state.todoActiveSort=target.value;root.querySelector('#todo-open').innerHTML=todoOpen(state);return;}
+  if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
+  if(target.dataset.todoSelect){const ids=new Set(state.todoSelected??[]);if(target.checked)ids.add(target.dataset.todoSelect);else ids.delete(target.dataset.todoSelect);state.todoSelected=[...ids];draw();return;}
+  if(target.id==='todo-active-sort'){state.todoActiveSort=target.value;updateTaskRows();return;}
   if (target.id === 'todo-sort') {
     saveTodoSort(state.user.id, target.value);
-    root.querySelector('#todo-history').innerHTML = todoHistory(state);
+    updateTaskRows();
     return;
   }
   if (target.dataset.todoId) {
-    const { checked } = target;
-    if (busy) { target.checked = !checked; return; }
-    feedback.begin(target);
-    beginBusy();
-    target.disabled = true;
-    try {
-      await saveOrQueue('todo-complete','daily_todos',{completed_at:checked ? new Date().toISOString() : null},
-        target.dataset.todoId);
-      if (state.offline){if(MULTI&&!state.workspaceId)state.personal=state.data;draw();}
-      else {await refresh();if(refreshProblem||!state.user||state.accountError)return;}
-      message(checked ? 'Moved to history.' : 'To-do reopened.');
-      root.querySelector('[data-todo-id="' + target.dataset.todoId + '"]')?.focus({ preventScroll: true });
-    } catch (error) {
-      target.checked = !checked;
-      message(userError(error,'todo-complete',navigator.onLine),true);
-    } finally {
-      endBusy();
-    }
+    const {checked}=target;
+    if(busy){target.checked=!checked;return;}
+    const item=state.data.todos.find(t=>t.id===target.dataset.todoId&&!t.deleted_at);if(!item)return;
+    feedback.begin(target);beginBusy();
+    try{await applyTaskChanges([{action:'todo-complete',id:item.id,values:{completed_at:checked?new Date().toISOString():null}}],{notice:checked?'Task completed.':'Task reopened.',undo:[{action:'todo-complete',id:item.id,values:{completed_at:item.completed_at??null}}]});}
+    catch(error){target.checked=!checked;message(userError(error,'todo-complete',navigator.onLine),true);}
+    finally{endBusy();}
     return;
   }
   if (target.id !== 'checkin-kind') return;
@@ -830,10 +932,10 @@ root.addEventListener('input', event => {
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
 
-  if(event.target.id==='todo-active-search'){state.todoActiveSearch=event.target.value;root.querySelector('#todo-open').innerHTML=todoOpen(state);return;}
+  if(event.target.id==='todo-active-search'){state.todoActiveSearch=event.target.value;updateTaskRows();return;}
   if (event.target.id === 'todo-search') {
     state.todoSearch = event.target.value;
-    root.querySelector('#todo-history').innerHTML = todoHistory(state);
+    updateTaskRows();
     return;
   }
   const form = event.target.form;
@@ -844,6 +946,36 @@ root.addEventListener('input', event => {
   });
 });
 
+root.addEventListener('cancel',event=>{
+ if(!['todo-drawer','todo-detail-dialog'].includes(event.target.id))return;
+ event.preventDefault();if(!busy)closeTaskModal(event.target.id==='todo-drawer'?'menu':'detail');
+},true);
+let taskDrag=null,taskTouch=null,ignoreTaskClick=0;
+root.addEventListener('dragstart',event=>{
+ const row=event.target.closest('.task-row[draggable=true]');if(!row||busy)return;
+ taskDrag=row.dataset.taskRow;event.dataTransfer?.setData('text/plain',taskDrag);if(event.dataTransfer)event.dataTransfer.effectAllowed='move';
+});
+root.addEventListener('dragover',event=>{const row=event.target.closest('.task-row[draggable=true]');if(taskDrag&&row&&!busy){event.preventDefault();for(const el of root.querySelectorAll('.task-drag-over'))el.classList.remove('task-drag-over');row.classList.add('task-drag-over');}});
+root.addEventListener('dragend',()=>{taskDrag=null;for(const el of root.querySelectorAll('.task-drag-over'))el.classList.remove('task-drag-over');});
+root.addEventListener('drop',async event=>{
+ const row=event.target.closest('.task-row[draggable=true]');if(!taskDrag||!row||busy)return;event.preventDefault();
+ const from=taskDrag;taskDrag=null;for(const el of root.querySelectorAll('.task-drag-over'))el.classList.remove('task-drag-over');
+ if(from===row.dataset.taskRow)return;beginBusy();try{await reorderTask(from,row.dataset.taskRow);}catch(e){message(userError(e,'save',navigator.onLine),true);}finally{endBusy();}
+});
+root.addEventListener('pointerdown',event=>{
+ const row=event.target.closest('.task-row-body');if(event.pointerType!=='touch'||!row||busy||state.todoSelecting)return;
+ taskTouch={id:row.dataset.id,x:event.clientX,y:event.clientY};
+});
+root.addEventListener('pointercancel',()=>{taskTouch=null;});
+root.addEventListener('pointerup',event=>{
+ if(!taskTouch)return;const t=taskTouch;taskTouch=null;
+ const dx=event.clientX-t.x,dy=event.clientY-t.y;if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.5)return;
+ const row=[...root.querySelectorAll('.task-row')].find(el=>el.dataset.taskRow===t.id);if(!row||busy)return;
+ ignoreTaskClick=Date.now()+350;
+ if(dx>0){const check=row.querySelector('[data-todo-id]');if(check)check.click();}
+ else{state.todoDetail=t.id;draw();}
+});
+root.addEventListener('click',event=>{if(event.target.closest('.task-row-body')&&Date.now()<ignoreTaskClick){event.preventDefault();event.stopImmediatePropagation();}},true);
 window.addEventListener('hashchange', route);
 window.addEventListener('online',()=>{if(state.user){if(dirty.size){livePending=true;banners();}else refresh();}});
 window.addEventListener('offline', () => {
