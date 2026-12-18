@@ -226,7 +226,7 @@ async function refreshLegacy({background=false,settingsForce=false,forceOffline=
   if(!background&&loadedKey!==key){draw();}
   try{
     if(forceOffline||!navigator.onLine)throw connectionTimeout();
-    const rejected=queuedEdits(account.id).length?await withinConnection(flushEdits(supabase,account.id)):0;
+    const rejected=queuedEdits(account.id).length?await withinConnection(signal=>flushEdits(supabase,account.id,{signal})):0;
     const data=await withinConnection(loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'));
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
@@ -295,7 +295,7 @@ async function refresh(options={}){
    adoptLegacyEdits(account.id,state.workspaces.filter(w=>!w.ended_at).map(w=>w.id));
    purgeInaccessibleWorkspaces(account.id,state.workspaces.filter(w=>!w.ended_at&&!w.archived_at).map(w=>w.id),state.workspaces.filter(w=>w.ended_at).map(w=>w.id));
    for(const w of state.workspaces)if(w.ended_at)clearScopedDrafts(account.id,w.id);
-   if(queuedEdits(account.id).length){try{await withinConnection(flushEdits(supabase,account.id));if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await withinConnection(loadPersonal(supabase));rememberPersonal(account.id,state.personal);}catch(error){if(!connectionFailure(error))throw error;state.offline=true;state.connectionSlow=true;state.personal=cachedPersonal(account.id)??state.personal;}}
+   if(queuedEdits(account.id).length){try{await withinConnection(signal=>flushEdits(supabase,account.id,{signal}));if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await withinConnection(loadPersonal(supabase));rememberPersonal(account.id,state.personal);}catch(error){if(!connectionFailure(error))throw error;state.offline=true;state.connectionSlow=true;state.personal=cachedPersonal(account.id)??state.personal;}}
   }else{
    state.offline=true;state.connectionSlow=navigator.onLine;
    state.personal=cachedPersonal(account.id);
@@ -728,7 +728,7 @@ root.addEventListener('click', async event => {
       const item=state.data.todos.find(t=>t.id===id);if(!item)return;
       if(state.todoDetail&&['todo-tomorrow','todo-trash'].includes(action)&&!await closeTaskModal('detail'))return;
       const patch=action==='todo-tomorrow'?tomorrowFields(item):action==='todo-star'?{priority:item.priority==='high'?'normal':'high'}:{deleted_at:action==='todo-trash'?new Date().toISOString():null};
-      const old=Object.fromEntries(Object.keys(patch).map(k=>[k,item[k]??null]));
+      const old=Object.fromEntries(Object.keys(patch).map(k=>[k,item[k]??(k==='priority'?'normal':null)]));
       const notice=action==='todo-tomorrow'?'Moved to tomorrow.':action==='todo-star'?'Importance updated.':action==='todo-trash'?'Moved to Trash.':'Task restored.';
       await applyTaskChanges([{id,values:patch}],{notice,undo:[{id,values:old}],close:action==='todo-trash'||action==='todo-restore'});
     } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
