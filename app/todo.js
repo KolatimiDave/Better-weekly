@@ -42,7 +42,7 @@ export function quickTask(text,today=taskToday(),now=new Date()){
   const hours=Number(time[1]),period=time[3]?.toLowerCase();
   if((period&&(hours<1||hours>12))||(!period&&hours>23))return none;
   due_time=String(period?hours%12+(period==='pm'?12:0):hours).padStart(2,'0')+':'+(time[2]??'00');
-  body=(title.slice(0,time.index)+title.slice(time.index+time[0].length)).trim();
+  body=[title.slice(0,time.index).trim(),title.slice(time.index+time[0].length).trim()].filter(Boolean).join(' ');
  }
  const date=body.match(/\s+(today|tomorrow|\d{4}-\d{2}-\d{2})$/i);
  if(date){
