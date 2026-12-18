@@ -6,7 +6,7 @@ import chromium from '@sparticuz/chromium';
 import {createServer} from 'vite';
 const api='https://accountability-fixture.supabase.co';
 const users=new Map(['alex','sam','jordan'].map(name=>[name+'@example.test',{id:randomUUID(),display_name:name[0].toUpperCase()+name.slice(1)}]));
-const spaces=new Map(),goals=[],todos=[],invites=[],notes=[],preferences=new Map();
+const spaces=new Map(),goals=[],todos=[],invites=[],notes=[],preferences=new Map(),personalLists=new Map(),taskReceipts=new Set();
 // Make the asynchronous directory and snapshot requests predictably slower
 // than a user's navigation. The editor must not appear until data is ready.
 const latency=()=>new Promise(resolve=>setTimeout(resolve,350));
@@ -83,7 +83,26 @@ async function fixture(route){
   if(!w?.members.includes(id)||w.members.length!==2)return send({code:'42501'},403);
   notes.push({workspace_id:w.id,sender_id:id,recipient_id:w.members.find(m=>m!==id),body:input.payload.note});return send(true);
  }
- if(url.pathname==='/rest/v1/rpc/personal_snapshot')return send({profile:{user_id:id,display_name:user.display_name},todos:todos.filter(t=>t.owner_id===id),revision:0});
+ if(url.pathname==='/rest/v1/rpc/personal_snapshot')return send({profile:{user_id:id,display_name:user.display_name},todos:todos.filter(t=>t.owner_id===id),todo_lists:[...(personalLists.get(id)??[])],revision:0});
+ if(url.pathname==='/rest/v1/rpc/sync_workspace_edit'){
+  const m=input.mutation,key=id+':'+m.id;if(taskReceipts.has(key))return send(true);
+  if(!m.action.startsWith('todo-'))return send({code:'23514'},400);
+  let row=todos.find(t=>t.id===m.target&&t.owner_id===id);
+  if(!row&&m.action==='todo-add'){row={id:m.target,owner_id:id,created_at:m.editedAt,completed_at:null,priority:'normal',steps:[],repeat_rule:'none'};todos.push(row);}
+  if(!row)return send({code:'23514'},400);
+  Object.assign(row,m.values);
+  if(row.list_name){if(!personalLists.has(id))personalLists.set(id,new Set());personalLists.get(id).add(row.list_name);}
+  taskReceipts.add(key);return send(true);
+ }
+ if(url.pathname==='/rest/v1/rpc/manage_personal_todo_list'){
+  const {p_action,p_old,p_name}=input;if(!personalLists.has(id))personalLists.set(id,new Set());const lists=personalLists.get(id);
+  if(p_action==='create'){if(lists.has(p_name))return send({code:'23505'},409);lists.add(p_name);}
+  else if(!lists.has(p_old))return send({code:'23514'},400);
+  else if(p_action==='rename'){lists.delete(p_old);lists.add(p_name);for(const t of todos.filter(t=>t.owner_id===id&&t.list_name===p_old))t.list_name=p_name;}
+  else if(p_action==='delete'){lists.delete(p_old);for(const t of todos.filter(t=>t.owner_id===id&&t.list_name===p_old))t.list_name=null;}
+  return send(true);
+ }
+ if(url.pathname==='/rest/v1/daily_todos'&&req.method()==='DELETE'){const index=todos.findIndex(t=>t.owner_id===id&&t.id===url.searchParams.get('id')?.slice(3));if(index<0)return send({code:'42501'},403);const [row]=todos.splice(index,1);return send({id:row.id});}
  if(url.pathname==='/rest/v1/rpc/workspace_snapshot_v2'){
   await latency();
   const w=spaces.get(input.p_workspace);if(!w?.members.includes(id))return send({code:'42501'},403);
@@ -260,7 +279,7 @@ test('Email invitations and single-use links create isolated accountability work
  await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
  await alex.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
  await alex.getByRole('heading',{name:'Daily to-do'}).waitFor();
- await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add',exact:true}).click();await alex.locator('strong').filter({hasText:/^Private personal task$/}).waitFor();
+ await alex.getByLabel('New to-do').fill('Private personal task');await alex.getByRole('button',{name:'Add task',exact:true}).click();await alex.locator('.task-row-title').filter({hasText:/^Private personal task$/}).waitFor();await alex.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
  assert.equal(todos.filter(t=>t.title==='Private personal task'&&t.owner_id===users.get('alex@example.test').id).length,1);
  const mobileNudge=sam.locator('#quick-nudge');
  await mobileNudge.locator('summary').waitFor();
@@ -572,4 +591,75 @@ test('Branded confirmation page has compact headings and full-width actions on d
    assert.deepEqual(layout,{fullWidth:true,compact:true,overflow:false,footer:true});
   }finally{await context.close();}
  }
+});
+
+async function chooseTaskView(page,view){
+ await page.getByRole('button',{name:'Task menu',exact:true}).click();
+ await page.locator('#todo-drawer button[data-action=todo-view]').filter({hasText:view}).first().click();
+ await page.locator('#todo-drawer').waitFor({state:'detached'});
+}
+test('Task manager creates empty lists, schedules tasks, edits steps, filters, reorders and supports bulk changes on mobile',async()=>{
+ const page=await open('jordan@example.test',{width:320,height:720}),owner=users.get('jordan@example.test').id;
+ await page.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
+ await page.getByRole('heading',{name:'Daily to-do'}).waitFor();
+ await page.getByRole('button',{name:'Task menu',exact:true}).click();
+ const drawer=page.getByRole('dialog',{name:'Your tasks'});
+ await drawer.getByRole('button',{name:'New list'}).click();await drawer.getByLabel('List name',{exact:true}).fill('Errands');
+ await drawer.getByRole('button',{name:'Create list',exact:true}).click();
+ await page.getByRole('heading',{name:'Errands',exact:true}).waitFor();assert.equal(personalLists.get(owner).has('Errands'),true);
+ await page.getByLabel('New to-do').fill('Book appointment tomorrow at 4pm');await page.getByRole('button',{name:'Add task'}).click();
+ await page.locator('.task-row-body').filter({hasText:'Book appointment'}).click();
+ const sheet=page.getByRole('dialog',{name:'Task details'});
+ assert.equal(await sheet.getByLabel('Time (WAT)').inputValue(),'16:00');
+ assert.equal(await sheet.getByLabel('List',{exact:true}).inputValue(),'Errands');
+ await sheet.getByLabel('Priority',{exact:true}).selectOption('high');
+ await sheet.getByLabel('Notes',{exact:true}).fill('Call the office before leaving.');
+ await sheet.getByRole('button',{name:'Add step'}).click();await sheet.getByLabel('Step 1',{exact:true}).fill('Choose a date');
+ await sheet.getByRole('button',{name:'Add step'}).click();await sheet.getByLabel('Step 2',{exact:true}).fill('Confirm the booking');
+ await sheet.getByLabel('Step 1 completed',{exact:true}).check();
+ await sheet.getByLabel('Repeat',{exact:true}).selectOption('custom');await sheet.getByLabel('Mon',{exact:true}).check();await sheet.getByLabel('Fri',{exact:true}).check();
+ await sheet.getByLabel('Sync to connected Google Calendar').check();
+ await sheet.getByRole('button',{name:'Save task',exact:true}).click();
+ await sheet.waitFor({state:'detached'});await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+ let task=todos.find(t=>t.owner_id===owner&&t.title==='Book appointment');
+ assert.equal(task.priority,'high');assert.deepEqual(task.repeat_days,[1,5]);assert.deepEqual(task.steps,[{title:'Choose a date',done:true},{title:'Confirm the booking',done:false}]);assert.equal(task.calendar_sync,true);
+ await chooseTaskView(page,'Important');await page.locator('.task-row-body').filter({hasText:'Book appointment'}).waitFor();
+ await page.getByRole('button',{name:'Search and sort'}).click();await page.getByLabel('Search tasks').fill('office before');
+ assert.equal(await page.locator('.task-row').count(),1);await page.getByLabel('Search tasks').clear();
+ await chooseTaskView(page,'Errands');
+ await page.getByLabel('New to-do').fill('Pick up parcel');await page.getByRole('button',{name:'Add task'}).click();
+ await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+ await page.getByLabel('Sort tasks').selectOption('manual');const first=page.locator('.task-row').first();
+ await first.getByRole('button',{name:'Move down'}).click();await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+ assert.equal(await page.locator('.task-row-title').last().textContent(),'Pick up parcel');
+ await page.getByRole('button',{name:'Select tasks'}).click();await page.getByRole('button',{name:'Select all'}).click();
+ await page.locator('.task-bulk').getByRole('button',{name:'Tomorrow',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+ assert.equal(todos.filter(t=>t.owner_id===owner&&t.list_name==='Errands'&&t.due_date).length,2);
+ await page.getByRole('button',{name:'Task menu',exact:true}).click();await drawer.getByRole('button',{name:'Rename list',exact:true}).click();
+ await drawer.getByLabel('New list name').fill('Appointments');await drawer.getByRole('button',{name:'Rename list',exact:true}).click();
+ await page.getByRole('heading',{name:'Appointments',exact:true}).waitFor();
+ assert.equal(personalLists.get(owner).has('Errands'),false);assert.equal(todos.filter(t=>t.owner_id===owner&&t.list_name==='Appointments').length,2);
+ await page.getByRole('button',{name:'Task menu',exact:true}).click();await drawer.getByRole('button',{name:'Delete list',exact:true}).click();
+ await page.getByRole('dialog',{name:'Delete this list?'}).getByRole('button',{name:'Delete list',exact:true}).click();
+ await page.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
+ assert.equal(todos.filter(t=>t.owner_id===owner&&t.list_name==='Appointments').length,0);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.close();
+});
+test('Weak network stops account loading in about five seconds and opens the owner’s offline copy, then retries safely',async()=>{
+ const page=await open('alex@example.test',{width:390,height:820}),owner=users.get('alex@example.test').id;
+ const delayed='**/rest/v1/rpc/personal_snapshot';
+ await page.route(delayed,async route=>{await new Promise(resolve=>setTimeout(resolve,8000));try{await route.fallback();}catch{}});
+ const start=Date.now();await page.reload({waitUntil:'commit'});
+ await page.getByText('Connection is weak',{exact:true}).waitFor({timeout:9000});
+ assert.ok(Date.now()-start<9000,'Offline fallback exceeded the deadline tolerance');
+ await page.getByRole('heading',{name:'Your accountability'}).waitFor();
+ await page.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
+ await page.getByLabel('New to-do').fill('Weak connection offline task');await page.getByRole('button',{name:'Add task'}).click();
+ await page.locator('.task-row-title').filter({hasText:'Weak connection offline task'}).waitFor();
+ assert.equal(todos.filter(t=>t.owner_id===owner&&t.title==='Weak connection offline task').length,0);
+ await page.unroute(delayed);await page.getByRole('button',{name:'Retry',exact:true}).click();
+ await page.getByText('Connection is weak',{exact:true}).waitFor({state:'hidden'});
+ assert.equal(todos.filter(t=>t.owner_id===owner&&t.title==='Weak connection offline task').length,1);
+ await page.close();
 });
