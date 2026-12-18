@@ -1,7 +1,7 @@
 import { failedEdits, queuedEdits } from './offline.js';
 import { channelNames, currentPush, preferencesFor, defaultReminderChannels } from './reminders.js';
 import { navigation } from './navigation.js';
-import { completedTodos, sortOptions, todoSort } from './todo.js';
+import { completedTodos, sortOptions, todoSort, taskToday, taskCounts, taskLists, visibleTasks, taskSortOptions, priorityLabels, repeatLabels } from './todo.js';
 import { readCheckinForm } from './checkin-draft.js';
 import { moveDays, moveWeek, proposerPosition, quarterStart, summarize, weekLabel, lagosWeek, weeklyAgenda, weekFocus, habitDayStatus } from './week.js';
 
@@ -251,23 +251,38 @@ const completedDate = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric',
 });
 
-function todoItem(item) {
+
+function todoItem(item,lists=[]) {
   const complete = Boolean(item.completed_at);
   const title = escape(item.title);
   const hiddenId = '<input type="hidden" name="id" value="' + escape(item.id) + '">';
+  const select=(name,options,value)=>'<select name="'+name+'">'+Object.entries(options).map(([id,label])=>option(id,label,id===value)).join('')+'</select>';
+  const steps=Array.isArray(item.steps)?item.steps:[];
+  const stepChecks=steps.length?'<div class="todo-step-checks">'+steps.map((s,i)=>'<label class="checkbox"><input type="checkbox" name="step_done_'+i+'"'+(s.done?' checked':'')+'>'+escape(s.title)+'</label>').join('')+'</div>':'';
+  const metadata=[item.due_date?(item.due_date<taskToday()&&!complete?'Overdue · ':'')+item.due_date+(item.due_time?' · '+item.due_time.slice(0,5):''):'',item.list_name,item.priority&&item.priority!=='normal'?priorityLabels[item.priority]+' priority':'',steps.length?steps.filter(s=>s.done).length+'/'+steps.length+' steps':'',item.repeat_rule&&item.repeat_rule!=='none'?repeatLabels[item.repeat_rule]:''].filter(Boolean);
   const editor = '<details class="todo-editor"><summary>Edit<span class="sr-only"> ' + title + '</span></summary>' +
-    form('todo-edit', hiddenId + field('Title', '<input name="title" value="' + title + '" maxlength="160" required>'),
-      'Save title') + '<details class="todo-remove"><summary>Remove to-do</summary>' +
+    form('todo-edit', hiddenId + field('Title', '<input name="title" value="' + title + '" maxlength="160" required>') +
+      '<div class="todo-fields">'+field('Due date','<input type="date" name="due_date" value="'+escape(item.due_date)+'">')+
+      field('Time','<input type="time" name="due_time" value="'+escape(item.due_time?.slice(0,5))+'">')+
+      field('Priority',select('priority',priorityLabels,item.priority??'normal'))+
+      field('Repeat',select('repeat_rule',repeatLabels,item.repeat_rule??'none'))+'</div>'+
+      field('List','<input name="list_name" list="todo-lists" maxlength="60" placeholder="Type or choose a list" value="'+escape(item.list_name)+'">')+
+      '<label class="checkbox"><input type="checkbox" name="my_day"'+(item.my_day===taskToday()?' checked':'')+'>Add to My Day</label>'+
+      field('Notes','<textarea name="notes" maxlength="4000" placeholder="Add details…">'+escape(item.notes)+'</textarea>')+
+      field('Steps (one per line)','<textarea name="steps" maxlength="8100" placeholder="Add a step…">'+escape(steps.map(s=>s.title).join('\n'))+'</textarea>')+stepChecks,
+      'Save title') + '<div class="todo-detail-actions">'+(item.due_date?button('Add to calendar','data-action="todo-calendar" data-id="'+escape(item.id)+'"','quiet'):'')+
+    (!complete?button('Move to tomorrow','data-action="todo-tomorrow" data-id="'+escape(item.id)+'"','quiet'):'')+'</div>'+
+    '<details class="todo-remove"><summary>Remove to-do</summary>' +
     form('todo-remove', hiddenId + caption('Remove this item from your list and history?'), 'Remove to-do permanently') +
     '</details></details>';
   return '<li class="todo-item"><label class="todo-check"><input type="checkbox" data-todo-id="' +
     escape(item.id) + '" aria-label="' + (complete ? 'Reopen ' : 'Complete ') + title + '"' +
     (complete ? ' checked' : '') + '></label><div class="todo-title">' +
     (complete ? '<del>' + title + '</del>' + caption('Completed ' + completedDate.format(new Date(item.completed_at))) :
-      '<strong>' + title + '</strong>') + '</div>' + editor + '</li>';
+      '<strong>' + title + '</strong>') + (metadata.length?caption(metadata.join(' · ')):'') + '</div>' + editor + '</li>';
 }
 
-const todoItems = items => '<ul class="task-list todo-list">' + items.map(todoItem).join('') + '</ul>';
+const todoItems = items => '<ul class="task-list todo-list">' + items.map(item=>todoItem(item)).join('') + '</ul>';
 
 export function todoHistory(state) {
   const entries = completedTodos(state.data.todos, state.todoSearch, todoSort(state.user.id));
@@ -275,22 +290,33 @@ export function todoHistory(state) {
   return emptyState(state.todoSearch.trim()?'No matching completed to-dos.':'No completed to-dos yet.',state.todoSearch.trim()?'Try a different search.':'Completed items will appear here automatically.');
 }
 
+export function todoOpen(state){
+ const open=visibleTasks(state.data.todos,state.todoView??'all',state.todoActiveSearch??'',state.todoActiveSort??'newest');
+ return open.length?todoItems(open):emptyState(state.todoView&&state.todoView!=='all'?'No tasks in this view.':'No open to-dos.','Add something to remember or tackle next.',button('Add a to-do','data-action="focus-todo"','quiet'));
+}
 export function todos(state) {
   if (!state.data.todos) {
     return heading('Daily to-do', 'Only visible to you') +
       panel('Couldn’t load your to-dos', button('Try again', 'data-action="refresh"'));
   }
-  const open = state.data.todos.filter(item => !item.completed_at).sort((left, right) =>
-    new Date(right.created_at) - new Date(left.created_at) || left.id.localeCompare(right.id));
+  const items=state.data.todos,counts=taskCounts(items),lists=taskLists(items),view=state.todoView??'all';
+  const smart=[['all','All tasks'],['today','My Day'],['overdue','Overdue'],['upcoming','Upcoming'],['important','Important']];
+  const tabs='<div class="todo-smart" role="group" aria-label="Task views">'+smart.map(([key,label])=>
+   '<button type="button" class="todo-smart-tile" data-action="todo-view" data-value="'+key+'" aria-pressed="'+(view===key)+'"><span>'+label+'</span><strong>'+counts[key]+'</strong></button>').join('')+'</div>';
+  const options=[['all','All lists'],...lists.map(list=>['list:'+list,list])];
+  const listControls='<div class="todo-list-picker">'+field('My lists','<select id="todo-list-filter">'+options.map(([id,label])=>option(id,label,id===view)).join('')+'</select>')+'</div>';
   const capture = form('todo-add', field('New to-do',
-    '<input name="title" id="new-todo" maxlength="160" placeholder="What do you need to do?" required>'), 'Add');
+    '<input name="title" id="new-todo" maxlength="160" placeholder="What do you need to do?" required>')+
+    '<p class="caption">Tip: “Call John tomorrow at 4pm” sets a due date and time.</p>', 'Add');
   const sort = todoSort(state.user.id);
   const controls = '<div class="todo-controls">' +
     field('Search history', '<input id="todo-search" type="search" value="' + escape(state.todoSearch) + '">') +
     field('Sort history', '<select id="todo-sort">' + Object.entries(sortOptions)
       .map(([id, label]) => option(id, label, id === sort)).join('') + '</select>') + '</div>';
-  return heading('Daily to-do', 'Only visible to you') + '<div class="split">' +
-    panel('Open', capture + (open.length ? todoItems(open) : emptyState('No open to-dos.','Add something to remember or tackle next.',button('Add a to-do','data-action="focus-todo"','quiet')))) +
+  const activeControls='<div class="todo-controls">'+field('Search active tasks','<input id="todo-active-search" type="search" value="'+escape(state.todoActiveSearch)+'">')+
+    field('Sort tasks','<select id="todo-active-sort">'+Object.entries(taskSortOptions).map(([id,label])=>option(id,label,id===(state.todoActiveSort??'newest'))).join('')+'</select>')+'</div>';
+  return heading('Daily to-do', 'Only visible to you') +tabs+listControls+'<datalist id="todo-lists">'+lists.map(l=>'<option value="'+escape(l)+'"></option>').join('')+'</datalist><div class="split todo-layout">' +
+    panel('Open', capture + activeControls+'<div id="todo-open">'+todoOpen(state)+'</div>') +
     panel('History', controls + '<div id="todo-history">' + todoHistory(state) + '</div>') + '</div>';
 }
 
