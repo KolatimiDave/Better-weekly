@@ -651,7 +651,7 @@ root.addEventListener('submit', async event => {
     const invalid=(field,reason)=>{field.setCustomValidity(reason);field.reportValidity();field.focus();};
     if(f.due_time.value&&!f.due_date.value){invalid(f.due_date,'Choose a due date for this time.');return;}
     if(f.repeat_rule.value!=='none'&&!f.due_date.value){invalid(f.due_date,'Choose a due date before setting a repeat schedule.');return;}
-    if(f.repeat_rule.value==='custom'&&!new FormData(form).getAll('repeat_days').length){message('Choose at least one repeat day.',true);form.querySelector('.task-day input')?.focus();return;}
+    if(f.repeat_rule.value==='custom'&&!new FormData(form).getAll('repeat_days').length){const day=form.querySelector('.task-day input');invalid(day,'Choose at least one repeat day.');return;}
     if(f.reminder_at.value&&f.reminder_at.value!==taskReminderLocal(existing?.reminder_at)&&Date.parse(f.reminder_at.value+':00+01:00')<=Date.now()){invalid(f.reminder_at,'Choose a reminder time in the future.');return;}
   }
   const fields=new FormData(form);
@@ -925,7 +925,8 @@ root.addEventListener('click', async event => {
 root.addEventListener('change', async event => {
   const target = event.target;
   if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');}
-  if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){target.form.elements.due_date.setCustomValidity('');const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
+  if(target.name==='repeat_days'&&target.closest('.task-edit-form'))for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
+  if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');target.form.elements.due_date.setCustomValidity('');const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
   if(target.dataset.todoSelect){const ids=new Set(state.todoSelected??[]);if(target.checked)ids.add(target.dataset.todoSelect);else ids.delete(target.dataset.todoSelect);state.todoSelected=[...ids];draw();return;}
   if(target.id==='todo-active-sort'){state.todoActiveSort=target.value;updateTaskRows();return;}
   if (target.id === 'todo-sort') {
