@@ -30,25 +30,40 @@ export const priorityLabels={normal:'Normal',low:'Low',medium:'Medium',high:'Hig
 export const repeatLabels={none:'Never',daily:'Daily',weekdays:'Weekdays',weekly:'Weekly',monthly:'Monthly',custom:'Selected days'};
 export const taskSortOptions={manual:'Manual order',newest:'Newest first',oldest:'Oldest first',alphabetical:'A to Z',due:'Due date',priority:'Priority'};
 export function taskDateOffset(date,days){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
-export function quickTask(text,today=taskToday()){
- let title=text.trim(),due_date=null,due_time=null;
- const time=title.match(/\s+at\s+(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\s*$/i);
- let body=time?title.slice(0,time.index).trim():title;
+// Explicit date/time phrases only. Unqualified times use the next occurrence in Lagos.
+export function quickTask(text,today=taskToday(),now=new Date()){
+ const original=text.trim(),none={title:original,due_date:null,due_time:null};
+ let title=original,due_date=null,due_time=null;
+ const reminder=/^remind me to\s+/i.test(title);
+ const timePattern=/\s+(?:at|by)\s+(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?(?=\s*(?:today|tomorrow|\d{4}-\d{2}-\d{2})?$)/i;
+ const time=title.match(timePattern);
+ let body=title;
+ if(time){
+  const hours=Number(time[1]),period=time[3]?.toLowerCase();
+  if((period&&(hours<1||hours>12))||(!period&&hours>23))return none;
+  due_time=String(period?hours%12+(period==='pm'?12:0):hours).padStart(2,'0')+':'+(time[2]??'00');
+  body=(title.slice(0,time.index)+title.slice(time.index+time[0].length)).trim();
+ }
  const date=body.match(/\s+(today|tomorrow|\d{4}-\d{2}-\d{2})$/i);
  if(date){
   const token=date[1].toLowerCase();
-  const parsed=token==='today'?today:token==='tomorrow'?taskDateOffset(today,1):token;
-  if(Number.isFinite(Date.parse(parsed))&&new Date(parsed+'T00:00:00Z').toISOString().slice(0,10)===parsed){
-   const name=body.slice(0,date.index).trim();
-   if(name){title=name;due_date=parsed;
-    if(time){let hours=Number(time[1]);const meridiem=time[3]?.toLowerCase();if(meridiem&&hours>=1&&hours<=12)hours=hours%12+(meridiem==='pm'?12:0);
-     else if(meridiem||hours>23)return {title:text.trim(),due_date:null,due_time:null};
-     due_time=String(hours).padStart(2,'0')+':'+(time[2]??'00');
-    }
-   }
-  }
+  due_date=token==='today'?today:token==='tomorrow'?taskDateOffset(today,1):token;
+  if(!Number.isFinite(Date.parse(due_date))||new Date(due_date+'T00:00:00Z').toISOString().slice(0,10)!==due_date)return none;
+  body=body.slice(0,date.index).trim();
+ }else if(time){
+  // Avoid guessing that "by 8" is a clock time rather than an amount.
+  if(!time[2]&&!time[3])return none;
+  due_date=Date.parse(today+'T'+due_time+':00+01:00')>+now?today:taskDateOffset(today,1);
+ }else return none;
+ if(reminder)body=body.replace(/^remind me to\s+/i,'').trim();
+ if(!body)return none;
+ title=reminder?body.charAt(0).toUpperCase()+body.slice(1):body;
+ const result={title,due_date,due_time};
+ if(reminder&&due_time){
+  const at=new Date(due_date+'T'+due_time+':00+01:00');
+  if(+at>+now)result.reminder_at=at.toISOString();
  }
- return {title,due_date,due_time};
+ return result;
 }
 export function taskCounts(items,today=taskToday()){
  const open=items.filter(t=>!t.completed_at&&!t.deleted_at);
@@ -74,7 +89,8 @@ export function taskLists(items,lists=[]){return [...new Set([...lists,...items.
 export function taskFields(fields,existing={}){
  const get=k=>String(fields.get(k)??'').trim();
  const due_date=get('due_date')||null;
- const due_time=due_date?get('due_time')||null:null;
+ const due_time=get('due_time')||null;
+ if(due_time&&!due_date)throw new Error('Choose a due date for the task time.');
  const priority=get('priority')||'normal';
  const repeat_rule=get('repeat_rule')||'none';
  if(!Object.hasOwn(priorityLabels,priority)||!Object.hasOwn(repeatLabels,repeat_rule)||(!due_date&&repeat_rule!=='none'))throw new Error('Choose a due date before setting a repeat schedule.');
