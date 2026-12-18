@@ -1,3 +1,4 @@
+import {connectionTimeout} from './connection.js';
 const prefix = 'better-weekly-offline:';
 export const activeOfflineKey = prefix + 'active';
 
@@ -84,10 +85,13 @@ export function queueEdit(user,action,target,values,workspace=null) {
   return edit;
 }
 
-export async function flushEdits(client,user) {
+export async function flushEdits(client,user,{signal}={}) {
   let rejected = 0;
   for (const edit of queuedEdits(user)) {
-    const { data, error } = await client.rpc('sync_workspace_edit',{mutation:edit});
+    if(signal?.aborted)throw connectionTimeout();
+    let request=client.rpc('sync_workspace_edit',{mutation:edit});if(signal&&typeof request.abortSignal==='function')request=request.abortSignal(signal);
+    const { data, error } = await request;
+    if(signal?.aborted)throw connectionTimeout();
     if (error && !['23503','23514','22007','22P02','42501'].includes(error.code)) throw error;
     if (!data) {
       write('failed:' + user + ':' + edit.id,{...edit,recoveryReason:({'23503':'The original linked record no longer exists.','23514':'This edit conflicts with the current record or a workspace rule.','22007':'The recorded date is no longer valid.','22P02':'The saved value is invalid.','42501':'You no longer have permission to change this record.'})[error?.code]??'The server did not accept the edit. Copy the text before reapplying it.'});
