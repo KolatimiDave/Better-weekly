@@ -83,7 +83,7 @@ export function reconcile(remote,wanted,ownerId,now=new Date()){
 // One connection per account, with stable workspace-specific event identities.
 // Keep the original workspace's keys so existing Google events are updated,
 // not recreated. Every other workspace uses its own prefix.
-export function desiredAccountEvents({ownerId,workspaces=[],anchorWorkspaceId,eventTypes=types,reminderMinutes=10,now=new Date()}){
+export function desiredAccountEvents({ownerId,workspaces=[],anchorWorkspaceId,eventTypes=types,reminderMinutes=10,now=new Date(),tasks=[]}){
  const wanted=new Map(),seen=new Set();
  for(const workspace of workspaces){
   const id=workspace.id;
@@ -99,6 +99,22 @@ export function desiredAccountEvents({ownerId,workspaces=[],anchorWorkspaceId,ev
    if(wanted.has(key))throw Error('Duplicate calendar event identity');
    wanted.set(key,scoped);
   }
+ }
+ // Personal tasks are explicitly opted in per task. They never inherit a
+ // relationship label or another account's calendar preferences.
+ const {today,until}=bounds(now);
+ for(const task of tasks){
+  if(!task.calendar_sync||task.completed_at||task.deleted_at||!task.due_date||task.due_date<today||task.due_date>until||!/^[0-9a-f-]{36}$/i.test(task.id))continue;
+  const key='task:'+task.id;
+  const event={summary:'Better Weekly · Task · '+String(task.title).slice(0,160),description:'Manage this private task in Better Weekly: '+app+'/#personal',
+    reminders:{useDefault:false,overrides:reminderMinutes===0?[]:[{method:'popup',minutes:reminderMinutes}]},
+    extendedProperties:{private:{bwManaged:'1',bwKey:key,bwOwner:ownerId}}};
+  if(task.due_time){
+   const start=new Date(task.due_date+'T'+time(task.due_time)+':00+01:00');
+   if(!Number.isFinite(+start))continue;
+   event.start={dateTime:start.toISOString(),timeZone:tz};event.end={dateTime:new Date(+start+15*60000).toISOString(),timeZone:tz};
+  }else{event.start={date:task.due_date};event.end={date:day(task.due_date,1)};}
+  wanted.set(key,event);
  }
  return wanted;
 }
