@@ -109,7 +109,7 @@ export async function commitGoalDecision(client, values) {
 export async function loadPersonal(client){return requireData(await client.rpc('personal_snapshot'));}
 export async function accountabilityAction(client,action,payload={}){
  const {data,error}=await client.functions.invoke('accountability',{body:{...payload,action}});
- if(error){const result=await error.context?.json?.().catch(()=>null);throw Object.assign(new Error('Accountability request failed'),{code:result?.error??'service_unavailable',status:error.context?.status});}
+ if(error){const result=await error.context?.json?.().catch(()=>null);throw Object.assign(new Error('Accountability request failed'),{code:error.name==='FunctionsFetchError'?'NETWORK_ERROR':result?.error??'service_unavailable',status:error.context?.status});}
  if(data?.error)throw Object.assign(new Error('Accountability request failed'),{code:data.error});
  return data;
 }
