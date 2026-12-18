@@ -1,4 +1,5 @@
 import {requestInstall} from './install.js';
+import {withinConnection,connectionFailure,connectionTimeout} from './connection.js';
 import {userError,friendlyError} from './user-errors.js';
 import {createOnboarding,GUIDE_VERSION} from './onboarding.js';
 import {captureDirty,restoreDirty,captureFocus,restoreFocus,enhanceFields,setBusy,offlineControls} from './ui-continuity.js';
@@ -74,12 +75,12 @@ async function checkCalendarStatus(){
  statusPanel('.settings-calendar');scheduleCalendarCheck();
 }
 function scheduleCalendarCheck(){clearTimeout(calendarPoll);if(state.calendarQueued&&page()==='settings'&&!offline())calendarPoll=setTimeout(()=>{if(busy)scheduleCalendarCheck();else checkCalendarStatus().catch(()=>scheduleCalendarCheck());},5000);}
-window.addEventListener('focus',refreshPermission);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshPermission();});
+window.addEventListener('focus',refreshPermission);window.addEventListener('focus',()=>{if(state.connectionSlow&&state.user&&navigator.onLine&&canAutoRefresh())refresh();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshPermission();});
 let recoveryOwner=null;
 let applyUpdate=()=>{};
 const contextKey=()=>[state.user?.id,state.workspaceId,state.week,page()==='priority'?routeContext():'',['quarter','wrapped'].includes(page())?(state.reviewPeriod??quarterStart(state.week)):''].join('|');
 function canAutoRefresh(){return !busy&&!loading&&!callbackInProgress&&!dirty.size&&!root.querySelector('.profile[open],.workspace-picker[open]')&&!document.querySelector('dialog[open]')&&!document.activeElement?.matches('input,textarea,select');}
-function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(MULTI&&state.user&&!state.workspaceId&&offline()?'<p class="connection-state" role="status">Offline · previously loaded account data</p>':'')+(MULTI&&state.user&&!state.accountError&&page()!=='invitations'&&page()!=='reset'?invitationBanner(state):'')+(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
+function banners(){const host=root.querySelector('#live-banners');if(!host)return;host.innerHTML=(state.connectionSlow&&state.user&&offline()?'<div class="connection-prompt" role="status"><div><strong>Connection is weak</strong><p>Offline mode · Check your internet connection and try again.</p></div><button class="btn quiet" data-action="refresh">Retry</button></div>':'')+(MULTI&&state.user&&!state.workspaceId&&offline()&&!state.connectionSlow?'<p class="connection-state" role="status">Offline · previously loaded account data</p>':'')+(MULTI&&state.user&&!state.accountError&&page()!=='invitations'&&page()!=='reset'?invitationBanner(state):'')+(livePending?'<p class="live-note" role="status">New updates received. Finish your current edits to see them.</p>':'')+(updatePending?'<p class="live-note" role="status">An app update is ready. It will install after you finish editing and sync your changes.</p>':'');}
 function scheduleLive(){clearTimeout(liveTimer);if(!state.user||!livePending)return;liveTimer=setTimeout(async()=>{if(!canAutoRefresh()||!navigator.onLine){banners();return;}await refresh({background:true});},250);}
 function connectLive(){
  const owner=state.user?.id??null,workspace=MULTI?state.workspaceId:null,key=owner+(workspace?':'+workspace:'');
@@ -175,7 +176,7 @@ function draw() {
     root.innerHTML=accountShell(state,'<section class="panel account-error"><h1>Couldn’t load your account</h1><p class="caption">Your account data is unavailable right now. Try again, or sign out and sign back in.</p><div class="actions"><button class="btn" data-action="refresh">Try again</button><button class="btn text" data-action="signout">Sign out</button></div></section>');
   } else if(MULTI&&!state.workspaceId){
     const current=page();
-    root.innerHTML=accountShell(state,loading&&!state.personal?'<p role="status">Loading your account…</p>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):current==='create-workspace'?workspaceFlow(state):current==='invitations'?invitationsView(state):accountHome(state));
+    root.innerHTML=accountShell(state,loading&&!state.personal?'<section class="panel connection-loading" role="status"><h1>Connecting…</h1><p>Check your internet connection. If it takes longer than five seconds, we’ll open your saved data offline.</p></section>':current==='personal'&&state.personal?todos({...state,data:state.personal}):current==='profile'?profileView({...state,allowEmailChange:PUBLIC_SIGNUP}):current==='create-workspace'?workspaceFlow(state):current==='invitations'?invitationsView(state):accountHome(state));
   } else if(MULTI&&parseRoute(location.hash).workspace!==state.workspaceId){
     root.innerHTML=accountShell(state,'<p role="status">Opening workspace…</p>');
   } else if (loading && (!state.data || loadedKey!==contextKey())) {
@@ -212,22 +213,22 @@ function routeContext() {
   return screen === 'priority' && /^[0-9a-f-]{36}$/i.test(reference ?? '') ? reference : undefined;
 }
 
-async function refreshLegacy({background=false,settingsForce=false}={}) {
+async function refreshLegacy({background=false,settingsForce=false,forceOffline=false}={}) {
   refreshProblem=false;
   const priorityId=routeContext(), key=contextKey(), version=++requestVersion;
   connectLive();
-  if(!state.user){loading=false;loadedKey=null;state.data=null;if(version===requestVersion)draw();return;}
+  if(!state.user){state.connectionSlow=false;state.offline=false;loading=false;loadedKey=null;state.data=null;if(version===requestVersion)draw();return;}
   const account=state.user,week=state.week,screen=page(),period=['quarter','wrapped'].includes(screen)?(state.reviewPeriod??quarterStart(week)):undefined;
   loading=true;
   if(!background&&loadedKey!==key){draw();}
   try{
-    if(!navigator.onLine)throw new Error('Offline');
-    const rejected=queuedEdits(account.id).length?await flushEdits(supabase,account.id):0;
-    const data=await loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped');
+    if(forceOffline||!navigator.onLine)throw connectionTimeout();
+    const rejected=queuedEdits(account.id).length?await withinConnection(flushEdits(supabase,account.id)):0;
+    const data=await withinConnection(loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'));
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){livePending=true;return;}
-    state.offline=false;state.data=data;lastSyncAt=Date.now();state.lastSyncAt=lastSyncAt;try{localStorage.setItem('bw-last-sync:'+account.id,String(lastSyncAt));}catch{}
+    state.offline=false;state.connectionSlow=false;state.data=data;lastSyncAt=Date.now();state.lastSyncAt=lastSyncAt;try{localStorage.setItem('bw-last-sync:'+account.id,String(lastSyncAt));}catch{}
     if(['settings','checkins'].includes(screen)&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
       const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status',MULTI?{workspaceId:state.workspaceId}:{}).catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),MULTI?Promise.resolve(null):supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
       if(version!==requestVersion||state.user?.id!==account.id)return;
@@ -249,13 +250,14 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
       if(authStorageKey)localStorage.removeItem(authStorageKey);
       draw();message('Your session ended. Sign in again to reopen your workspace.',true);return;
     }
-    if(background){livePending=true;return;}
+    if(background&&!connectionFailure(error)){livePending=true;return;}
+    const slow=connectionFailure(error)||!navigator.onLine;
     const authorized=error.status!==403&&error.code!=='42501';
     refreshProblem=true;
-    if(navigator.onLine&&authorized&&state.data&&loadedKey===key&&renderedOwner===account.id&&renderedRoute===location.hash){message('Couldn’t refresh. Your current view and unsaved changes are still here. Try again.',true);return;}
-    state.data=authorized?cachedWorkspace(account.id,week,priorityId,MULTI?state.workspaceId:null):null;
-    if(state.data){loadedKey=key;state.offline=true;draw();return;}
-    root.innerHTML=shell(state,page(),'<section class="panel"><h1>Couldn’t load this week</h1><p>Connect to the internet to load a week you haven’t opened before.</p><button data-action="refresh" class="btn">Try again</button></section>',weekLabel);
+    if(!slow&&navigator.onLine&&authorized&&state.data&&loadedKey===key&&renderedOwner===account.id&&renderedRoute===location.hash){message('Couldn’t refresh. Your current view and unsaved changes are still here. Try again.',true);return;}
+    state.data=authorized?(cachedWorkspace(account.id,week,priorityId,MULTI?state.workspaceId:null)??(loadedKey===key?state.data:null)):null;
+    if(state.data){loadedKey=key;state.offline=true;state.connectionSlow=slow&&navigator.onLine;livePending=false;draw();return;}
+    state.offline=slow;state.connectionSlow=slow&&navigator.onLine;root.innerHTML=shell(state,page(),'<section class="panel"><h1>Couldn’t load this week</h1><p>Connect to the internet to load a week you haven’t opened before.</p><button data-action="refresh" class="btn">Try again</button></section>',weekLabel);
   }finally{
     if(version===requestVersion){loading=false;banners();applyUpdate();}
   }
@@ -264,7 +266,7 @@ async function refreshLegacy({background=false,settingsForce=false}={}) {
 function resetContext(){state.data=null;loadedKey=null;settingsAt=0;state.scope='own';state.weekScope='own';state.goalScope='own';state.reviewPeriod=null;state.routeKind=null;state.week=lagosWeek();state.invite=null;state.calendar=null;state.email=null;state.pushAvailable=false;state.pushConnected=false;state.pushTest=null;state.calendarQueued=false;calendarRequestedAt=null;clearTimeout(calendarPoll);connectLive();}
 async function refresh(options={}){
  if(!MULTI)return refreshLegacy(options);
- if(!state.user){state.accountError=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;state.invitations=[];state.outgoing=[];return refreshLegacy(options);}
+ if(!state.user){state.accountError=false;state.connectionSlow=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;state.invitations=[];state.outgoing=[];return refreshLegacy(options);}
  if(['signin','signup','recover','verify-resend'].includes(page())||!location.hash)history.replaceState(null,'',linkToken?'#invitations':'#home');
  state.accountError=false;refreshProblem=false;
  const version=++requestVersion,account=state.user,hash=location.hash;
@@ -274,11 +276,14 @@ async function refresh(options={}){
  // Directory data is private and scoped to the current authenticated account.
  if(!options.background){loading=true;if(renderedRoute!==location.hash||renderedOwner!==account.id||!state.data)draw();}
  try{
-  if(navigator.onLine){
-   const [directory,personal]=await Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]);
+  let useCache=!navigator.onLine||Boolean(options.cached&&state.offline),network=null;
+  if(!useCache){try{network=await withinConnection(Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]));}catch(error){if(!connectionFailure(error))throw error;useCache=true;}}
+  if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
+  if(!useCache){
+   const [directory,personal]=network;
    if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
    if(personal?.profile?.user_id!==account.id)throw Object.assign(new Error('Account unavailable'),{code:'42501'});
-   state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;
+   state.workspaces=directory.workspaces??[];state.personal=personal;state.offline=false;state.connectionSlow=false;
    state.invitations=directory.invitations??[];state.outgoing=directory.outgoing??[];
    if(state.inviteReceipt&&!state.outgoing.some(i=>i.id===state.inviteReceipt.inviteId&&i.status==='pending'))state.inviteReceipt=null;
    if(linkToken&&!directory.link_found){clearLink();state.linkInvalid=true;}
@@ -287,10 +292,11 @@ async function refresh(options={}){
    adoptLegacyEdits(account.id,state.workspaces.filter(w=>!w.ended_at).map(w=>w.id));
    purgeInaccessibleWorkspaces(account.id,state.workspaces.filter(w=>!w.ended_at&&!w.archived_at).map(w=>w.id),state.workspaces.filter(w=>w.ended_at).map(w=>w.id));
    for(const w of state.workspaces)if(w.ended_at)clearScopedDrafts(account.id,w.id);
-   if(queuedEdits(account.id).length){await flushEdits(supabase,account.id);if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await loadPersonal(supabase);rememberPersonal(account.id,state.personal);}
+   if(queuedEdits(account.id).length){try{await withinConnection(flushEdits(supabase,account.id));if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await withinConnection(loadPersonal(supabase));rememberPersonal(account.id,state.personal);}catch(error){if(!connectionFailure(error))throw error;state.offline=true;state.connectionSlow=true;state.personal=cachedPersonal(account.id)??state.personal;}}
   }else{
-   state.offline=true;
-   state.personal=cachedPersonal(account.id);state.invitations=[];state.outgoing=[];state.inviteReceipt=null;
+   state.offline=true;state.connectionSlow=navigator.onLine;
+   state.personal=cachedPersonal(account.id);
+   if(!state.personal){state.accountError=true;state.workspaceId=null;state.data=null;state.workspaces=[];loading=false;refreshProblem=true;draw();message('Check your internet connection and retry. No account data has been saved on this device yet.',true);return;}state.invitations=[];state.outgoing=[];state.inviteReceipt=null;
    try{state.workspaces=JSON.parse(localStorage.getItem('better-weekly-directory:'+account.id)??'[]');}catch{state.workspaces=[];}
   }
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
@@ -300,8 +306,8 @@ async function refresh(options={}){
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
   const chosen=target.workspace??null;
   if(chosen!==state.workspaceId){state.workspaceId=chosen;resetContext();}
-  if(!chosen){if(page()==='profile'&&navigator.onLine){const deletion=await accountabilityAction(supabase,'deletion',{operation:'status'});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;if(!state.offline){state.lastSyncAt=Date.now();try{localStorage.setItem('bw-last-sync:'+account.id,String(state.lastSyncAt));}catch{}}else{try{state.lastSyncAt=Number(localStorage.getItem('bw-last-sync:'+account.id))||null;}catch{}}livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
-  loading=false;return refreshLegacy(options);
+  if(!chosen){if(page()==='profile'&&!offline()){const deletion=await withinConnection(accountabilityAction(supabase,'deletion',{operation:'status'})).catch(error=>{if(connectionFailure(error))return null;throw error;});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;if(!state.offline){state.lastSyncAt=Date.now();try{localStorage.setItem('bw-last-sync:'+account.id,String(state.lastSyncAt));}catch{}}else{try{state.lastSyncAt=Number(localStorage.getItem('bw-last-sync:'+account.id))||null;}catch{}}livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
+  loading=false;return refreshLegacy({...options,forceOffline:state.offline});
  }catch(error){
   if(version!==requestVersion||state.user?.id!==account.id)return;
   loading=false;
@@ -333,7 +339,7 @@ async function route(event){
     }
     if(event?.oldURL&&renderedRoute===new URL(event.oldURL).hash)viewPositions.set(renderedOwner+':'+renderedRoute,window.scrollY);
     message('');dirty.clear();clearTimeout(emailPoll);clearTimeout(pushPoll);clearTimeout(calendarPoll);if(event?.oldURL&&parseRoute(new URL(event.oldURL).hash).page==='progress')state.lastReviewWeek=state.week;captureInviteLink();const destination=parseRoute(location.hash);const previous=event?.oldURL?parseRoute(new URL(event.oldURL).hash):null;if(destination.page!==previous?.page||destination.workspace!==previous?.workspace){state.inviteReceipt=null;}
-    await refresh();root.querySelector('main')?.focus({preventScroll:true});const back=previous?.page==='priority'&&['week','progress'].includes(destination.page)&&state.workspaceId;window.scrollTo(0,back?(viewPositions.get(state.user?.id+':'+location.hash)??viewPositions.get(state.user?.id+':'+workspaceRoute(state.workspaceId,destination.page))??0):0);focusGuideCalendar();settle();return;
+    await refresh({cached:state.offline});root.querySelector('main')?.focus({preventScroll:true});const back=previous?.page==='priority'&&['week','progress'].includes(destination.page)&&state.workspaceId;window.scrollTo(0,back?(viewPositions.get(state.user?.id+':'+location.hash)??viewPositions.get(state.user?.id+':'+workspaceRoute(state.workspaceId,destination.page))??0):0);focusGuideCalendar();settle();return;
   }
   message('');dirty.clear();
   const oldWeek=state.week;
