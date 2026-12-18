@@ -499,3 +499,17 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .guide-highlight{outline:3px solid #9774e7;outline-offset:5px;border-radius:10px}
 @media(max-width:600px){.welcome-guide{width:100%;max-width:100%;max-height:calc(100dvh - 20px);margin:auto 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}.guide-actions{gap:5px}.guide-actions>div{gap:5px}.guide-actions .btn{padding-inline:9px;font-size:.81rem}.guide-progress{margin-top:8px}.guide-track{margin-bottom:14px}.guide-mini{padding:7px 0}.guide-highlight{outline:none}}
 .guide-nudge,.guide-extra{border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-top:12px;background:var(--page)}.guide-nudge strong,.guide-extra>strong{font-size:.85rem;color:var(--deep)}.guide-nudge p,.guide-extra p{font-size:.8rem;line-height:1.45;margin:5px 0;color:var(--sub)}.guide-extra .btn{min-height:40px;margin-top:4px;font-size:.81rem}.guide-install-option{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}[data-installed] .guide-install-option{display:none}.settings-calendar{scroll-margin-top:16px}
+
+/* Personal tasks: compact smart lists and readable task details. */
+.todo-smart{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.todo-smart-tile{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:13px 14px;min-height:83px;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink);text-align:left;font:inherit}
+.todo-smart-tile span{font-size:.8rem;font-weight:700}.todo-smart-tile strong{font-size:1.65rem;line-height:1;color:var(--accent)}
+.todo-smart-tile[aria-pressed=true]{background:var(--tint);border-color:#a692d9;box-shadow:inset 0 0 0 1px #a692d9}
+.todo-list-picker{margin-bottom:16px;max-width:340px}.todo-list-picker label{display:grid;gap:5px;font-size:.82rem;font-weight:700}
+.todo-layout{align-items:start}.todo-layout .todo-title{min-width:0;overflow-wrap:anywhere}.todo-layout .todo-title .caption{line-height:1.45}
+.todo-layout .todo-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}
+.todo-layout .todo-fields label{min-width:0}.todo-layout .todo-fields input,.todo-layout .todo-fields select{min-width:0}
+.todo-detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.todo-step-checks{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:12px}
+.todo-step-checks .checkbox{font-weight:500;display:flex;gap:8px;align-items:center}
+.todo-layout .todo-controls{margin-top:16px}.todo-layout .todo-editor form{padding:12px 0}
+@media(max-width:760px){.todo-smart{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.todo-smart-tile{min-height:64px;padding:10px 12px;gap:5px}.todo-smart-tile strong{font-size:1.35rem}.todo-smart-tile:first-child{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between}.todo-list-picker{max-width:none}}
