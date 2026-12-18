@@ -316,45 +316,55 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   assert.match(await page.locator('.account-name').innerText(), /Fixture partner/);
 });
 
-test('Daily to-dos move to private history, can be sorted, found, reopened and removed', async () => {
-  const alex = await signIn('alex@example.com', mobile);
-  const sam = await signIn('sam@example.com', mobile);
-  await nav(alex, 'To-do').click();
-  for (const title of ['Zebra errands', 'Alpha notes']) {
-    await alex.getByLabel('New to-do').fill(title);
-    await alex.getByLabel('New to-do').press('Enter');
-    const task = section(alex, 'Open').getByRole('listitem').filter({ hasText: title });
-    await task.getByRole('checkbox').check();
-    await section(alex, 'History').locator('del').filter({ hasText: title }).waitFor();
-  }
-  await alex.getByLabel('Sort history').selectOption('alphabetical');
-  const history = section(alex, 'History');
-  assert.deepEqual(await history.locator('del').allTextContents(), ['Alpha notes', 'Zebra errands']);
-  await alex.getByLabel('Search history').fill('zEBRA');
-  assert.deepEqual(await history.locator('del').allTextContents(), ['Zebra errands']);
-  await alex.getByLabel('Search history').clear();
-  await nav(sam, 'To-do').click();
-  await sam.getByText('No completed to-dos yet.').waitFor();
-  assert.equal(await sam.getByText('Alpha notes').count(), 0);
-  await history.getByRole('listitem').filter({ hasText: 'Alpha notes' }).getByRole('checkbox').uncheck();
-  const reopened = section(alex, 'Open').getByRole('listitem').filter({ hasText: 'Alpha notes' });
-  await reopened.locator('summary').filter({ hasText: /^Edit/ }).click();
-  await reopened.getByLabel('Title').fill('Keep these notes');
-  await reopened.getByRole('button', { name: 'Save title' }).click();
-  const renamed = section(alex, 'Open').getByRole('listitem').filter({ hasText: 'Keep these notes' });
-  await renamed.locator('.todo-editor[open]').waitFor();
-  await renamed.getByRole('status').getByText('To-do updated.',{exact:true}).waitFor();
-  await renamed.getByText('Remove to-do', { exact: true }).click();
-  await renamed.getByRole('button',{name:'Remove to-do permanently'}).click();
-  const confirmation=alex.getByRole('dialog',{name:'Remove this to-do?'});
-  await confirmation.getByRole('button',{name:'Cancel'}).click();
-  assert.equal(await renamed.count(),1);
-  await renamed.getByRole('button',{name:'Remove to-do permanently'}).click();
-  await confirmation.getByRole('button',{name:'Remove to-do',exact:true}).click();
-  await section(alex, 'Open').getByText('No open to-dos.').waitFor();
-  await alex.reload();
-  await history.locator('del').filter({ hasText: 'Zebra errands' }).waitFor();
-  assert.equal(await alex.getByLabel('Sort history').inputValue(), 'alphabetical');
+async function taskView(page,view){
+ await page.getByRole('button',{name:'Task menu',exact:true}).click();
+ await page.locator('#todo-drawer button[data-action=todo-view][data-value="'+view+'"]').click();
+ await page.locator('#todo-drawer').waitFor({state:'detached'});
+}
+test('Personal tasks use a private, compact list with history, search, edit, trash and undo',async()=>{
+ const alex=await signIn('alex@example.com',mobile),sam=await signIn('sam@example.com',mobile);
+ await nav(alex,'To-do').click();
+ assert.equal(await alex.locator('.todo-smart').count(),0);
+ assert.ok((await alex.locator('#new-todo').boundingBox()).y<(await alex.locator('#todo-view-title').boundingBox()).y);
+ for(const title of ['Zebra errands','Alpha notes']){
+  await alex.getByLabel('New to-do').fill(title);await alex.getByLabel('New to-do').press('Enter');
+  await alex.getByRole('checkbox',{name:'Complete '+title,exact:true}).check();
+  await alex.getByRole('checkbox',{name:'Complete '+title,exact:true}).waitFor({state:'detached'});
+ }
+ await taskView(alex,'completed');
+ await alex.getByRole('button',{name:'Search and sort'}).click();
+ await alex.getByLabel('Sort history').selectOption('alphabetical');
+ assert.deepEqual(await alex.locator('#todo-open del').allTextContents(),['Alpha notes','Zebra errands']);
+ await alex.getByLabel('Search history').fill('zEBRA');
+ assert.deepEqual(await alex.locator('#todo-open del').allTextContents(),['Zebra errands']);
+ await alex.getByLabel('Search history').clear();
+ await nav(sam,'To-do').click();await taskView(sam,'completed');
+ await sam.getByText('No completed to-dos yet.').waitFor();
+ assert.equal(await sam.getByText('Alpha notes').count(),0);
+ await alex.getByRole('checkbox',{name:'Reopen Alpha notes',exact:true}).uncheck();
+ await taskView(alex,'all');
+ await alex.locator('.task-row-body').filter({hasText:'Alpha notes'}).click();
+ const sheet=alex.getByRole('dialog',{name:'Task details'});
+ await sheet.getByLabel('Task name').fill('Keep these notes');
+ await sheet.getByRole('button',{name:'Save task'}).click();
+ await alex.locator('.task-row-body').filter({hasText:'Keep these notes'}).click();
+ await sheet.getByRole('button',{name:'Move to Trash'}).click();
+ await alex.getByText('No open to-dos.').waitFor();
+ await alex.getByRole('button',{name:'Undo',exact:true}).click();
+ await alex.locator('.task-row-body').filter({hasText:'Keep these notes'}).click();
+ await sheet.getByRole('button',{name:'Move to Trash'}).click();
+ await taskView(alex,'trash');
+ await alex.locator('.task-row-body').filter({hasText:'Keep these notes'}).click();
+ await sheet.getByRole('button',{name:'Delete permanently'}).click();
+ const confirm=alex.getByRole('dialog',{name:'Delete this task permanently?'});
+ await confirm.getByRole('button',{name:'Cancel'}).click();
+ await sheet.getByRole('button',{name:'Delete permanently'}).click();
+ await confirm.getByRole('button',{name:'Delete permanently'}).click();
+ await alex.getByText('Trash is empty.').waitFor();
+ await alex.reload();await taskView(alex,'completed');
+ await alex.locator('#todo-open del').filter({hasText:'Zebra errands'}).waitFor();
+ await alex.getByRole('button',{name:'Search and sort'}).click();
+ assert.equal(await alex.getByLabel('Sort history').inputValue(),'alphabetical');
 });
 
 test('Install app is discoverable before sign-in and offers instructions when no prompt is available', async () => {
@@ -491,7 +501,7 @@ test('An offline to-do and completion survive reopen and sync exactly once', asy
   await page.getByText('Offline · 2 edits queued',{exact:true}).waitFor();
   await page.addInitScript(() => {Object.defineProperty(navigator,'onLine',{value:false,configurable:true});});
   await page.reload();
-  await section(page,'History').locator('del').filter({hasText:'Offline travel list'}).waitFor();
+  await taskView(page,'completed');await page.locator('#todo-open del').filter({hasText:'Offline travel list'}).waitFor();
   await page.evaluate(() => {
     Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
     window.dispatchEvent(new Event('online'));
@@ -500,7 +510,7 @@ test('An offline to-do and completion survive reopen and sync exactly once', asy
   assert.equal(tables.daily_todos.filter(row=>row.title==='Offline travel list' && row.completed_at).length,1);
   const otherDevice=await signIn('sam@example.com',desktop);
   await nav(otherDevice,'To-do').click();
-  await section(otherDevice,'History').locator('del').filter({hasText:'Offline travel list'}).waitFor();
+  await taskView(otherDevice,'completed');await otherDevice.locator('#todo-open del').filter({hasText:'Offline travel list'}).waitFor();
 });
 
 test('The production service worker can reopen the app shell without a network', async () => {
