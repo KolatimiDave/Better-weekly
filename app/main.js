@@ -1,5 +1,5 @@
 import {requestInstall} from './install.js';
-import {withinConnection,connectionFailure,connectionTimeout} from './connection.js';
+import {CONNECTION_WAIT_MS,withinConnection,connectionFailure,connectionTimeout} from './connection.js';
 import {userError,friendlyError} from './user-errors.js';
 import {createOnboarding,GUIDE_VERSION} from './onboarding.js';
 import {captureDirty,restoreDirty,captureFocus,restoreFocus,enhanceFields,setBusy,offlineControls} from './ui-continuity.js';
@@ -216,7 +216,8 @@ function routeContext() {
   return screen === 'priority' && /^[0-9a-f-]{36}$/i.test(reference ?? '') ? reference : undefined;
 }
 
-async function refreshLegacy({background=false,settingsForce=false,forceOffline=false}={}) {
+async function refreshLegacy({background=false,settingsForce=false,forceOffline=false,deadline=Date.now()+CONNECTION_WAIT_MS}={}) {
+  const read=work=>withinConnection(work,Math.max(1,deadline-Date.now()));
   refreshProblem=false;
   const priorityId=routeContext(), key=contextKey(), version=++requestVersion;
   connectLive();
@@ -226,14 +227,14 @@ async function refreshLegacy({background=false,settingsForce=false,forceOffline=
   if(!background&&loadedKey!==key){draw();}
   try{
     if(forceOffline||!navigator.onLine)throw connectionTimeout();
-    const rejected=queuedEdits(account.id).length?await withinConnection(signal=>flushEdits(supabase,account.id,{signal})):0;
-    const data=await withinConnection(loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'));
+    const rejected=queuedEdits(account.id).length?await read(signal=>flushEdits(supabase,account.id,{signal})):0;
+    const data=await read(loadWeek(supabase,account.id,week,priorityId,period,MULTI?state.workspaceId:null,MULTI&&screen==='wrapped'));
     if(version!==requestVersion||state.user?.id!==account.id)return;
     // An edit may have started while the background request was in flight.
     if(background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){livePending=true;return;}
     state.offline=false;state.connectionSlow=false;state.data=data;lastSyncAt=Date.now();state.lastSyncAt=lastSyncAt;try{localStorage.setItem('bw-last-sync:'+account.id,String(lastSyncAt));}catch{}
     if(['settings','checkins'].includes(screen)&&data&&(!settingsAt||settingsForce||Date.now()-settingsAt>60000)){
-      const [status,calendar,email,invite]=await Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status',MULTI?{workspaceId:state.workspaceId}:{}).catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),MULTI?Promise.resolve(null):supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)]);
+      const [status,calendar,email,invite]=await read(Promise.all([pushStatus(supabase).catch(()=>({available:false,connected:false})),calendarAction(supabase,'status',MULTI?{workspaceId:state.workspaceId}:{}).catch(()=>({ready:false,connected:false})),emailStatus(supabase).catch(()=>null),MULTI?Promise.resolve(null):supabase.rpc('partner_invite_status').then(x=>x.error?null:x.data).catch(()=>null)])).catch(()=>[{available:false,connected:false},{ready:false,connected:false},null,null]);
       if(version!==requestVersion||state.user?.id!==account.id)return;
       state.pushAvailable=status.available;state.pushConnected=status.connected;state.pushReason=status.reason;state.calendar=calendar;state.email=email;state.invite=invite;settingsAt=Date.now();
     }
@@ -268,6 +269,7 @@ async function refreshLegacy({background=false,settingsForce=false,forceOffline=
 
 function resetContext(){state.data=null;loadedKey=null;settingsAt=0;state.scope='own';state.weekScope='own';state.goalScope='own';state.reviewPeriod=null;state.routeKind=null;state.week=lagosWeek();state.invite=null;state.calendar=null;state.email=null;state.pushAvailable=false;state.pushConnected=false;state.pushTest=null;state.calendarQueued=false;calendarRequestedAt=null;clearTimeout(calendarPoll);connectLive();}
 async function refresh(options={}){
+ const deadline=Date.now()+CONNECTION_WAIT_MS,read=work=>withinConnection(work,Math.max(1,deadline-Date.now()));
  if(!MULTI)return refreshLegacy(options);
  if(!state.user){state.accountError=false;state.connectionSlow=false;recoveryOwner=null;state.workspaceId=null;state.workspaces=[];state.personal=null;state.inviteReceipt=null;state.invitations=[];state.outgoing=[];return refreshLegacy(options);}
  if(['signin','signup','recover','verify-resend'].includes(page())||!location.hash)history.replaceState(null,'',linkToken?'#invitations':'#home');
@@ -280,7 +282,7 @@ async function refresh(options={}){
  if(!options.background){loading=true;if(renderedRoute!==location.hash||renderedOwner!==account.id||!state.data)draw();}
  try{
   let useCache=!navigator.onLine||Boolean(options.cached&&state.offline),network=null;
-  if(!useCache){try{network=await withinConnection(Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]));}catch(error){if(!connectionFailure(error))throw error;useCache=true;}}
+  if(!useCache){try{network=await read(Promise.all([accountabilityAction(supabase,'list-v3',linkToken?{linkToken}:{}),loadPersonal(supabase)]));}catch(error){if(!connectionFailure(error))throw error;useCache=true;}}
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
   if(!useCache){
    const [directory,personal]=network;
@@ -295,7 +297,7 @@ async function refresh(options={}){
    adoptLegacyEdits(account.id,state.workspaces.filter(w=>!w.ended_at).map(w=>w.id));
    purgeInaccessibleWorkspaces(account.id,state.workspaces.filter(w=>!w.ended_at&&!w.archived_at).map(w=>w.id),state.workspaces.filter(w=>w.ended_at).map(w=>w.id));
    for(const w of state.workspaces)if(w.ended_at)clearScopedDrafts(account.id,w.id);
-   if(queuedEdits(account.id).length){try{await withinConnection(signal=>flushEdits(supabase,account.id,{signal}));if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await withinConnection(loadPersonal(supabase));rememberPersonal(account.id,state.personal);}catch(error){if(!connectionFailure(error))throw error;state.offline=true;state.connectionSlow=true;state.personal=cachedPersonal(account.id)??state.personal;}}
+   if(queuedEdits(account.id).length){try{await read(signal=>flushEdits(supabase,account.id,{signal}));if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;state.personal=await read(loadPersonal(supabase));rememberPersonal(account.id,state.personal);}catch(error){if(!connectionFailure(error))throw error;state.offline=true;state.connectionSlow=true;state.personal=cachedPersonal(account.id)??state.personal;}}
   }else{
    state.offline=true;state.connectionSlow=navigator.onLine;
    state.personal=cachedPersonal(account.id);
@@ -309,8 +311,8 @@ async function refresh(options={}){
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
   const chosen=target.workspace??null;
   if(chosen!==state.workspaceId){state.workspaceId=chosen;resetContext();}
-  if(!chosen){if(page()==='profile'&&!offline()){const deletion=await withinConnection(accountabilityAction(supabase,'deletion',{operation:'status'})).catch(error=>{if(connectionFailure(error))return null;throw error;});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;if(!state.offline){state.lastSyncAt=Date.now();try{localStorage.setItem('bw-last-sync:'+account.id,String(state.lastSyncAt));}catch{}}else{try{state.lastSyncAt=Number(localStorage.getItem('bw-last-sync:'+account.id))||null;}catch{}}livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
-  loading=false;return refreshLegacy({...options,forceOffline:state.offline});
+  if(!chosen){if(page()==='profile'&&!offline()){const deletion=await read(accountabilityAction(supabase,'deletion',{operation:'status'})).catch(error=>{if(connectionFailure(error))return null;throw error;});if(version!==requestVersion||state.user?.id!==account.id)return;state.deletion=deletion;}state.data=state.personal;loading=false;if(!state.offline){state.lastSyncAt=Date.now();try{localStorage.setItem('bw-last-sync:'+account.id,String(state.lastSyncAt));}catch{}}else{try{state.lastSyncAt=Number(localStorage.getItem('bw-last-sync:'+account.id))||null;}catch{}}livePending=accountRevision>Number(state.personal?.revision??accountRevision);connectLive();draw();if(target.denied)message('This workspace is unavailable.',true);return;}
+  loading=false;return refreshLegacy({...options,forceOffline:state.offline,deadline});
  }catch(error){
   if(version!==requestVersion||state.user?.id!==account.id)return;
   loading=false;
@@ -988,8 +990,16 @@ window.addEventListener('storage',event => {
 });
 if(import.meta.env.PROD)applyUpdate=manageUpdates({canReload:()=>canAutoRefresh()&&!calendarCallback&&(!state.user||!queuedEdits(state.user.id).length),onPending:value=>{updatePending=value;banners();},beforeReload:()=>{try{sessionStorage.setItem('bw-update-view',JSON.stringify({owner:state.user?.id,route:location.hash,scroll:window.scrollY,open:[...captureDisclosures(root)],focus:captureFocus(root)}));}catch{}}});
 if (supabase) {
+  let initialSessionReceived=false;
+  const initialSessionTimer=setTimeout(()=>{
+   if(initialSessionReceived||state.user)return;
+   const saved=offlineUser();let stored=null;try{stored=JSON.parse(localStorage.getItem(authStorageKey)??'null');}catch{}
+   if(saved?.id&&stored?.user?.id===saved.id){state.user=stored.user;state.offline=true;state.connectionSlow=true;refresh({cached:true});}
+   else{draw();message('Check your internet connection, then sign in or retry.',true);}
+  },CONNECTION_WAIT_MS);
   supabase.auth.onAuthStateChange((event, session) => {
     if (!['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT','PASSWORD_RECOVERY'].includes(event)) return;
+    initialSessionReceived=true;clearTimeout(initialSessionTimer);
     setTimeout(() => {
       const user = session?.user ?? (event === 'INITIAL_SESSION' && !navigator.onLine ? offlineUser() : null);
       if (event !== 'INITIAL_SESSION' && event!=='PASSWORD_RECOVERY' && user?.id === state.user?.id) return;
