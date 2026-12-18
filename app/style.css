@@ -557,3 +557,56 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .task-list.todo-clean-list .task-row{gap:2px}
  .task-reorder .task-icon{width:25px}
 }
+
+/* Task sheet: independent scroll area, permanent action bar, compact fields. */
+.task-sheet{box-sizing:border-box;min-height:0}
+.task-sheet .task-dialog-header{flex:0 0 auto;padding:10px 16px}
+.task-sheet-body{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 16px 18px;scroll-padding-block:12px}
+.task-sheet-footer{position:static;flex:0 0 auto;padding:10px 16px max(10px,env(safe-area-inset-bottom));margin:0;background:#fff;border-top:1px solid var(--line);gap:8px}
+.task-sheet-footer .btn{min-height:44px;min-width:0;white-space:normal}
+.task-sheet-footer .btn[type=submit]{flex:0 0 auto;min-width:116px}
+.task-sheet-footer [data-action=todo-trash]{flex:0 1 auto;padding-inline:4px}
+.task-edit-form{gap:12px;min-width:0}
+.task-edit-form label{font-size:.79rem;gap:4px}
+.task-edit-form input,.task-edit-form select,.task-edit-form textarea{font-size:16px;font-weight:450;padding:9px 10px;max-width:100%;min-width:0}
+.task-edit-form textarea.task-name-input{font-size:1rem;font-weight:600;min-height:56px;height:auto;resize:vertical;line-height:1.4}
+.task-edit-form textarea[name=notes]{min-height:68px}
+.task-edit-form .character-count{display:none}
+.task-edit-form .task-fields{gap:9px}
+.task-edit-form .task-fields label{min-width:0}
+.task-edit-form input[type=date],.task-edit-form input[type=time],.task-edit-form input[type=datetime-local]{display:block;width:100%;min-width:0;max-width:100%;font-size:16px}
+.task-edit-form input[type=checkbox]{padding:0}
+.task-detail-section{gap:8px;padding-top:12px}
+.task-detail-section h3{display:flex;align-items:center;gap:7px;font-size:.92rem;letter-spacing:-.015em}
+.task-detail-section h3 svg{color:var(--sub);width:17px;height:17px}
+.task-detail-section h3 small{color:var(--sub);font-weight:400;margin-left:auto}
+.task-detail-section>.btn{min-height:40px;margin:0}
+.task-date-shortcuts{display:flex;gap:6px;flex-wrap:wrap}
+.task-date-shortcuts .btn{min-height:36px;padding:5px 10px;font-size:.78rem}
+.task-suggestion{display:flex;align-items:center;gap:8px;justify-content:space-between;background:var(--tint);border:1px solid #ddd1f6;padding:10px;border-radius:10px}
+.task-suggestion strong{font-size:.86rem;color:var(--deep)}
+.task-suggestion p{font-size:.75rem;color:var(--sub)}
+.task-suggestion>div{min-width:0}
+.task-suggestion .btn{flex:none;min-height:36px}
+.task-capture-hint{grid-column:1/-1;margin:0 8px 4px;color:var(--deep);font-size:.78rem;overflow-wrap:anywhere}
+.task-capture-hint[hidden]{display:none}
+.task-sheet-body .task-toggle{min-height:38px;gap:9px;font-weight:500}
+.task-sheet-body .task-toggle input{width:18px;min-width:18px;max-width:18px}
+.task-sheet-body #todo-steps:empty{display:none}
+.task-sheet-body .task-step{margin:0 0 6px}
+.task-sheet-body .task-step input[type=checkbox]{width:18px;min-width:18px}
+.task-sheet-body .task-inline-actions:empty{display:none}
+.task-list.todo-clean-list .task-row .task-row-body{touch-action:pan-y}
+.task-drawer-body .task-drawer-lists .task-inline-actions{margin-top:9px}
+@media(max-width:760px){
+ .task-sheet{height:min(94dvh,800px);max-height:94dvh}
+ .task-sheet-body{padding:12px 14px 16px}
+ .task-sheet-footer{padding-inline:14px}
+}
+@media(max-width:360px){
+ .task-sheet-body{padding-inline:12px}
+ .task-edit-form .task-fields{gap:6px}
+ .task-edit-form input[type=date],.task-edit-form input[type=time]{padding-inline:6px}
+ .task-sheet-footer{padding-inline:12px}
+ .task-sheet-footer .btn[type=submit]{min-width:100px}
+}
