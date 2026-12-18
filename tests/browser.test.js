@@ -328,7 +328,7 @@ test('Personal tasks use a private, compact list with history, search, edit, tra
  assert.ok((await alex.locator('#new-todo').boundingBox()).y<(await alex.locator('#todo-view-title').boundingBox()).y);
  for(const title of ['Zebra errands','Alpha notes']){
   await alex.getByLabel('New to-do').fill(title);await alex.getByLabel('New to-do').press('Enter');
-  await alex.getByRole('checkbox',{name:'Complete '+title,exact:true}).check();
+  await alex.getByRole('checkbox',{name:'Complete '+title,exact:true}).click();
   await alex.getByRole('checkbox',{name:'Complete '+title,exact:true}).waitFor({state:'detached'});
  }
  await taskView(alex,'completed');
@@ -341,7 +341,8 @@ test('Personal tasks use a private, compact list with history, search, edit, tra
  await nav(sam,'To-do').click();await taskView(sam,'completed');
  await sam.getByText('No completed to-dos yet.').waitFor();
  assert.equal(await sam.getByText('Alpha notes').count(),0);
- await alex.getByRole('checkbox',{name:'Reopen Alpha notes',exact:true}).uncheck();
+ await alex.getByRole('checkbox',{name:'Reopen Alpha notes',exact:true}).click();
+ await alex.getByRole('checkbox',{name:'Reopen Alpha notes',exact:true}).waitFor({state:'detached'});
  await taskView(alex,'all');
  await alex.locator('.task-row-body').filter({hasText:'Alpha notes'}).click();
  const sheet=alex.getByRole('dialog',{name:'Task details'});
