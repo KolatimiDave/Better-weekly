@@ -67,7 +67,7 @@ export function projectEdits(data,edits) {
       continue;
     }
     if (edit.action === 'todo-add' && data.todos && !data.todos.some(item => item.id === edit.target)) {
-      data.todos.push({id:edit.target,title:edit.values.title,created_at:edit.editedAt,completed_at:null});
+      data.todos.push({...edit.values,id:edit.target,created_at:edit.editedAt,completed_at:null});
       continue;
     }
     const item = data.todos?.find(row => row.id === edit.target);
