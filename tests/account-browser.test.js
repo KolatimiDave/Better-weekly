@@ -664,3 +664,44 @@ test('Weak network stops account loading in about five seconds and opens the own
  assert.equal(todos.filter(t=>t.owner_id===owner&&t.title==='Weak connection offline task').length,1);
  await page.close();
 });
+
+test('Task sheet keeps its footer separate from scrollable content and recognises natural-language reminders',async()=>{
+ const owner=users.get('jordan@example.test').id;
+ const old={id:randomUUID(),owner_id:owner,title:'Remind me to call a friend by 8am',created_at:new Date().toISOString(),completed_at:null};
+ todos.push(old);
+ const page=await open('jordan@example.test',{width:320,height:640});
+ try{
+  await page.getByRole('navigation',{name:'Account navigation'}).getByRole('link',{name:'To-do',exact:true}).click();
+  await page.getByLabel('New to-do').fill('Remind me to check the invoice tomorrow at 8am');
+  await page.locator('#todo-capture-hint').filter({hasText:/Reminder:/}).waitFor();
+  await page.getByRole('button',{name:'Add task'}).click();
+  await page.locator('.task-row-body').filter({hasText:'Check the invoice'}).waitFor();
+  await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+  const saved=todos.find(t=>t.owner_id===owner&&t.title==='Check the invoice');
+  assert.equal(saved.due_time,'08:00');assert.ok(saved.reminder_at);
+  await page.locator('.task-row-body').filter({hasText:old.title}).click();
+  const sheet=page.getByRole('dialog',{name:'Task details'});
+  await sheet.getByRole('button',{name:'Apply',exact:true}).click();
+  assert.equal(await sheet.getByLabel('Task name').inputValue(),'Call a friend');
+  assert.equal(await sheet.getByLabel('Time (WAT)').inputValue(),'08:00');
+  assert.ok(await sheet.getByLabel('Remind me (WAT)').inputValue());
+  for(const viewport of [{width:320,height:640},{width:390,height:820},{width:1280,height:800}]){
+   await page.setViewportSize(viewport);
+   const geometry=await sheet.evaluate(el=>{
+    const body=el.querySelector('.task-sheet-body'),footer=el.querySelector('.task-sheet-footer'),b=body.getBoundingClientRect(),f=footer.getBoundingClientRect();
+    return {overlap:b.bottom>f.top+1,footerOutside:!el.contains(footer)||body.contains(footer),footerVisible:f.bottom<=innerHeight+1,scroll:body.scrollWidth<=body.clientWidth+1};
+   });
+   assert.deepEqual(geometry,{overlap:false,footerOutside:false,footerVisible:true,scroll:true});
+   await sheet.getByLabel('Notes',{exact:true}).scrollIntoViewIfNeeded();
+   const visible=await sheet.getByLabel('Notes',{exact:true}).evaluate(el=>{const b=el.getBoundingClientRect(),f=document.querySelector('.task-sheet-footer').getBoundingClientRect();return b.bottom<=f.top+1;});
+   assert.equal(visible,true);
+  }
+  await sheet.getByRole('button',{name:'Tomorrow',exact:true}).click();
+  await sheet.getByRole('button',{name:'At due time',exact:true}).click();
+  const due=await sheet.getByLabel('Due date').inputValue(),reminder=await sheet.getByLabel('Remind me (WAT)').inputValue();
+  assert.equal(reminder,due+'T08:00');
+  await sheet.getByRole('button',{name:'Save task',exact:true}).click();
+  await sheet.waitFor({state:'detached'});await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+  assert.equal(old.title,'Call a friend');assert.equal(old.due_date,due);assert.ok(old.reminder_at);
+ }finally{await page.close();}
+});
