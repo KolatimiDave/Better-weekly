@@ -17,7 +17,7 @@ export function saveTodoSort(userId, value) {
 export function completedTodos(items, search, sort) {
   const query = search.trim().toLocaleLowerCase();
   return items.filter(item =>
-    item.completed_at && item.title.toLocaleLowerCase().includes(query)).sort((left, right) => {
+    item.completed_at && !item.deleted_at && [item.title,item.notes,item.list_name,...(item.steps??[]).map(x=>x.title)].some(v=>String(v??'').toLocaleLowerCase().includes(query))).sort((left, right) => {
     const dateOrder = new Date(right.completed_at) - new Date(left.completed_at) || left.id.localeCompare(right.id);
     if (sort === 'oldest') return -dateOrder;
     if (sort === 'alphabetical') return left.title.localeCompare(right.title, undefined, { sensitivity: 'base' }) || dateOrder;
@@ -27,8 +27,8 @@ export function completedTodos(items, search, sort) {
 
 export const taskToday=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export const priorityLabels={normal:'Normal',low:'Low',medium:'Medium',high:'High'};
-export const repeatLabels={none:'Never',daily:'Daily',weekdays:'Weekdays',weekly:'Weekly',monthly:'Monthly'};
-export const taskSortOptions={newest:'Newest first',oldest:'Oldest first',alphabetical:'A to Z',due:'Due date',priority:'Priority'};
+export const repeatLabels={none:'Never',daily:'Daily',weekdays:'Weekdays',weekly:'Weekly',monthly:'Monthly',custom:'Selected days'};
+export const taskSortOptions={manual:'Manual order',newest:'Newest first',oldest:'Oldest first',alphabetical:'A to Z',due:'Due date',priority:'Priority'};
 export function taskDateOffset(date,days){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 export function quickTask(text,today=taskToday()){
  let title=text.trim(),due_date=null,due_time=null;
@@ -51,8 +51,8 @@ export function quickTask(text,today=taskToday()){
  return {title,due_date,due_time};
 }
 export function taskCounts(items,today=taskToday()){
- const open=items.filter(t=>!t.completed_at);
- return {all:open.length,today:open.filter(t=>t.my_day===today||t.due_date===today).length,overdue:open.filter(t=>t.due_date&&t.due_date<today).length,upcoming:open.filter(t=>t.due_date&&t.due_date>today).length,important:open.filter(t=>t.priority==='high').length,completed:items.length-open.length};
+ const open=items.filter(t=>!t.completed_at&&!t.deleted_at&&!t.deleted_at);
+ return {all:open.length,today:open.filter(t=>t.my_day===today||t.due_date===today).length,overdue:open.filter(t=>t.due_date&&t.due_date<today).length,upcoming:open.filter(t=>t.due_date&&t.due_date>today).length,important:open.filter(t=>t.priority==='high').length,completed:items.filter(t=>t.completed_at&&!t.deleted_at).length,trash:items.filter(t=>t.deleted_at).length};
 }
 export function visibleTasks(items,view='all',query='',sort='newest',today=taskToday()){
  const term=query.trim().toLocaleLowerCase(),rank={high:3,medium:2,normal:1,low:0};
@@ -62,6 +62,7 @@ export function visibleTasks(items,view='all',query='',sort='newest',today=taskT
  (view==='important'&&t.priority==='high')||(view.startsWith('list:')&&t.list_name===view.slice(5))
  )).sort((a,b)=>{
  const fallback=new Date(b.created_at)-new Date(a.created_at)||String(a.id).localeCompare(String(b.id));
+ if(sort==='manual')return (a.sort_order??2147483647)-(b.sort_order??2147483647)||fallback;
  if(sort==='oldest')return -fallback;
  if(sort==='alphabetical')return a.title.localeCompare(b.title,undefined,{sensitivity:'base'})||fallback;
  if(sort==='due')return String(a.due_date??'9999-12-31').localeCompare(String(b.due_date??'9999-12-31'))||String(a.due_time??'23:59').localeCompare(String(b.due_time??'23:59'))||fallback;
@@ -69,7 +70,7 @@ export function visibleTasks(items,view='all',query='',sort='newest',today=taskT
  return fallback;
  });
 }
-export function taskLists(items){return [...new Set(items.map(t=>t.list_name).filter(Boolean))].sort((a,b)=>a.localeCompare(b));}
+export function taskLists(items,lists=[]){return [...new Set([...lists,...items.map(t=>t.list_name).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));}
 export function taskFields(fields,existing={}){
  const get=k=>String(fields.get(k)??'').trim();
  const due_date=get('due_date')||null;
@@ -77,12 +78,16 @@ export function taskFields(fields,existing={}){
  const priority=get('priority')||'normal';
  const repeat_rule=get('repeat_rule')||'none';
  if(!Object.hasOwn(priorityLabels,priority)||!Object.hasOwn(repeatLabels,repeat_rule)||(!due_date&&repeat_rule!=='none'))throw new Error('Choose a due date before setting a repeat schedule.');
+ const repeat_days=repeat_rule==='custom'?fields.getAll('repeat_days').map(Number):[];
+ if(repeat_rule==='custom'&&!repeat_days.length)throw new Error('Choose at least one repeat day.');
  const previous=Array.isArray(existing.steps)?existing.steps:[];
  // One line per step; preserve checked state by matching the prior step's title.
  const lines=get('steps').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(lines.length>50||lines.some(x=>x.length>160))throw new Error('Use up to 50 steps, each at most 160 characters.');
  const steps=lines.map((title,index)=>({title,done:previous[index]?.title===title?Boolean(fields.get('step_done_'+index)):Boolean(previous.find(x=>x.title===title)?.done)}));
- return {title:get('title'),due_date,due_time,priority,repeat_rule,list_name:get('list_name')||null,notes:get('notes'),steps,my_day:fields.get('my_day')?taskToday():null};
+ const reminder=get('reminder_at');
+ const reminder_at=reminder?new Date(reminder+':00+01:00').toISOString():null;
+ return {title:get('title'),due_date,due_time,priority,repeat_rule,repeat_days,list_name:get('list_name')||null,notes:get('notes'),steps,my_day:fields.get('my_day')?taskToday():null,reminder_at,calendar_sync:Boolean(due_date&&fields.get('calendar_sync'))};
 }
 export function taskCalendarFile(task){
  if(!task.due_date)return null;
@@ -93,3 +98,6 @@ export function taskCalendarFile(task){
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Better Weekly//Personal Tasks//EN','BEGIN:VEVENT','UID:'+task.id+'@better-weekly','DTSTAMP:'+stamp,task.due_time?'DTSTART;TZID=Africa/Lagos:'+start:'DTSTART;VALUE=DATE:'+start,'SUMMARY:'+esc(task.title),'DESCRIPTION:'+esc(task.notes),'END:VEVENT','END:VCALENDAR'];
  return lines.join('\r\n')+'\r\n';
 }
+
+export function taskReminderLocal(value){if(!value)return '';const d=new Date(value);return Number.isFinite(+d)?new Date(+d+3600000).toISOString().slice(0,16):'';}
+export function moveTaskOrder(items,id,target){const ordered=items.map(t=>t.id);const from=ordered.indexOf(id),to=ordered.indexOf(target);if(from<0||to<0||from===to)return [];ordered.splice(from,1);ordered.splice(to,0,id);return ordered.map((id,sort_order)=>({id,sort_order}));}
