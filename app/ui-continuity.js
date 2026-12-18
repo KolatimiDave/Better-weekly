@@ -54,7 +54,7 @@ export function setBusy(root,busy){
  }
 }
 export function offlineControls(root,offline){
- const allow=new Set(['scope','week-scope','goal-scope','week','current-week','status','calendar','focus-todo','focus-annual','focus-checkin','plan-priority','open-quarter-review','signout','dismiss-sync','copy-recovery','refresh']);
+ const allow=new Set(['todo-view','todo-calendar','todo-tomorrow','scope','week-scope','goal-scope','week','current-week','status','calendar','focus-todo','focus-annual','focus-checkin','plan-priority','open-quarter-review','signout','dismiss-sync','copy-recovery','refresh']);
  const forms=new Set(['priority-edit','todo-add','todo-edit','signin','signup','public-signup','recover','reset-password']);
  for(const el of root.querySelectorAll('button[data-action],form[data-form] button[type=submit]')){
   const ok=el.dataset.action?allow.has(el.dataset.action):forms.has(el.form?.dataset.form);
