@@ -65,7 +65,7 @@ async function synchronize(owner:string){
       cal=created.id;
       data(await admin.from("google_calendar_links").update({calendar_id:cal}).eq("owner_id",owner).eq("lease_id",link.lease_id));
     }
-    const {monday,until}=bounds();
+    const {today,monday,until}=bounds();
     // Fetch every membership for this account, never just the first row.
     const members=data(await admin.from("workspace_members").select("workspace_id,workspaces!inner(ended_at)").eq("user_id",owner).is("archived_at",null).is("workspaces.ended_at",null));
     const ids=members.map((m:any)=>m.workspace_id);
@@ -83,7 +83,12 @@ async function synchronize(owner:string){
       }));
       workspaces.push(...batch);
     }
-    const wanted=desiredAccountEvents({ownerId:owner,workspaces,anchorWorkspaceId:link.workspace_id,eventTypes:link.event_types,reminderMinutes:link.reminder_minutes});
+    const tasks:any[]=[];
+    for(let offset=0;;offset+=500){
+      const page=data(await admin.from("daily_todos").select("id,title,due_date,due_time,calendar_sync,completed_at,deleted_at").eq("owner_id",owner).eq("calendar_sync",true).is("completed_at",null).is("deleted_at",null).gte("due_date",today).lte("due_date",until).order("id").range(offset,offset+499));
+      tasks.push(...page);if(page.length<500)break;
+    }
+    const wanted=desiredAccountEvents({ownerId:owner,workspaces,anchorWorkspaceId:link.workspace_id,eventTypes:link.event_types,reminderMinutes:link.reminder_minutes,tasks});
     const path="/calendars/"+encodeURIComponent(cal)+"/events";
     let remote:any[]=[],page="";
     do{
