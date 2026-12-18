@@ -20,7 +20,7 @@ const icons={
 const icon=name=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(icons[name]??icons.list)+'</svg>';
 const attr=(action,id,value)=>' data-action="'+esc(action)+'"'+(id?' data-id="'+esc(id)+'"':'')+(value!==undefined?' data-value="'+esc(value)+'"':'');
 const btn=(label,action,{id,value,kind='quiet',glyph,only=false,extra=''}={})=>'<button type="button" class="btn task-btn '+kind+(only?' task-icon':'')+'"'+attr(action,id,value)+(only?' aria-label="'+esc(label)+'" title="'+esc(label)+'"':'')+(extra?' '+extra:'')+'>'+(glyph?icon(glyph):'')+(only?'':esc(label))+'</button>';
-const input=(label,control)=>'<label>'+esc(label)+control+'</label>';
+const input=(label,control)=>'<label>'+esc(label)+control.replace(/^(<(?:input|select|textarea)\b)/,'$1 aria-label="'+esc(label)+'"')+'</label>';
 const hidden=(name,value)=>'<input type="hidden" name="'+esc(name)+'" value="'+esc(value)+'">';
 const option=(value,label,selected)=>'<option value="'+esc(value)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';
 const options=(entries,value)=>entries.map(([v,l])=>option(v,l,v===value)).join('');
