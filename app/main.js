@@ -20,8 +20,8 @@ import { clearAccountDrafts, clearScopedDrafts, clearCheckinDraft, readCheckinFo
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail, pushTestStatus } from './reminders.js';
-import {saveTodoSort,quickTask,taskFields,taskToday,taskDateOffset,taskCalendarFile,tomorrowFields,visibleTasks,moveTaskOrder} from './todo.js';
-import {taskRows,stepEditorRow} from './todo-view.js';
+import {saveTodoSort,quickTask,taskFields,taskToday,taskDateOffset,taskCalendarFile,taskReminderLocal,tomorrowFields,visibleTasks,moveTaskOrder} from './todo.js';
+import {taskRows,stepEditorRow,taskCaptureHint} from './todo-view.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todoOpen, todos, weekPage, wrapped } from './views.js';
 
@@ -524,6 +524,9 @@ async function handleForm(form,fields=new FormData(form)) {
   }
   if(mode==='todo-edit'){
     const item=state.data.todos.find(t=>t.id===field('id')&&!t.deleted_at);if(!item)throw new Error('Task unavailable');
+    const f=form.elements;
+    if(f.due_time.value&&!f.due_date.value){f.due_date.setCustomValidity('Choose a due date for this time.');f.due_date.reportValidity();f.due_date.focus();return;}
+    if(f.repeat_rule.value!=='none'&&!f.due_date.value){f.due_date.setCustomValidity('Choose a due date before setting a repeat schedule.');f.due_date.reportValidity();f.due_date.focus();return;}
     const values=taskFields(fields,item);
     dirty.delete(form);state.todoDetail=null;await applyTaskChanges([{id:item.id,values}],{notice:'Task saved.'});return;
   }
@@ -680,6 +683,24 @@ root.addEventListener('click', async event => {
   if(action==='todo-select-mode'){state.todoSelecting=!state.todoSelecting;state.todoSelected=[];draw();return;}
   if(action==='todo-select-all'){state.todoSelected=taskRows(state).map(t=>t.id);draw();return;}
   if(action==='todo-dismiss-undo'){state.todoUndo=null;draw();return;}
+  if(['todo-apply-schedule','todo-pick-date','todo-reminder-due','todo-reminder-clear'].includes(action)){
+   const form=root.querySelector('#todo-edit-form');if(!form)return;
+   const f=form.elements;
+   if(action==='todo-apply-schedule'){
+    const parsed=quickTask(f.title.value);
+    if(!parsed.due_date)return;
+    f.title.value=parsed.title;f.due_date.value=parsed.due_date;f.due_time.value=parsed.due_time??'';
+    if(parsed.reminder_at)f.reminder_at.value=taskReminderLocal(parsed.reminder_at);
+    button.closest('.task-suggestion')?.remove();
+   }else if(action==='todo-pick-date'){
+    f.due_date.value=value==='clear'?'':value==='today'?taskToday():taskDateOffset(taskToday(),1);
+    if(value==='clear'){f.due_time.value='';f.repeat_rule.value='none';form.querySelector('.task-weekdays').hidden=true;f.calendar_sync.checked=false;}
+   }else if(action==='todo-reminder-clear')f.reminder_at.value='';
+   else if(f.due_date.value&&f.due_time.value)f.reminder_at.value=f.due_date.value+'T'+f.due_time.value;
+   else{const field=f.due_date.value?f.due_time:f.due_date;field.setCustomValidity('Choose a due date and time first.');field.reportValidity();field.focus();return;}
+   for(const field of [f.due_date,f.due_time,f.reminder_at])field.setCustomValidity('');
+   dirty.add(form);return;
+  }
   if(action==='todo-step-add'){
    const holder=root.querySelector('#todo-steps'),form=holder?.closest('form');if(!holder||holder.children.length>=50)return;
    const index=Math.max(-1,...Array.from(holder.children).map(el=>Number(el.dataset.stepRow)))+1;
@@ -897,6 +918,7 @@ root.addEventListener('click', async event => {
 
 root.addEventListener('change', async event => {
   const target = event.target;
+  if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');}
   if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
   if(target.dataset.todoSelect){const ids=new Set(state.todoSelected??[]);if(target.checked)ids.add(target.dataset.todoSelect);else ids.delete(target.dataset.todoSelect);state.todoSelected=[...ids];draw();return;}
   if(target.id==='todo-active-sort'){state.todoActiveSort=target.value;updateTaskRows();return;}
@@ -934,6 +956,7 @@ root.addEventListener('input', event => {
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
 
+  if(event.target.id==='new-todo'){const hint=root.querySelector('#todo-capture-hint');if(hint){hint.textContent=taskCaptureHint(quickTask(event.target.value));hint.hidden=!hint.textContent;}return;}
   if(event.target.id==='todo-active-search'){state.todoActiveSearch=event.target.value;updateTaskRows();return;}
   if (event.target.id === 'todo-search') {
     state.todoSearch = event.target.value;
