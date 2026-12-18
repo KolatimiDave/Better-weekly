@@ -537,3 +537,23 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .task-dialog .character-count{font-size:.7rem;justify-self:end;margin-top:-10px}
 @media(max-width:760px){.task-page-header{margin-bottom:14px}.task-page-name{gap:10px}.task-page-name h1{font-size:1.52rem}.task-capture{margin-bottom:21px}.task-sheet{top:auto;left:0;right:0;bottom:0;height:min(91dvh,760px);width:100%;max-width:100%;border-radius:20px 20px 0 0;border-bottom:0}.task-sheet-body{padding:15px 16px max(19px,env(safe-area-inset-bottom))}.task-sheet .task-dialog-header{padding:12px 16px}.task-list.todo-clean-list .task-row{padding:8px 7px;min-height:59px}.task-check{width:35px}.task-row-title{font-size:.97rem}.task-reorder .task-icon{width:27px}.task-toolbar .task-icon{width:37px}.task-tools{grid-template-columns:minmax(0,1fr);gap:8px}.task-sheet-footer{position:sticky;bottom:0}}
 @media(prefers-reduced-motion:no-preference){.task-drawer[open]{animation:task-drawer-in .18s ease-out}.task-sheet[open]{animation:task-sheet-in .18s ease-out}@keyframes task-drawer-in{from{transform:translateX(-100%)}to{transform:translateX(0)}}@keyframes task-sheet-in{from{transform:translateX(100%)}to{transform:translateX(0)}}@media(max-width:760px){@keyframes task-sheet-in{from{transform:translateY(100%)}to{transform:translateY(0)}}}}
+
+/* Keep the quick composer and feedback within the mobile content column. */
+.task-capture{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;position:relative;min-width:0}
+.task-capture>input{width:100%;min-width:0;max-width:100%}
+.task-capture>button[type=submit]{min-width:44px;max-width:44px;width:44px}
+.task-capture>#announcement{grid-column:1/-1;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.task-current-heading>div:first-child,.task-undo>span{min-width:0;overflow-wrap:anywhere}
+.task-toolbar{flex:none}
+.task-tools input,.task-tools select{min-width:0;max-width:100%}
+.task-row-body{overflow:hidden;grid-template-columns:minmax(0,1fr)}
+.task-meta span{max-width:100%}
+.task-page #announcement,.feedback-text{overflow-wrap:anywhere}
+@media(max-width:420px){
+ .account-header nav a{min-width:0;overflow-wrap:anywhere}
+ .task-undo{flex-wrap:wrap}
+ .task-undo>span{flex:1 1 100px}
+ .task-row-body .task-meta{gap:5px}
+ .task-list.todo-clean-list .task-row{gap:2px}
+ .task-reorder .task-icon{width:25px}
+}
