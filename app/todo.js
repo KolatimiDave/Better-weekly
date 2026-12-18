@@ -51,12 +51,12 @@ export function quickTask(text,today=taskToday()){
  return {title,due_date,due_time};
 }
 export function taskCounts(items,today=taskToday()){
- const open=items.filter(t=>!t.completed_at&&!t.deleted_at&&!t.deleted_at);
+ const open=items.filter(t=>!t.completed_at&&!t.deleted_at);
  return {all:open.length,today:open.filter(t=>t.my_day===today||t.due_date===today).length,overdue:open.filter(t=>t.due_date&&t.due_date<today).length,upcoming:open.filter(t=>t.due_date&&t.due_date>today).length,important:open.filter(t=>t.priority==='high').length,completed:items.filter(t=>t.completed_at&&!t.deleted_at).length,trash:items.filter(t=>t.deleted_at).length};
 }
 export function visibleTasks(items,view='all',query='',sort='newest',today=taskToday()){
  const term=query.trim().toLocaleLowerCase(),rank={high:3,medium:2,normal:1,low:0};
- return items.filter(t=>!t.completed_at&&(!term||[t.title,t.notes,t.list_name,...(Array.isArray(t.steps)?t.steps.map(x=>x.title):[])].some(v=>String(v??'').toLocaleLowerCase().includes(term)))&&(
+ return items.filter(t=>!t.completed_at&&!t.deleted_at&&(!term||[t.title,t.notes,t.list_name,...(Array.isArray(t.steps)?t.steps.map(x=>x.title):[])].some(v=>String(v??'').toLocaleLowerCase().includes(term)))&&(
  view==='all'||(view==='today'&&(t.my_day===today||t.due_date===today))||
  (view==='overdue'&&t.due_date&&t.due_date<today)||(view==='upcoming'&&t.due_date&&t.due_date>today)||
  (view==='important'&&t.priority==='high')||(view.startsWith('list:')&&t.list_name===view.slice(5))
@@ -81,10 +81,9 @@ export function taskFields(fields,existing={}){
  const repeat_days=repeat_rule==='custom'?fields.getAll('repeat_days').map(Number):[];
  if(repeat_rule==='custom'&&!repeat_days.length)throw new Error('Choose at least one repeat day.');
  const previous=Array.isArray(existing.steps)?existing.steps:[];
- // One line per step; preserve checked state by matching the prior step's title.
- const lines=get('steps').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- if(lines.length>50||lines.some(x=>x.length>160))throw new Error('Use up to 50 steps, each at most 160 characters.');
- const steps=lines.map((title,index)=>({title,done:previous[index]?.title===title?Boolean(fields.get('step_done_'+index)):Boolean(previous.find(x=>x.title===title)?.done)}));
+ const entries=[...fields.entries()].filter(([key])=>/^step_title_\d+$/.test(key));
+ const steps=entries.length?entries.map(([key,value])=>({title:String(value).trim(),done:Boolean(fields.get(key.replace('step_title_','step_done_')))})).filter(x=>x.title):get('steps').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map((title,index)=>({title,done:previous[index]?.title===title?Boolean(fields.get('step_done_'+index)):Boolean(previous.find(x=>x.title===title)?.done)}));
+ if(steps.length>50||steps.some(x=>x.title.length>160))throw new Error('Use up to 50 steps, each at most 160 characters.');
  const reminder=get('reminder_at');
  const reminder_at=reminder?new Date(reminder+':00+01:00').toISOString():null;
  return {title:get('title'),due_date,due_time,priority,repeat_rule,repeat_days,list_name:get('list_name')||null,notes:get('notes'),steps,my_day:fields.get('my_day')?taskToday():null,reminder_at,calendar_sync:Boolean(due_date&&fields.get('calendar_sync'))};
@@ -101,3 +100,5 @@ export function taskCalendarFile(task){
 
 export function taskReminderLocal(value){if(!value)return '';const d=new Date(value);return Number.isFinite(+d)?new Date(+d+3600000).toISOString().slice(0,16):'';}
 export function moveTaskOrder(items,id,target){const ordered=items.map(t=>t.id);const from=ordered.indexOf(id),to=ordered.indexOf(target);if(from<0||to<0||from===to)return [];ordered.splice(from,1);ordered.splice(to,0,id);return ordered.map((id,sort_order)=>({id,sort_order}));}
+
+export function tomorrowFields(task,today=taskToday()){const due_date=taskDateOffset(today,1);let reminder_at=task.reminder_at??null;if(reminder_at&&task.due_date){const days=(Date.parse(due_date)-Date.parse(task.due_date))/86400000;reminder_at=new Date(Date.parse(reminder_at)+days*86400000).toISOString();}return {due_date,my_day:null,reminder_at};}
