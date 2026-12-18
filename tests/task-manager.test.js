@@ -50,3 +50,15 @@ test('Only explicitly opted-in open future tasks are reconciled into the ownerâ€
  assert.deepEqual(reconcile([remote],new Map(),owner,now),[{method:'DELETE',id:'remote-event'}]);
  assert.equal(reconcile([{...remote,extendedProperties:{private:{...remote.extendedProperties.private,bwOwner:'another-user'}}}],new Map(),owner,now).length,0);
 });
+
+test('Reminder phrases recognise by/at, next occurrence, explicit dates and the Lagos clock',()=>{
+ const now=new Date('2026-12-18T23:23:00Z'),today='2026-12-19';
+ assert.deepEqual(quickTask('Remind me to call Kiitan by 8am',today,now),{title:'Call Kiitan',due_date:today,due_time:'08:00',reminder_at:'2026-12-19T07:00:00.000Z'});
+ assert.deepEqual(quickTask('Remind me to call Kiitan at 8am',today,new Date('2026-12-19T10:00:00Z')),{title:'Call Kiitan',due_date:'2026-12-20',due_time:'08:00',reminder_at:'2026-12-20T07:00:00.000Z'});
+ assert.deepEqual(quickTask('Pay rent by 6pm tomorrow',today,now),{title:'Pay rent',due_date:'2026-12-20',due_time:'18:00'});
+ assert.deepEqual(quickTask('Multiply by 8',today,now),{title:'Multiply by 8',due_date:null,due_time:null});
+ assert.deepEqual(quickTask('Remind me to call today at 8am',today,new Date('2026-12-19T10:00:00Z')),{title:'Call',due_date:today,due_time:'08:00'});
+});
+test('An entered task time cannot silently disappear without a due date',()=>{
+ const f=new FormData();f.set('title','Call');f.set('due_time','08:00');assert.throws(()=>taskFields(f),/Choose a due date/);
+});
