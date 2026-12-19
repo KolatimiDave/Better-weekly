@@ -688,9 +688,11 @@ test('Task sheet keeps its footer separate from scrollable content and recognise
   assert.equal(saved.due_time,'08:00');assert.ok(saved.reminder_at);
   await page.locator('.task-row-body').filter({hasText:old.title}).click();
   const sheet=page.getByRole('dialog',{name:'Task details'});
-  await sheet.getByRole('button',{name:'Apply',exact:true}).click();
+  assert.equal(await sheet.getByRole('button',{name:'Apply',exact:true}).count(),0);
   assert.equal(await sheet.locator('.task-setting[open]').count(),0);
-  assert.ok((await sheet.locator('[data-task-summary=reminder]').textContent()).includes('08:00'));
+  assert.equal(await sheet.locator('[data-task-summary=reminder]').textContent(),'At due time');
+  assert.ok((await sheet.locator('[data-task-summary=due]').textContent()).includes('08:00'));
+  assert.equal(old.title,'Remind me to call a friend by 8am');
   await openTaskSetting(sheet,'due');
   assert.equal(await sheet.getByLabel('Task name').inputValue(),'Call a friend');
   assert.equal(await sheet.getByLabel('Time (WAT)').inputValue(),'08:00');
@@ -707,11 +709,21 @@ test('Task sheet keeps its footer separate from scrollable content and recognise
    assert.equal(visible,true);
   }
   await openTaskSetting(sheet,'due');await sheet.getByRole('button',{name:'Tomorrow',exact:true}).click();
-  await openTaskSetting(sheet,'reminder');await sheet.getByRole('button',{name:'At due time',exact:true}).click();
+  assert.equal(await sheet.locator('[data-task-summary=reminder]').textContent(),'At due time');
+  await openTaskSetting(sheet,'reminder');assert.equal(await sheet.getByRole('button',{name:'At due time',exact:true}).isEnabled(),true);
   const due=await sheet.getByLabel('Due date').inputValue(),reminder=await sheet.getByLabel('Remind me (WAT)').inputValue();
   assert.equal(reminder,due+'T08:00');
   await sheet.getByRole('button',{name:'Save task',exact:true}).click();
   await sheet.waitFor({state:'detached'});await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
   assert.equal(old.title,'Call a friend');assert.equal(old.due_date,due);assert.ok(old.reminder_at);
+  await page.locator('.task-row-body').filter({hasText:'Call a friend'}).click();
+  await openTaskSetting(sheet,'due');await sheet.getByRole('button',{name:'Clear date',exact:true}).click();
+  assert.equal(await sheet.locator('[data-task-summary=due]').textContent(),'Not set');
+  assert.equal(await sheet.locator('[data-task-summary=reminder]').textContent(),'Off');
+  await openTaskSetting(sheet,'reminder');assert.equal(await sheet.getByRole('button',{name:'At due time',exact:true}).isDisabled(),true);
+  assert.equal(await sheet.getByRole('button',{name:'Clear reminder',exact:true}).isDisabled(),true);
+  await sheet.getByRole('button',{name:'Save task',exact:true}).click();
+  await sheet.waitFor({state:'detached'});await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
+  assert.equal(old.due_date,null);assert.equal(old.reminder_at,null);
  }finally{await page.close();}
 });
