@@ -593,6 +593,7 @@ test('Branded confirmation page has compact headings and full-width actions on d
  }
 });
 
+async function openTaskSetting(sheet,key){const editor=sheet.locator('#task-editor-'+key);if(!await editor.evaluate(el=>el.open))await editor.locator('summary').click();assert.equal(await editor.evaluate(el=>el.open),true);}
 async function chooseTaskView(page,view){
  await page.getByRole('button',{name:'Task menu',exact:true}).click();
  await page.locator('#todo-drawer button[data-action=todo-view]').filter({hasText:view}).first().click();
@@ -610,15 +611,21 @@ test('Task manager creates empty lists, schedules tasks, edits steps, filters, r
  await page.getByLabel('New to-do').fill('Book appointment tomorrow at 4pm');await page.getByRole('button',{name:'Add task'}).click();
  await page.locator('.task-row-body').filter({hasText:'Book appointment'}).click();
  const sheet=page.getByRole('dialog',{name:'Task details'});
+ assert.equal(await sheet.locator('.task-setting[open]').count(),0);
+ assert.equal(await sheet.locator('[data-task-summary=due]').textContent().then(x=>x.includes('16:00')),true);
+ await openTaskSetting(sheet,'due');
  assert.equal(await sheet.getByLabel('Time (WAT)').inputValue(),'16:00');
+ await openTaskSetting(sheet,'list');
  assert.equal(await sheet.getByLabel('List',{exact:true}).inputValue(),'Errands');
- await sheet.getByLabel('Priority',{exact:true}).selectOption('high');
- await sheet.getByLabel('Notes',{exact:true}).fill('Call the office before leaving.');
- await sheet.getByRole('button',{name:'Add step'}).click();await sheet.getByLabel('Step 1',{exact:true}).fill('Choose a date');
+ await openTaskSetting(sheet,'priority');await sheet.getByLabel('Priority',{exact:true}).selectOption('high');
+ assert.equal(await sheet.locator('[data-task-summary=priority]').textContent(),'High');
+ await openTaskSetting(sheet,'notes');await sheet.getByLabel('Notes',{exact:true}).fill('Call the office before leaving.');
+ await openTaskSetting(sheet,'steps');await sheet.getByRole('button',{name:'Add step'}).click();await sheet.getByLabel('Step 1',{exact:true}).fill('Choose a date');
  await sheet.getByRole('button',{name:'Add step'}).click();await sheet.getByLabel('Step 2',{exact:true}).fill('Confirm the booking');
  await sheet.getByLabel('Step 1 completed',{exact:true}).check();
- await sheet.getByLabel('Repeat',{exact:true}).selectOption('custom');await sheet.getByLabel('Mon',{exact:true}).check();await sheet.getByLabel('Fri',{exact:true}).check();
- await sheet.getByLabel('Sync to connected Google Calendar').check();
+ await openTaskSetting(sheet,'repeat');await sheet.getByLabel('Repeat',{exact:true}).selectOption('custom');await sheet.getByLabel('Mon',{exact:true}).check();await sheet.getByLabel('Fri',{exact:true}).check();
+ await openTaskSetting(sheet,'calendar');await sheet.getByLabel('Sync to connected Google Calendar').check();
+ assert.equal(await sheet.locator('.task-setting[open]').count(),1);
  await sheet.getByRole('button',{name:'Save task',exact:true}).click();
  await sheet.waitFor({state:'detached'});await page.waitForFunction(()=>!document.querySelector('#new-todo')?.disabled);
  let task=todos.find(t=>t.owner_id===owner&&t.title==='Book appointment');
@@ -682,9 +689,12 @@ test('Task sheet keeps its footer separate from scrollable content and recognise
   await page.locator('.task-row-body').filter({hasText:old.title}).click();
   const sheet=page.getByRole('dialog',{name:'Task details'});
   await sheet.getByRole('button',{name:'Apply',exact:true}).click();
+  assert.equal(await sheet.locator('.task-setting[open]').count(),0);
+  assert.ok((await sheet.locator('[data-task-summary=reminder]').textContent()).includes('08:00'));
+  await openTaskSetting(sheet,'due');
   assert.equal(await sheet.getByLabel('Task name').inputValue(),'Call a friend');
   assert.equal(await sheet.getByLabel('Time (WAT)').inputValue(),'08:00');
-  assert.ok(await sheet.getByLabel('Remind me (WAT)').inputValue());
+  await openTaskSetting(sheet,'reminder');assert.ok(await sheet.getByLabel('Remind me (WAT)').inputValue());
   for(const viewport of [{width:320,height:640},{width:390,height:820},{width:1280,height:800}]){
    await page.setViewportSize(viewport);
    const geometry=await sheet.evaluate(el=>{
@@ -692,12 +702,12 @@ test('Task sheet keeps its footer separate from scrollable content and recognise
     return {overlap:b.bottom>f.top+1,footerOutside:!el.contains(footer)||body.contains(footer),footerVisible:f.bottom<=innerHeight+1,scroll:body.scrollWidth<=body.clientWidth+1};
    });
    assert.deepEqual(geometry,{overlap:false,footerOutside:false,footerVisible:true,scroll:true});
-   await sheet.getByLabel('Notes',{exact:true}).scrollIntoViewIfNeeded();
+   await openTaskSetting(sheet,'notes');await sheet.getByLabel('Notes',{exact:true}).scrollIntoViewIfNeeded();
    const visible=await sheet.getByLabel('Notes',{exact:true}).evaluate(el=>{const b=el.getBoundingClientRect(),f=document.querySelector('.task-sheet-footer').getBoundingClientRect();return b.bottom<=f.top+1;});
    assert.equal(visible,true);
   }
-  await sheet.getByRole('button',{name:'Tomorrow',exact:true}).click();
-  await sheet.getByRole('button',{name:'At due time',exact:true}).click();
+  await openTaskSetting(sheet,'due');await sheet.getByRole('button',{name:'Tomorrow',exact:true}).click();
+  await openTaskSetting(sheet,'reminder');await sheet.getByRole('button',{name:'At due time',exact:true}).click();
   const due=await sheet.getByLabel('Due date').inputValue(),reminder=await sheet.getByLabel('Remind me (WAT)').inputValue();
   assert.equal(reminder,due+'T08:00');
   await sheet.getByRole('button',{name:'Save task',exact:true}).click();
