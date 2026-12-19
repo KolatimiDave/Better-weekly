@@ -20,7 +20,7 @@ import { clearAccountDrafts, clearScopedDrafts, clearCheckinDraft, readCheckinFo
 import { authStorageKey, commitGoalDecision, loadWeek, redeemInvite, removeTodo, saveRecord, supabase, workspaceAction } from './data.js';
 import { activeOfflineKey, cachedWorkspace, clearFailedEdit, clearWorkspace, flushEdits, offlineUser, projectEdits, queueEdit, queuedEdits, rememberWorkspace, restoreVersion } from './offline.js';
 import { calendarFile, preferencesFor, setPush, pushStatus, testPush, emailStatus, testEmail, pushTestStatus } from './reminders.js';
-import {saveTodoSort,quickTask,taskFields,taskToday,taskDateOffset,taskCalendarFile,taskReminderLocal,tomorrowFields,visibleTasks,moveTaskOrder} from './todo.js';
+import {saveTodoSort,quickTask,taskFields,taskToday,taskDateOffset,taskCalendarFile,taskReminderLocal,taskDueLocal,linkedTaskReminder,canRemindAtDue,tomorrowFields,visibleTasks,moveTaskOrder} from './todo.js';
 import {taskRows,stepEditorRow,taskCaptureHint,updateTaskDetailSummaries} from './todo-view.js';
 import { lagosWeek, moveWeek, quarterStart, validDate, weekLabel, habitDayStatus } from './week.js';
 import { activity, checkins, goals, inbox, priority, progress, quarter, settings, shell, signIn, signUp, sync, loadingView, todoHistory, todoOpen, todos, weekPage, wrapped } from './views.js';
@@ -60,7 +60,7 @@ const viewPositions=new Map();
 let updateView=null;try{updateView=JSON.parse(sessionStorage.getItem('bw-update-view')??'null');sessionStorage.removeItem('bw-update-view');}catch{}
 const offline=()=>state.offline||!navigator.onLine;
 function beginBusy(){actionFocus=captureFocus(root);busy=true;setBusy(root,true);}
-function endBusy(){busy=false;setBusy(root,false);offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;guide.sync();settle();}
+function endBusy(){busy=false;setBusy(root,false);updateTaskDetailSummaries(root.querySelector('.task-compact-form'));offlineControls(root,offline());if(document.activeElement===document.body&&actionFocus)restoreFocus(root,actionFocus);actionFocus=null;guide.sync();settle();}
 function statusPanel(selector){const old=root.querySelector(selector);if(!old||page()!=='settings')return;const template=document.createElement('template');template.innerHTML=settings(state);const fresh=template.content.querySelector(selector);if(!fresh)return;const focus=captureFocus(root),scroll=window.scrollY;const drafts=captureDirty([...dirty].filter(f=>old.contains(f)));const open=captureDisclosures(old);feedback.detach();old.replaceWith(fresh);dirty=new Set([...dirty].filter(f=>f.isConnected));for(const form of restoreDirty(fresh,drafts))dirty.add(form);restoreDisclosures(fresh,open);enhanceFields(fresh);offlineControls(root,offline());feedback.place();window.scrollTo(0,scroll);restoreFocus(root,focus);if(busy)setBusy(root,true);}
 async function checkEmailStatus(announce=false){const user=state.user?.id,workspace=state.workspaceId;const email=await emailStatus(supabase);if(user!==state.user?.id||workspace!==state.workspaceId||page()!=='settings')return;state.email=email;statusPanel('.settings-email');if(announce)message(email.test_status==='accepted'?'Status checked: accepted by the email provider. Inbox delivery is not confirmed.':email.test_status==='pending'?'Status checked: delivery is pending.':email.test_status==='failed'?'Status checked: delivery failed.':email.ready?'Status checked: no test email yet.':'Email service is unavailable.',email.test_status==='failed'||!email.ready);scheduleEmailCheck();}
 function scheduleEmailCheck(){clearTimeout(emailPoll);if(page()==='settings'&&state.email?.test_status==='pending'&&!offline())emailPoll=setTimeout(()=>{if(page()==='settings'&&!busy)checkEmailStatus().catch(()=>scheduleEmailCheck());else if(page()==='settings')scheduleEmailCheck();},5000);}
@@ -197,7 +197,7 @@ function draw() {
   renderedRoute=location.hash;renderedOwner=state.user?.id;
   restoreDisclosures(root,open);
   for(const id of ['todo-drawer','todo-detail-dialog']){const modal=root.querySelector('#'+id);if(modal&&!modal.open)modal.showModal();}
-  dirty=restoreDirty(root,draftForms);updateTaskDetailSummaries(root.querySelector('.task-compact-form'));enhanceFields(root);offlineControls(root,offline());feedback.place();banners();
+  dirty=restoreDirty(root,draftForms);const taskForm=root.querySelector('.task-compact-form');if(taskForm)taskForm.dataset.previousDue=taskDueLocal(taskForm.elements.due_date.value,taskForm.elements.due_time.value);updateTaskDetailSummaries(taskForm);enhanceFields(root);offlineControls(root,offline());feedback.place();banners();
   if(sameView){window.scrollTo(0,previousScroll);restoreFocus(root,focus);}
   if(updateView&&state.user?.id===updateView.owner&&location.hash===updateView.route&&!loading){restoreDisclosures(root,new Set(updateView.open));window.scrollTo(0,updateView.scroll);restoreFocus(root,updateView.focus);updateView=null;}
   if(busy)setBusy(root,true);
@@ -689,21 +689,15 @@ root.addEventListener('click', async event => {
   if(action==='todo-select-mode'){state.todoSelecting=!state.todoSelecting;state.todoSelected=[];draw();return;}
   if(action==='todo-select-all'){state.todoSelected=taskRows(state).map(t=>t.id);draw();return;}
   if(action==='todo-dismiss-undo'){state.todoUndo=null;draw();return;}
-  if(['todo-apply-schedule','todo-pick-date','todo-reminder-due','todo-reminder-clear'].includes(action)){
+  if(['todo-pick-date','todo-reminder-due','todo-reminder-clear'].includes(action)){
    const form=root.querySelector('#todo-edit-form');if(!form)return;
    const f=form.elements;
-   if(action==='todo-apply-schedule'){
-    const parsed=quickTask(f.title.value);
-    if(!parsed.due_date)return;
-    f.title.value=parsed.title;f.due_date.value=parsed.due_date;f.due_time.value=parsed.due_time??'';
-    if(parsed.reminder_at)f.reminder_at.value=taskReminderLocal(parsed.reminder_at);
-    button.closest('.task-suggestion')?.remove();
-   }else if(action==='todo-pick-date'){
+   if(action==='todo-pick-date'){
     f.due_date.value=value==='clear'?'':value==='today'?taskToday():taskDateOffset(taskToday(),1);
-    if(value==='clear'){f.due_time.value='';f.repeat_rule.value='none';form.querySelector('.task-weekdays').hidden=true;f.calendar_sync.checked=false;}
+    syncTaskDue(form);
    }else if(action==='todo-reminder-clear')f.reminder_at.value='';
-   else if(f.due_date.value&&f.due_time.value)f.reminder_at.value=f.due_date.value+'T'+f.due_time.value;
-   else{const field=f.due_date.value?f.due_time:f.due_date;const editor=field.closest('details');if(editor)editor.open=true;field.setCustomValidity('Choose a due date and time first.');field.reportValidity();field.focus();return;}
+   else if(canRemindAtDue(f.due_date.value,f.due_time.value))f.reminder_at.value=taskDueLocal(f.due_date.value,f.due_time.value);
+   else return;
    for(const field of [f.due_date,f.due_time,f.reminder_at])field.setCustomValidity('');
    updateTaskDetailSummaries(form);dirty.add(form);return;
   }
@@ -922,10 +916,21 @@ root.addEventListener('click', async event => {
   }
 });
 
+function syncTaskDue(form){
+ const f=form.elements;
+ if(!f.due_date.value){
+  f.due_time.value='';f.repeat_rule.value='none';form.querySelector('.task-weekdays').hidden=true;f.calendar_sync.checked=false;
+  for(const day of form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
+ }
+ const next=taskDueLocal(f.due_date.value,f.due_time.value);
+ f.reminder_at.value=linkedTaskReminder(form.dataset.previousDue,next,f.reminder_at.value);
+ form.dataset.previousDue=next;
+ updateTaskDetailSummaries(form);
+}
 root.addEventListener('change', async event => {
   const target = event.target;
   if(target.closest('.task-compact-form'))updateTaskDetailSummaries(target.form);
-  if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');}
+  if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');syncTaskDue(target.form);}
   if(target.name==='repeat_days'&&target.closest('.task-edit-form'))for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
   if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');target.form.elements.due_date.setCustomValidity('');const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
   if(target.dataset.todoSelect){const ids=new Set(state.todoSelected??[]);if(target.checked)ids.add(target.dataset.todoSelect);else ids.delete(target.dataset.todoSelect);state.todoSelected=[...ids];draw();return;}
