@@ -1,4 +1,4 @@
-import {completedTodos,sortOptions,todoSort,taskToday,taskCounts,taskLists,visibleTasks,taskSortOptions,priorityLabels,repeatLabels,taskReminderLocal,quickTask} from './todo.js';
+import {completedTodos,sortOptions,todoSort,taskToday,taskCounts,taskLists,visibleTasks,taskSortOptions,priorityLabels,repeatLabels,taskReminderLocal,detectedTaskDraft,taskDueLocal,canRemindAtDue} from './todo.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const icons={
@@ -77,26 +77,30 @@ const reminderLabel=local=>local?formatDate(local.slice(0,10))+' · '+local.slic
 export function updateTaskDetailSummaries(form){
  if(!form)return;
  const f=form.elements;
+ const dueButton=form.querySelector('[data-action="todo-reminder-due"]');
+ if(dueButton){const available=canRemindAtDue(f.due_date.value,f.due_time.value);dueButton.disabled=!available;dueButton.title=available?'':'Choose a future due date and time first';}
+ const hint=form.querySelector('[data-due-reminder-hint]');if(hint)hint.hidden=canRemindAtDue(f.due_date.value,f.due_time.value);
+ const clear=form.querySelector('[data-action="todo-reminder-clear"]');if(clear)clear.disabled=!f.reminder_at.value;
  const steps=[...form.querySelectorAll('[data-step-row]')].filter(el=>el.querySelector('input:not([type=checkbox])')?.value.trim());
  const repeat=f.repeat_rule.value==='custom'?'Selected days':repeatLabels[f.repeat_rule.value]??'Never';
- const values={due:dueLabel(f.due_date.value,f.due_time.value),reminder:reminderLabel(f.reminder_at.value),repeat,list:f.list_name.value||'No list',priority:priorityLabels[f.priority.value]??'Normal',calendar:f.calendar_sync.checked?'On':'Off',steps:steps.length?steps.filter(el=>el.querySelector('input[type=checkbox]').checked).length+'/'+steps.length:'Add steps',notes:f.notes.value.trim()?'Added':'Add note'};
+ const values={due:dueLabel(f.due_date.value,f.due_time.value),reminder:f.reminder_at.value&&f.reminder_at.value===taskDueLocal(f.due_date.value,f.due_time.value)?'At due time':reminderLabel(f.reminder_at.value),repeat,list:f.list_name.value||'No list',priority:priorityLabels[f.priority.value]??'Normal',calendar:f.calendar_sync.checked?'On':'Off',steps:steps.length?steps.filter(el=>el.querySelector('input[type=checkbox]').checked).length+'/'+steps.length:'Add steps',notes:f.notes.value.trim()?'Added':'Add note'};
  for(const [key,value] of Object.entries(values)){const el=form.querySelector('[data-task-summary="'+key+'"]');if(el)el.textContent=value;}
 }
 function details(state){
- const t=state.data.todos.find(t=>t.id===state.todoDetail);if(!t)return '';
+ const saved=state.data.todos.find(t=>t.id===state.todoDetail);if(!saved)return '';
+ const proposed=detectedTaskDraft(saved),t=proposed??saved;
  const steps=Array.isArray(t.steps)?t.steps:[],lists=listsFor(state),trash=Boolean(t.deleted_at);
  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((day,i)=>'<label class="task-day"><input type="checkbox" name="repeat_days" value="'+(i+1)+'"'+((t.repeat_days??[]).includes(i+1)?' checked':'')+'><span>'+day+'</span></label>').join('');
- const proposed=!t.due_date&&!t.reminder_at?quickTask(t.title):null;
- const suggestion=proposed?.due_date?'<div class="task-suggestion"><div><strong>'+esc(taskCaptureHint(proposed))+'</strong><p>Detected in your task name.</p></div>'+btn('Apply','todo-apply-schedule',{id:t.id,kind:'quiet'})+'</div>':'';
+ const suggestion=proposed?'<p class="task-detected-note">'+icon('check')+'<span>Schedule detected from your task name. Save to confirm.</span></p>':'';
  const dateEditor='<div class="task-fields">'+input('Due date','<input type="date" name="due_date" value="'+esc(t.due_date)+'">')+input('Time (WAT)','<input type="time" name="due_time" value="'+esc(clockLabel(t.due_time))+'">')+'</div><div class="task-date-shortcuts">'+btn('Today','todo-pick-date',{value:'today',kind:'quiet'})+btn('Tomorrow','todo-pick-date',{value:'tomorrow',kind:'quiet'})+btn('Clear date','todo-pick-date',{value:'clear',kind:'text'})+'</div>';
- const reminderEditor=input('Remind me (WAT)','<input type="datetime-local" name="reminder_at" value="'+esc(taskReminderLocal(t.reminder_at))+'">')+'<div class="task-date-shortcuts">'+btn('At due time','todo-reminder-due',{kind:'quiet'})+btn('Clear reminder','todo-reminder-clear',{kind:'text'})+'</div><p class="task-muted">Enable phone notifications in workspace settings to receive reminders.</p>';
+ const reminderEditor=input('Remind me (WAT)','<input type="datetime-local" name="reminder_at" value="'+esc(taskReminderLocal(t.reminder_at))+'">')+'<div class="task-date-shortcuts">'+btn('At due time','todo-reminder-due',{kind:'quiet',extra:canRemindAtDue(t.due_date,t.due_time)?'':'disabled'})+btn('Clear reminder','todo-reminder-clear',{kind:'text',extra:t.reminder_at?'':'disabled'})+'</div><p class="task-muted" data-due-reminder-hint'+(canRemindAtDue(t.due_date,t.due_time)?' hidden':'')+'>Set a future due date and time to use this shortcut.</p><p class="task-muted">Enable phone notifications in workspace settings to receive reminders.</p>';
  const repeatEditor=input('Repeat','<select name="repeat_rule">'+options(Object.entries(repeatLabels),t.repeat_rule??'none')+'</select>')+'<fieldset class="task-weekdays"'+(t.repeat_rule==='custom'?'':' hidden')+'><legend>Repeat on</legend><div>'+days+'</div></fieldset>';
  const calendarEditor='<label class="task-toggle"><input type="checkbox" name="calendar_sync"'+(t.calendar_sync?' checked':'')+'><span>Sync to connected Google Calendar</span></label><p class="task-muted">Only your own connected calendar will receive this task.</p>'+(t.due_date?btn('Export calendar event','todo-calendar',{id:t.id,glyph:'calendar',kind:'text'}):'');
  const form=trash?'<p class="task-trash-note">This task is in Trash. Restore it to edit it.</p><div class="task-inline-actions">'+btn('Restore task','todo-restore',{id:t.id,glyph:'repeat'})+btn('Delete permanently','todo-purge',{id:t.id,kind:'text'})+'</div>':
  '<form id="todo-edit-form" data-form="todo-edit" class="task-edit-form task-compact-form">'+hidden('id',t.id)+'<label class="task-title-label"><span class="sr-only">Task name</span><textarea class="task-name-input" aria-label="Task name" name="title" maxlength="160" required rows="1" placeholder="Task name">'+esc(t.title)+'</textarea></label>'+suggestion+
  '<div class="task-setting-group" aria-label="Schedule">'+
  detailRow('due','Due date','calendar',dueLabel(t.due_date,t.due_time),dateEditor)+
- detailRow('reminder','Reminder','bell',reminderLabel(taskReminderLocal(t.reminder_at)),reminderEditor)+
+ detailRow('reminder','Reminder','bell',t.reminder_at&&taskReminderLocal(t.reminder_at)===taskDueLocal(t.due_date,t.due_time)?'At due time':reminderLabel(taskReminderLocal(t.reminder_at)),reminderEditor)+
  detailRow('repeat','Repeat','repeat',repeatLabels[t.repeat_rule]??'Never',repeatEditor)+
  '</div><div class="task-setting-group" aria-label="Organise">'+
  detailRow('list','List','folder',t.list_name??'No list',input('List','<select name="list_name">'+options([['','No list'],...lists.map(n=>[n,n])],t.list_name??'')+'</select>'))+
