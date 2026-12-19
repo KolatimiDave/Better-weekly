@@ -694,7 +694,7 @@ root.addEventListener('click', async event => {
    const f=form.elements;
    if(action==='todo-pick-date'){
     f.due_date.value=value==='clear'?'':value==='today'?taskToday():taskDateOffset(taskToday(),1);
-    syncTaskDue(form);
+    syncTaskDue(form,{clearDate:value==='clear'});
    }else if(action==='todo-reminder-clear')f.reminder_at.value='';
    else if(canRemindAtDue(f.due_date.value,f.due_time.value))f.reminder_at.value=taskDueLocal(f.due_date.value,f.due_time.value);
    else return;
@@ -916,9 +916,9 @@ root.addEventListener('click', async event => {
   }
 });
 
-function syncTaskDue(form){
+function syncTaskDue(form,{clearDate=false}={}){
  const f=form.elements;
- if(!f.due_date.value){
+ if(!f.due_date.value&&clearDate){
   f.due_time.value='';f.repeat_rule.value='none';form.querySelector('.task-weekdays').hidden=true;f.calendar_sync.checked=false;
   for(const day of form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
  }
@@ -930,7 +930,7 @@ function syncTaskDue(form){
 root.addEventListener('change', async event => {
   const target = event.target;
   if(target.closest('.task-compact-form'))updateTaskDetailSummaries(target.form);
-  if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');syncTaskDue(target.form);}
+  if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');syncTaskDue(target.form,{clearDate:target.name==='due_date'});}
   if(target.name==='repeat_days'&&target.closest('.task-edit-form'))for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
   if(target.name==='repeat_rule'&&target.closest('.task-edit-form')){for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');target.form.elements.due_date.setCustomValidity('');const days=target.closest('form').querySelector('.task-weekdays');if(days)days.hidden=target.value!=='custom';return;}
   if(target.dataset.todoSelect){const ids=new Set(state.todoSelected??[]);if(target.checked)ids.add(target.dataset.todoSelect);else ids.delete(target.dataset.todoSelect);state.todoSelected=[...ids];draw();return;}
