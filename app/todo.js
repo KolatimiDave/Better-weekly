@@ -65,6 +65,20 @@ export function quickTask(text,today=taskToday(),now=new Date()){
  }
  return result;
 }
+// Legacy text-only tasks are interpreted as an editable draft, never written on open.
+export function detectedTaskDraft(task,today=taskToday(),now=new Date()){
+ if(!task||task.completed_at||task.deleted_at||task.due_date||task.due_time||task.reminder_at)return null;
+ const parsed=quickTask(task.title,today,now);
+ return parsed.due_date?{...task,...parsed,reminder_at:parsed.reminder_at??null}:null;
+}
+export function taskDueLocal(date,time){return date&&time?date+'T'+time.slice(0,5):'';}
+export function linkedTaskReminder(previousDue,nextDue,reminder){
+ return previousDue&&reminder===previousDue?nextDue:reminder;
+}
+export function canRemindAtDue(date,time,now=new Date()){
+ const local=taskDueLocal(date,time);
+ return Boolean(local&&Date.parse(local+':00+01:00')>+now);
+}
 export function taskCounts(items,today=taskToday()){
  const open=items.filter(t=>!t.completed_at&&!t.deleted_at);
  return {all:open.length,today:open.filter(t=>t.my_day===today||t.due_date===today).length,overdue:open.filter(t=>t.due_date&&t.due_date<today).length,upcoming:open.filter(t=>t.due_date&&t.due_date>today).length,important:open.filter(t=>t.priority==='high').length,completed:items.filter(t=>t.completed_at&&!t.deleted_at).length,trash:items.filter(t=>t.deleted_at).length};
