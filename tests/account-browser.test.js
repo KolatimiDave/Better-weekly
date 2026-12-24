@@ -178,6 +178,13 @@ test('Email invitations and single-use links create isolated accountability work
  await sam.reload();
  await sam.getByRole('link',{name:'View invitations',exact:true}).click();
  await join(sam,'Career');
+ // A fresh PWA launch opens the sole active workspace, but the directory remains accessible.
+ await sam.goto(base());
+ await sam.getByRole('heading',{name:'This week'}).waitFor();
+ assert.equal(await sam.locator('.active-workspace-name').innerText(),'Career');
+ await goHome(sam);
+ await sam.locator('.workspace-tile').getByRole('link',{name:'Open workspace'}).click();
+ await sam.getByRole('heading',{name:'This week'}).waitFor();
  await goHome(alex);
  await create(alex,'Fitness');
  await alex.getByRole('button',{name:'Generate invitation link',exact:true}).click();
@@ -191,7 +198,9 @@ test('Email invitations and single-use links create isolated accountability work
  assert.equal(fitnessFixture.members.length,1);
  await join(jordan,'Fitness');
  assert.equal(fitnessFixture.members.length,2);
- await goHome(alex);
+ await alex.goto(base());
+ await alex.getByRole('heading',{name:'Your accountability'}).waitFor();
+ assert.equal(await alex.locator('.workspace-tile').count(),2);
  await alex.getByRole('button',{name:'Sign out',exact:true}).count();
  const tile=label=>alex.locator('.workspace-tile').filter({has:alex.getByRole('heading',{name:label,exact:true})});
  await tile('Career').getByRole('link',{name:'Open workspace'}).click();

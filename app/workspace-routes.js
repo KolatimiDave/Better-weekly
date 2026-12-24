@@ -19,9 +19,13 @@ export function parseRoute(hash){
  if(workspacePages.has(parts[0])&&/^[a-z0-9/-]+$/i.test(raw))return {page:parts[0],workspace:null,legacy:true,args:parts.slice(1),route:raw};
  return {page:'home',workspace:null,args:[],invalid:Boolean(raw)};
 }
-export function resolveRoute(hash,memberships){
+export function resolveRoute(hash,memberships,{autoOpen=false}={}){
  const route=parseRoute(hash);
  memberships=memberships.filter(row=>!row.ended_at&&!row.archived_at);
+ // Only a startup or sign-in request may bypass the directory. Explicit account routes remain accessible.
+ if(autoOpen&&route.page==='home'&&!route.invalid&&memberships.length===1){
+  return {...route,page:'week',workspace:memberships[0].id,canonical:workspaceRoute(memberships[0].id)};
+ }
  const allowed=new Set(memberships.map(row=>row.id));
  if(route.workspace&&!allowed.has(route.workspace))return {page:'home',workspace:null,denied:true};
  if(route.legacy){

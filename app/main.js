@@ -306,7 +306,7 @@ async function refresh(options={}){
   }
   if(version!==requestVersion||state.user?.id!==account.id||location.hash!==hash)return;
   if(options.background&&(busy||dirty.size||document.activeElement?.matches('input,textarea,select')||document.querySelector('dialog[open]')||root.querySelector('.profile[open],.workspace-picker[open]'))){loading=false;livePending=true;banners();return;}
-  const target=resolveRoute(location.hash,state.workspaces);
+  const target=resolveRoute(location.hash,state.workspaces,{autoOpen:options.autoOpen===true});
   if(target.canonical)history.replaceState(null,'',target.canonical);
   else if(target.denied||target.choose||target.invalid){const old=parseRoute(location.hash).workspace;if(target.denied&&old)clearScopedWorkspace(account.id,old);history.replaceState(null,'','#home');}
   const chosen=target.workspace??null;
@@ -467,7 +467,7 @@ async function handleForm(form,fields=new FormData(form)) {
     }
     state.user = data.user;
     if(MULTI)history.replaceState(null,'',linkToken||page()==='invitations'?'#invitations':'#home');
-    dirty.clear();await refresh();
+    dirty.clear();await refresh({autoOpen:true});
     if (!MULTI&&mode === 'signup') location.hash = '#week';
     if(!refreshProblem&&!state.accountError)message('');
     return;
@@ -1031,7 +1031,7 @@ if (supabase) {
   const initialSessionTimer=setTimeout(()=>{
    if(initialSessionReceived||state.user)return;
    const saved=offlineUser();let stored=null;try{stored=JSON.parse(localStorage.getItem(authStorageKey)??'null');}catch{}
-   if(saved?.id&&stored?.user?.id===saved.id){state.user=stored.user;state.offline=true;state.connectionSlow=true;refresh({cached:true});}
+   if(saved?.id&&stored?.user?.id===saved.id){state.user=stored.user;state.offline=true;state.connectionSlow=true;refresh({cached:true,autoOpen:true});}
    else{draw();message('Check your internet connection, then sign in or retry.',true);}
   },CONNECTION_WAIT_MS);
   supabase.auth.onAuthStateChange((event, session) => {
@@ -1059,7 +1059,7 @@ if (supabase) {
           }catch(error){failed=true;resultMessage=userError(error,'calendar-connect',navigator.onLine);}
           callbackInProgress=false;await refresh({settingsForce:true});if(!refreshProblem&&!state.accountError)message(resultMessage,failed);settle();
         })();
-      }else refresh();
+      }else refresh({autoOpen:event==='INITIAL_SESSION'||event==='SIGNED_IN'});
     }, 0);
   });
 } else {

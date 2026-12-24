@@ -79,3 +79,23 @@ test('Obsolete join-code route redirects to the account invitation centre',()=>{
  const result=resolveRoute('#join-workspace',[{id:a}]);
  assert.equal(result.page,'invitations');assert.equal(result.canonical,'#invitations');assert.equal(result.workspace,null);
 });
+
+test('Startup opens exactly one active workspace without intercepting manual navigation',()=>{
+ const start={autoOpen:true},inactive=[{id:b,archived_at:'2026-12-16'},{id:owner,ended_at:'2026-12-16'}];
+ for(const hash of ['','#home']){
+  const result=resolveRoute(hash,[{id:a},...inactive],start);
+  assert.equal(result.page,'week');
+  assert.equal(result.workspace,a);
+  assert.equal(result.canonical,workspaceRoute(a));
+  for(const memberships of [[],inactive,[{id:a},{id:b}]]){
+   assert.equal(resolveRoute(hash,memberships,start).workspace,null);
+  }
+ }
+ assert.equal(resolveRoute('#home',[{id:a}]).workspace,null);
+ for(const hash of ['#workspaces','#personal','#profile','#invitations','#create-workspace','#reset','#join-workspace']){
+  assert.equal(resolveRoute(hash,[{id:a}],start).workspace,null);
+ }
+ assert.equal(resolveRoute(workspaceRoute(a,'goals'),[{id:a}],start).page,'goals');
+ assert.equal(resolveRoute(workspaceRoute(b),[{id:a}],start).denied,true);
+ assert.equal(resolveRoute('#unrecognized',[{id:a}],start).invalid,true);
+});
