@@ -860,7 +860,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await monthlySection.locator('details>summary').click();
  await monthlySection.getByLabel('Goal',{exact:true}).fill('Submit the first application');
  await monthlySection.getByLabel('Month',{exact:true}).fill('2027-01');
- await monthlySection.getByLabel('Annual goal',{exact:true}).selectOption(goal.id);
+ await monthlySection.locator('select[name=annual]').selectOption(goal.id);
  await monthlySection.getByLabel('Share with my partner').check();
  await monthlySection.getByRole('button',{name:'Add monthly goal'}).click();
  await section(alex,'Goal path').getByText('Submit the first application',{exact:true}).waitFor();
