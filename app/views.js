@@ -416,13 +416,19 @@ export function wrapped(state) {
 }
 
 export function inbox(state) {
-  return heading('Inbox',countUnread(state) ? countUnread(state) + ' unread' : 'You’re caught up') +
-    panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
-      '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><div class="row"><strong>' + escape(item.title) + '</strong>'+(item.read_at?'':badge('Unread'))+'</div>'+caption(dateTime(item.created_at)) +
-      (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
-      button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
-      (item.read_at ? '' : button('Mark read','data-action="notice-read" data-id="' + escape(item.id) + '"','text')) + '</div></article>'
-    ).join('') : emptyState('Nothing new in your inbox','Partner notes and plan responses appear here.',link('Go to this week','week/'+state.week,'quiet')));
+  const unread = countUnread(state);
+  const controls = unread ? '<div class="inbox-toolbar">' + button('Mark all as read','data-action="notice-read-all"','quiet') + caption(unread + ' unread message' + (unread===1?'':'s')) + '</div>' : '';
+  return heading('Inbox',unread ? unread + ' unread' : 'You’re caught up') +
+    panel('Messages',controls + (state.data.notices.length ? state.data.notices.map(item => {
+      const reactions = ['❤️','👍','😂','🎉','🙏','👀'];
+      const reactionButtons = '<div class="inbox-reactions" role="group" aria-label="React to ' + escape(item.title) + '">' +
+        reactions.map(emoji => '<button type="button" class="inbox-reaction' + (item.reaction===emoji?' selected':'') + '" data-action="notice-react" data-id="' + escape(item.id) + '" data-value="' + emoji + '" aria-label="React ' + emoji + '" aria-pressed="' + (item.reaction===emoji) + '" title="' + emoji + '">' + emoji + '</button>').join('') +
+        (item.reaction ? button('Clear','data-action="notice-react" data-id="' + escape(item.id) + '" data-value=""','text') : '') + '</div>';
+      return '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><div class="row"><strong>' + escape(item.title) + '</strong>'+(item.read_at?'':badge('Unread'))+'</div>'+caption(dateTime(item.created_at)) +
+        (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + reactionButtons + '<div class="actions">' +
+        button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
+        (item.read_at ? '' : button('Mark read','data-action="notice-read" data-id="' + escape(item.id) + '"','text')) + '</div></article>';
+    }).join('') : emptyState('Nothing new in your inbox','Partner notes and plan responses appear here.',link('Go to this week','week/'+state.week,'quiet'))));
 }
 
 export function settings(state) {
