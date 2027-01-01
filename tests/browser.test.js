@@ -695,7 +695,7 @@ test('Google Calendar settings offer a connection and never request credentials 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
-test('Settings feedback stays beside the saved form and preserves the open disclosure',async()=>{
+test('Settings feedback uses a fixed three-second toast without scrolling or closing the form',async()=>{
  const page=await signIn('alex@example.com',{width:375,height:812});
  await page.locator('.profile summary').click();
  await page.getByRole('link',{name:'Settings',exact:true}).click();
@@ -704,12 +704,14 @@ test('Settings feedback stays beside the saved form and preserves the open discl
  const detail=schedules.locator('details').first();
  await detail.getByLabel('Time in Lagos',{exact:true}).fill('18:30');
  await detail.getByRole('button',{name:'Save this schedule',exact:true}).click();
- await detail.getByRole('status').getByText('Check-in schedule saved.',{exact:true}).waitFor();
+ const toast=page.locator('#announcement');
+ await toast.getByRole('status').getByText('Check-in schedule saved.',{exact:true}).waitFor();
  assert.equal(await detail.evaluate(el=>el.open),true);
  assert.equal(await detail.getByLabel('Time in Lagos',{exact:true}).inputValue(),'18:30');
- assert.equal(await detail.locator('#announcement').evaluate(el=>getComputedStyle(el).position),'static');
- await detail.getByRole('button',{name:'Dismiss message'}).click();
- assert.equal(await page.locator('#announcement').textContent(),'');
+ assert.equal(await toast.evaluate(el=>getComputedStyle(el).position),'fixed');
+ assert.equal(await toast.evaluate(el=>el.classList.contains('feedback-floating')),true);
+ await toast.getByRole('button',{name:'Dismiss message'}).click();
+ assert.equal(await toast.textContent(),'');
  await page.setViewportSize({width:820,height:900});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.setViewportSize({width:320,height:740});
