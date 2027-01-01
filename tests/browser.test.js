@@ -813,10 +813,10 @@ test('Email reminder options and own-account test action appear in Settings',asy
  await panel.getByRole('button',{name:'Send test email',exact:true}).waitFor();
  const email=section(page,'Default reminders').getByLabel('Email',{exact:true});
  await email.check();await section(page,'Default reminders').getByRole('button',{name:'Save preferences',exact:true}).click();
- await section(page,'Default reminders').getByText('Reminder preferences saved.',{exact:true}).waitFor();
+ await page.locator('#announcement').getByText('Reminder preferences saved.',{exact:true}).waitFor();
  assert.equal(await section(page,'Default reminders').getByLabel('Email',{exact:true}).isChecked(),true);
  await panel.getByRole('button',{name:'Send test email',exact:true}).click();
- await panel.getByText('Test email queued to your account address. Check your inbox and spam folder.',{exact:true}).waitFor();
+ await page.locator('#announcement').getByText('Test email queued to your account address. Check your inbox and spam folder.',{exact:true}).waitFor();
 });
 
 test('A pending partner invitation can be sent from Settings after confirmation',async()=>{
