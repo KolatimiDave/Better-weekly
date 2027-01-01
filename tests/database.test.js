@@ -44,6 +44,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/021_weekly_shared_activity_only.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/022_email_reminders.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/023_partner_invite_email.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/024_inbox_reactions.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -442,4 +443,24 @@ test('Invitation email reservation is scoped to an unoccupied partner seat and r
  assert.equal((await status(owner)).email_status,'accepted');
  assert.equal((await db.query('select code_hash from public.workspace_invites where id=$1',[invite.id])).rows[0].code_hash,invite.hash);
  await assert.rejects(asUser(null,'select public.partner_invite_status()'),{code:'42501'});
+});
+
+
+test('Inbox reactions are one per notice, recipient-only, and bulk read is scoped', async () => {
+  const add = "insert into workspace_notices(workspace_id,recipient_id,sender_id,title,body,destination) values($1,$2,$3,$4,'','week') returning id";
+  const [{id:first}] = await asUser(alex,add,[space,alex,sam,'First notice']);
+  const [{id:second}] = await asUser(alex,add,[space,alex,sam,'Second notice']);
+  const [{id:outside}] = await db.query(add,[other,stranger,null,'Outside notice']);
+  assert.equal((await asUser(alex,"update workspace_notices set reaction='❤️' where id=$1 returning id",[first])).length,1);
+  assert.equal((await asUser(alex,"update workspace_notices set reaction='👍' where id=$1 returning id",[first])).length,1);
+  assert.deepEqual(await asUser(alex,"select reaction from workspace_notices where id=$1",[first]),[{reaction:'👍'}]);
+  await assert.rejects(asUser(alex,"update workspace_notices set reaction='🔥' where id=$1",[first]),{code:'23514'});
+  assert.equal((await asUser(sam,"update workspace_notices set reaction='😂' where id=$1 returning id",[first])).length,0);
+  assert.equal((await asUser(stranger,"update workspace_notices set reaction='😂' where id=$1 returning id",[first])).length,0);
+  await asUser(alex,"update workspace_notices set read_at=now() where id=$1",[second]);
+  await asUser(alex,"update workspace_notices set read_at=now() where workspace_id=$1 and recipient_id=$2 and show_in_app=true and read_at is null",[space,alex]);
+  assert.deepEqual(await asUser(alex,"select id,read_at is not null as is_read from workspace_notices where id in ($1,$2) order by id",[first,second]),[
+    {id:first,is_read:true},{id:second,is_read:true}
+  ]);
+  assert.deepEqual(await asUser(stranger,"select id,read_at from workspace_notices where id=$1",[outside]),[{id:outside,read_at:null}]);
 });
