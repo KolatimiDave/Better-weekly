@@ -159,10 +159,10 @@ export function goals(state) {
   return heading('Goals', 'Annual goals and the monthly steps toward them') + scopeTabs(state,'goal-scope',scope,false) +
     '<p class="goal-scope-note caption">' + escape(scope==='partner'?'View your partner’s annual and monthly goals. Only they can make changes.':'Manage your annual goals and the monthly steps toward them.') + '</p>' +
     '<div class="split">' +
-    panel('Goal path', scoped.map(item => '<div class="goal"><strong>' + escape(item.title) +
-      '</strong> ' + badge(who(state, item)) + caption(item.year) + '<ul>' +
+    panel('Goal path', scoped.map(item => '<div class="goal"><div class="goal-heading"><div><strong>' + escape(item.title) +
+      '</strong> ' + badge(who(state, item)) + caption(item.year) + '</div>' + (scope === 'own' ? '<button class="btn quiet goal-delete" type="button" data-action="goal-delete" data-kind="annual" data-id="' + escape(item.id) + '">Delete</button>' : '') + '</div><ul>' +
       state.data.monthly.filter(goal => goal.annual_goal_id === item.id)
-        .map(goal => '<li>' + escape(goal.title) + ' <span class="caption">' + escape(monthName(goal.month)) + '</span></li>').join('') +
+        .map(goal => '<li><span>' + escape(goal.title) + ' <span class="caption">' + escape(monthName(goal.month)) + '</span></span>' + (scope === 'own' ? '<button class="btn quiet goal-delete" type="button" data-action="goal-delete" data-kind="monthly" data-id="' + escape(goal.id) + '">Delete</button>' : '') + '</li>').join('') +
       '</ul></div>').join('') || emptyState(scope==='partner'?'Your partner hasn’t added an annual goal yet.':'Start with an annual goal',scope==='partner'?'Their goals will appear here automatically.':'Add your first annual goal to get started.',scope==='own'?button('Create a goal','data-action="focus-annual"','quiet'):'')) +
     (scope === 'own' ? panel('Add an annual goal', form('annual', field('Goal', titleInput) +
       field('Year', '<input type="number" name="year" required min="2000" max="2200" value="' + escape(state.week.slice(0, 4)) + '">'), 'Add annual goal')) +
