@@ -54,6 +54,8 @@ before(async () => {
   catch(error) { console.error('Goal migration 028 failed:', error); throw error; }
   try { await db.exec(await readFile(new URL('../db/029_goal_membership_visibility.sql', import.meta.url), 'utf8')); }
   catch(error) { console.error('Goal migration 029 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/030_goal_reflection_parent_sharing.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 030 failed:', error); throw error; }
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -528,4 +530,14 @@ test('Goal sharing controls partner visibility and reflections remain scoped to 
  await asUser(sam,"insert into goal_reflections(workspace_id,goal_owner_id,author_id,annual_goal_id,body) values($1,$2,$3,$4,'Partner encouragement')",[space,alex,sam,privateGoal]);
  assert.equal((await asUser(alex,"select body from goal_reflections where annual_goal_id=$1 order by created_at",[privateGoal])).length,2);
  await assert.rejects(asUser(stranger,"insert into goal_reflections(workspace_id,goal_owner_id,author_id,annual_goal_id,body) values($1,$2,$3,$4,'No access')",[space,alex,stranger,privateGoal]),{code:'42501'});
+});
+
+
+test('Partner monthly reflections require both the monthly goal and its annual parent to be shared',async()=>{
+ const [{id:annual}] = (await db.query("insert into annual_goals(workspace_id,owner_id,title,year,is_shared) values($1,$2,'Private annual parent',2027,false) returning id",[space,alex])).rows;
+ const [{id:monthly}] = (await db.query("insert into monthly_goals(workspace_id,owner_id,annual_goal_id,title,month,is_shared) values($1,$2,$3,'Accidentally shared child','2027-01-01',true) returning id",[space,alex,annual])).rows;
+ const insert="insert into goal_reflections(workspace_id,goal_owner_id,author_id,monthly_goal_id,body) values($1,$2,$3,$4,'Partner note')";
+ await assert.rejects(asUser(sam,insert,[space,alex,sam,monthly]),{code:'42501'});
+ await asUser(alex,"update annual_goals set is_shared=true where id=$1",[annual]);
+ await asUser(sam,insert,[space,alex,sam,monthly]);
 });
