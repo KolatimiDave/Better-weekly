@@ -878,6 +878,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await section(alex,'Goal path').getByText('75% complete',{exact:true}).first().waitFor();
  assert.equal(tables.monthly_goals.find(g=>g.id===month.id).progress,75);
  await nav(sam,'Goals').click();
+ await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await sam.getByRole('button',{name:'Alex',exact:true}).click();
  await section(sam,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
  await section(sam,'Goal path').getByText('Submit the first application',{exact:true}).waitFor();
