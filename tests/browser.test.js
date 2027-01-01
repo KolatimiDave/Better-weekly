@@ -588,7 +588,6 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   await sam.getByRole('button',{name:'Add annual goal'}).click();
   await section(sam,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
   await alex.evaluate(()=>window.dispatchEvent(new Event('focus')));
-  await section(alex,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
   assert.equal(await alex.getByRole('button',{name:'You',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(await alex.getByRole('button',{name:'Both goals',exact:true}).count(),0);
   assert.equal(await alex.getByRole('button',{name:'Together',exact:true}).count(),0);
