@@ -52,6 +52,8 @@ before(async () => {
   catch(error) { console.error('Goal migration 027 failed:', error); throw error; }
   try { await db.exec(await readFile(new URL('../db/028_goal_owner_updates_and_privacy.sql', import.meta.url), 'utf8')); }
   catch(error) { console.error('Goal migration 028 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/029_goal_membership_visibility.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 029 failed:', error); throw error; }
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -455,9 +457,9 @@ test('Invitation email reservation is scoped to an unoccupied partner seat and r
 
 test('Inbox reactions are one per notice, recipient-only, and bulk read is scoped', async () => {
   const add = "insert into workspace_notices(workspace_id,recipient_id,sender_id,title,body,destination) values($1,$2,$3,$4,'','week') returning id";
-  const [{id:first}] = await db.query(add,[space,alex,sam,'First notice']);
-  const [{id:second}] = await db.query(add,[space,alex,sam,'Second notice']);
-  const [{id:outside}] = await db.query(add,[other,stranger,null,'Outside notice']);
+  const [{id:first}] = (await db.query(add,[space,alex,sam,'First notice'])).rows;
+  const [{id:second}] = (await db.query(add,[space,alex,sam,'Second notice'])).rows;
+  const [{id:outside}] = (await db.query(add,[other,stranger,null,'Outside notice'])).rows;
   assert.equal((await asUser(alex,"update workspace_notices set reaction='❤️' where id=$1 returning id",[first])).length,1);
   assert.equal((await asUser(alex,"update workspace_notices set reaction='👍' where id=$1 returning id",[first])).length,1);
   assert.deepEqual(await asUser(alex,"select reaction from workspace_notices where id=$1",[first]),[{reaction:'👍'}]);
@@ -475,7 +477,7 @@ test('Inbox reactions are one per notice, recipient-only, and bulk read is scope
 
 test('Adding or changing an inbox reaction notifies the original sender once; removal is silent', async () => {
   const add = "insert into workspace_notices(workspace_id,recipient_id,sender_id,title,body,destination) values($1,$2,$3,$4,'','week') returning id";
-  const [{id:source}] = await db.query(add,[space,alex,sam,'Reaction notification source']);
+  const [{id:source}] = (await db.query(add,[space,alex,sam,'Reaction notification source'])).rows;
 
   await asUser(alex,"update workspace_notices set reaction='❤️' where id=$1",[source]);
   let notices=await asUser(sam,"select id,recipient_id,sender_id,body,related_notice_id,read_at from workspace_notices where related_notice_id=$1",[source]);
