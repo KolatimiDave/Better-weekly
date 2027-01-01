@@ -152,8 +152,8 @@ fieldset .checkbox:has(input:checked){background:#f2eefc;border-color:#dcd2f7;co
 .settings-schedules details form{margin-top:6px}
 #announcement:not(:empty){display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid #cde8da;border-radius:11px;background:#eff8f3;color:var(--success);font-size:.87rem;line-height:1.45;box-shadow:none}
 #announcement.error:not(:empty){background:#fff2f1;color:var(--danger);border-color:#efd0d0}
-#announcement.feedback-floating:not(:empty){position:fixed;z-index:30;bottom:24px;right:24px;max-width:min(390px,calc(100vw - 32px));box-shadow:0 10px 32px #211b3424;animation:feedback-in .22s cubic-bezier(.2,.8,.2,1) both}
-#announcement.feedback-floating.is-leaving{animation:feedback-out .19s ease-in both}
+#announcement.feedback-floating:not(:empty){position:fixed;z-index:1000;bottom:24px;right:24px;max-width:min(390px,calc(100vw - 32px));pointer-events:none;box-shadow:0 10px 32px #211b3424;animation:feedback-in .22s cubic-bezier(.2,.8,.2,1) both}
+#announcement.feedback-floating .feedback-close{pointer-events:auto}\n#announcement.feedback-floating.is-leaving{animation:feedback-out .19s ease-in both}
 @keyframes feedback-in{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 @keyframes feedback-out{to{opacity:0;transform:translate3d(0,8px,0)}}
 @media(prefers-reduced-motion:reduce){#announcement.feedback-floating:not(:empty),#announcement.feedback-floating.is-leaving{animation:none}}
