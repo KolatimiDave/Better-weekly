@@ -8,7 +8,7 @@ language plpgsql security definer set search_path='' as $guard$
 declare w uuid;
 begin
  w:=case when tg_op='DELETE' then old.workspace_id else new.workspace_id end;
- perform 1 from public.workspaces where id=w and ended_at is null for share;
+ perform 1 from public.workspaces where id=w for share;
  if not found then raise exception 'Workspace unavailable' using errcode='42501'; end if;
  if tg_op='DELETE' then return old; else return new; end if;
 end $guard$;
