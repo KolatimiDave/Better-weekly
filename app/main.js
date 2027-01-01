@@ -907,6 +907,22 @@ root.addEventListener('click', async event => {
       if(!Number.isInteger(day)||day<0||day>6||habitDayStatus(state.week,day,0)==='upcoming'){message('You can only tick today or past days.',true);return;}
       await saveScoped(supabase,'weekly_habits',{ticks:habit.ticks ^ (1 << day)},id);
       await refresh();if(!refreshProblem&&state.user&&!state.accountError)message('Habit updated.');
+    } else if (action === 'notice-read-all') {
+      if (state.offline || !navigator.onLine) throw new Error('Reconnect to mark your inbox as read.');
+      const now = new Date().toISOString();
+      const { data, error } = await supabase.from('workspace_notices').update({read_at:now})
+        .eq('workspace_id',state.workspaceId).eq('recipient_id',state.user.id)
+        .eq('show_in_app',true).is('read_at',null).select('id');
+      if (error) throw error;
+      await refresh();
+      if (!refreshProblem && state.user && !state.accountError) message((data?.length ?? 0) + ' inbox message' + (data?.length===1?'':'s') + ' marked as read.');
+    } else if (action === 'notice-react') {
+      if (state.offline || !navigator.onLine) throw new Error('Reconnect to react to an inbox message.');
+      const allowed = ['❤️','👍','😂','🎉','🙏','👀'];
+      if (value && !allowed.includes(value)) throw new Error('Choose one of the available reactions.');
+      await saveScoped(supabase,'workspace_notices',{reaction:value||null},id);
+      await refresh();
+      if (!refreshProblem && state.user && !state.accountError) message(value ? 'Reaction saved.' : 'Reaction cleared.');
     } else if (action === 'notice-open' || action === 'notice-read') {
       const item = state.data.notices.find(row => row.id === id);
       if (!item) return;
