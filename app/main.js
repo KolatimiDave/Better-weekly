@@ -679,6 +679,33 @@ root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
+  if (action === 'goal-delete') {
+    const kind = button.dataset.kind;
+    const table = kind === 'annual' ? 'annual_goals' : kind === 'monthly' ? 'monthly_goals' : null;
+    const record = kind === 'annual' ? state.data.annual.find(item => item.id === id && item.owner_id === state.user.id) :
+      kind === 'monthly' ? state.data.monthly.find(item => item.id === id && item.owner_id === state.user.id) : null;
+    if (!table || !record) return;
+    const hasChildren = kind === 'annual' ? state.data.monthly.some(item => item.annual_goal_id === id) :
+      state.data.priorities.some(item => item.monthly_goal_id === id);
+    if (hasChildren) {
+      message(kind === 'annual' ? 'Delete its monthly goals first.' : 'Delete its linked weekly priorities first.', true);
+      return;
+    }
+    const label = kind === 'annual' ? 'annual goal' : 'monthly goal';
+    if (!await confirmAction({title:'Delete this ' + label + '?',description:'“' + record.title + '” will be permanently deleted. This cannot be undone.',label:'Delete goal',danger:true})) return;
+    beginBusy();
+    try {
+      const {error} = await supabase.from(table).delete().eq('id',id).eq('owner_id',state.user.id).eq('workspace_id',state.workspaceId);
+      if (error) throw error;
+      await refresh();
+      message('Goal deleted.');
+    } catch (error) {
+      message(friendlyError(error),true);
+    } finally {
+      endBusy();
+    }
+    return;
+  }
   if(action==='todo-menu'){state.todoMenu=true;state.todoDetail=null;state.todoListAction=null;draw();return;}
   if(action==='todo-close-menu'){await closeTaskModal('menu');return;}
   if(action==='todo-close-detail'){await closeTaskModal('detail');return;}
