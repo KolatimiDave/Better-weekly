@@ -879,6 +879,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await reflect.locator('summary').click();
  await reflect.getByLabel('Your note',{exact:true}).fill('You are making good progress.');
  await reflect.getByRole('button',{name:'Post reflection'}).click();
+ await alex.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await section(alex,'Goal path').getByText('You are making good progress.',{exact:true}).waitFor();
  await nav(alex,'Goals').click();
  await alex.getByLabel('Filter by type').selectOption('Monthly');
