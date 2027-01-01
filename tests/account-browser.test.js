@@ -224,7 +224,7 @@ test('Email invitations and single-use links create isolated accountability work
  assert.equal(await refresh.isEnabled(),true);
 
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
- const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
+ const annual=section(alex,'Add an annual goal');await annual.locator('details>summary').click();await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
  // Wait past the delayed snapshot. A stale editor would lose the typed value.
  await latency();assert.equal(await annual.getByLabel('Goal',{exact:true}).inputValue(),'Career goal only');
  await annual.getByRole('button',{name:'Add annual goal',exact:true}).click();await alex.locator('.goal strong').filter({hasText:/^Career goal only$/}).waitFor();
@@ -260,7 +260,7 @@ test('Email invitations and single-use links create isolated accountability work
  await picker.locator('.workspace-option').filter({hasText:'Fitness'}).click();
  await alex.getByRole('heading',{name:'This week'}).waitFor();
  assert.equal(new URL(alex.url()).hash,'#w/'+[...spaces.values()].find(w=>w.label==='Fitness').id+'/week');
- await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).waitFor();
  assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Inbox',exact:true}).click();
  await alex.getByRole('heading',{name:'Inbox',exact:true}).waitFor();
