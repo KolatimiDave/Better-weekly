@@ -719,7 +719,7 @@ root.addEventListener('click', async event => {
   beginBusy();
   const originalLabel=button.textContent;
   button.disabled = true;
-  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…','habit-tick':'Saving…','notice-read':'Marking…','invite-respond':'Responding…','invite-link-v3':'Creating link…','account-export':'Exporting…'}[action];
+  const pendingLabel={'calendar-connect':'Connecting…','calendar-sync':'Requesting sync…','calendar-disconnect':'Disconnecting…','push-on':'Enabling…','push-off':'Disabling…','push-test':'Sending…','email-test':'Queuing…','email-status':'Checking…','invite-send':'Sending…','refresh':'Refreshing…','restore-version':'Restoring…','habit-tick':'Saving…','notice-read':'Marking…','notice-read-all':'Marking all…','invite-respond':'Responding…','invite-link-v3':'Creating link…','account-export':'Exporting…'}[action];
   const iconRefresh=button.classList.contains('week-refresh');
   const habitTick=action==='habit-tick';
   const refreshLabel=iconRefresh?button.getAttribute('aria-label'):null;
@@ -888,6 +888,15 @@ root.addEventListener('click', async event => {
         item.read_at = new Date().toISOString();
         location.hash = scopedHash(item.destination);
       } else await refresh();
+    } else if (action === 'notice-read-all') {
+      const unread=state.data.notices.filter(item=>!item.read_at);
+      if(!unread.length)return;
+      let query=supabase.from('workspace_notices').update({read_at:new Date().toISOString()}).in('id',unread.map(item=>item.id));
+      if(MULTI)query=query.eq('workspace_id',state.workspaceId);
+      const {error}=await query;
+      if(error)throw error;
+      await refresh();
+      if(!refreshProblem&&state.user&&!state.accountError)message('All inbox messages marked as read.');
     } else if (action === 'refresh') {
       await refresh({settingsForce:true});if(state.user&&!refreshProblem)message(state.offline?'Offline — showing previously loaded data.':'Up to date.',state.offline);
     } else if(action==='copy-recovery'){
