@@ -587,15 +587,33 @@ async function handleForm(form,fields=new FormData(form)) {
       break;
     }
     case 'annual':
-      await saveScoped(supabase, 'annual_goals', {
-        ...shared, title: field('title'), year: Number(field('year')),
-      });
+      await saveScoped(supabase,'annual_goals',{...shared,title:field('title'),year:Number(field('year')),category_id:field('category_id')||null,is_shared:fields.get('is_shared')==='true'});
       break;
-    case 'monthly':
-      await saveScoped(supabase, 'monthly_goals', {
-        ...shared, title: field('title'), annual_goal_id: field('annual'), month: field('month') + '-01',
-      });
+    case 'monthly': {
+      const parent=state.data.annual.find(g=>g.id===field('annual')&&g.owner_id===state.user.id);
+      await saveScoped(supabase,'monthly_goals',{...shared,title:field('title'),annual_goal_id:field('annual'),month:field('month')+'-01',category_id:field('category_id')||parent?.category_id||null,is_shared:fields.get('is_shared')==='true'||Boolean(parent?.is_shared)});
       break;
+    }
+    case 'category':
+      await saveScoped(supabase,'goal_categories',{...shared,name:field('name').trim(),colour:field('colour')||'purple'});
+      break;
+    case 'category-edit':
+      await saveScoped(supabase,'goal_categories',{name:field('name').trim(),colour:field('colour')||'purple'},field('id'));
+      break;
+    case 'goal-update': {
+      const kind=field('kind'),table=kind==='annual'?'annual_goals':kind==='monthly'?'monthly_goals':null;
+      const goal=(kind==='annual'?state.data.annual:state.data.monthly).find(g=>g.id===field('id')&&g.owner_id===state.user.id);
+      if(!table||!goal)throw new Error('Goal not found.');
+      const status=field('status'),progress=status==='completed'?100:Number(field('progress'));
+      await saveScoped(supabase,table,{progress,status,category_id:field('category_id')||null,is_shared:fields.get('is_shared')==='true'},goal.id);
+      break;
+    }
+    case 'goal-reflection': {
+      const kind=field('kind'),goal=(kind==='annual'?state.data.annual:state.data.monthly).find(g=>g.id===field('goal_id'));
+      if(!goal)throw new Error('Goal not found.');
+      await saveScoped(supabase,'goal_reflections',{...shared,goal_owner_id:goal.owner_id,author_id:state.user.id,annual_goal_id:kind==='annual'?goal.id:null,monthly_goal_id:kind==='monthly'?goal.id:null,body:field('body').trim()});
+      break;
+    }
     case 'priority': {
       const slot = nextSlot();
       if (!slot) throw new Error('Your three priority slots are full for this week.');
@@ -628,7 +646,7 @@ async function handleForm(form,fields=new FormData(form)) {
   } else {
     await refresh({settingsForce:mode==='calendar-preferences'});
     if(refreshProblem||!state.user||state.accountError)return;
-    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
+    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',category:'Category created.','category-edit':'Category updated.','goal-update':'Goal progress updated.','goal-reflection':'Reflection posted.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
     message(mode==='workspace-action'&&field('action')==='nudge'?'Note sent to your partner.':success[mode]??'Changes saved.');
   }
   if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });
@@ -679,6 +697,11 @@ root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
+  if(action==='category-delete'){
+    const cat=state.data.categories?.find(g=>g.id===id&&g.owner_id===state.user.id);if(!cat)return;
+    if(!await confirmAction({title:'Delete this category?',description:'Goals using it become uncategorised. The goals remain.',label:'Delete category',danger:true}))return;
+    beginBusy();try{const {error}=await supabase.from('goal_categories').delete().eq('id',id).eq('owner_id',state.user.id).eq('workspace_id',state.workspaceId);if(error)throw error;await refresh();message('Category deleted.');}catch(error){message(friendlyError(error),true);}finally{endBusy();}return;
+  }
   if (action === 'goal-delete') {
     const kind = button.dataset.kind;
     const table = kind === 'annual' ? 'annual_goals' : kind === 'monthly' ? 'monthly_goals' : null;
@@ -977,6 +1000,13 @@ function syncTaskDue(form,{clearDate=false}={}){
 }
 root.addEventListener('change', async event => {
   const target = event.target;
+  if(['goal-type-filter','goal-category-filter','goal-status-filter','goal-year'].includes(target.id)){
+    if(target.id==='goal-type-filter')state.goalTypeFilter=target.value;
+    if(target.id==='goal-category-filter')state.goalCategoryFilter=target.value;
+    if(target.id==='goal-status-filter')state.goalStatusFilter=target.value;
+    if(target.id==='goal-year')state.goalYear=Number(target.value);
+    draw();return;
+  }
   if(target.closest('.task-compact-form'))updateTaskDetailSummaries(target.form);
   if(['due_date','due_time'].includes(target.name)&&target.closest('.task-edit-form')){const f=target.form.elements;f.due_date.setCustomValidity('');f.due_time.setCustomValidity('');syncTaskDue(target.form,{clearDate:target.name==='due_date'});}
   if(target.name==='repeat_days'&&target.closest('.task-edit-form'))for(const day of target.form.querySelectorAll('[name=repeat_days]'))day.setCustomValidity('');
@@ -1014,6 +1044,7 @@ root.addEventListener('change',markDirty,true);
 root.addEventListener('input',markDirty,true);
 root.addEventListener('focusout',()=>setTimeout(settle,50));
 root.addEventListener('input', event => {
+  if(event.target.id==='goal-search'){state.goalSearch=event.target.value;const q=state.goalSearch.trim().toLowerCase();for(const row of root.querySelectorAll('[data-goal-row]'))row.hidden=!(row.dataset.search??'').includes(q);const empty=root.querySelector('.goal-register-empty');if(empty)empty.hidden=[...root.querySelectorAll('[data-goal-row]')].some(r=>!r.hidden);return;}
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
 
