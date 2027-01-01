@@ -611,7 +611,7 @@ async function handleForm(form,fields=new FormData(form)) {
     case 'goal-reflection': {
       const kind=field('kind'),goal=(kind==='annual'?state.data.annual:state.data.monthly).find(g=>g.id===field('goal_id'));
       if(!goal)throw new Error('Goal not found.');
-      await saveScoped(supabase,'goal_reflections',{...shared,goal_owner_id:goal.owner_id,author_id:state.user.id,annual_goal_id:kind==='annual'?goal.id:null,monthly_goal_id:kind==='monthly'?goal.id:null,body:field('body').trim()});
+      await saveScoped(supabase,'goal_reflections',{workspace_id:state.data.membership.workspace_id,goal_owner_id:goal.owner_id,author_id:state.user.id,annual_goal_id:kind==='annual'?goal.id:null,monthly_goal_id:kind==='monthly'?goal.id:null,body:field('body').trim()});
       break;
     }
     case 'priority': {
