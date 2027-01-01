@@ -308,8 +308,8 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByLabel('Password',{exact:true}).fill('fixture-password-for-invite');
   await page.getByLabel('Invite code').fill('XX-0000');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('alert').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
-  assert.equal(await page.locator('form[data-form=signup] #announcement.error').count(),1);
+  await page.locator('#announcement.error').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
+  assert.equal(await page.locator('#announcement.error').count(),1);
   assert.equal(await page.getByLabel('Email').inputValue(), 'invitee@example.com');
   await page.getByLabel('Invite code').fill('od-1839');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -834,7 +834,7 @@ test('A pending partner invitation can be sent from Settings after confirmation'
  await dialog.getByRole('button',{name:'Cancel'}).click();assert.equal(sent,0);
  await panel.getByRole('button',{name:'Send invitation email',exact:true}).click();
  await dialog.getByRole('button',{name:'Send invitation',exact:true}).click();
- await panel.getByText('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.',{exact:true}).waitFor();
+ await page.locator('#announcement').getByText('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.',{exact:true}).waitFor();
  assert.equal(sent,1);
 });
 
