@@ -46,6 +46,14 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/023_partner_invite_email.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/024_inbox_reactions.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/025_inbox_reaction_notifications.sql', import.meta.url), 'utf8'));
+  try { await db.exec(await readFile(new URL('../db/026_goal_categories_progress_reflections.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 026 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/027_goal_live_updates.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 027 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/028_goal_owner_updates_and_privacy.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 028 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/029_goal_membership_visibility.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 029 failed:', error); throw error; }
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -64,10 +72,10 @@ async function asUser(user, sql, params = []) {
 }
 
 test('A partner can read the goal hierarchy and outsiders cannot', async () => {
-  const addAnnual = 'insert into annual_goals (id,workspace_id,owner_id,title,year) values ($1,$2,$3,$4,2026)';
+  const addAnnual = 'insert into annual_goals (id,workspace_id,owner_id,title,year,is_shared) values ($1,$2,$3,$4,2026,true)';
   await asUser(alex, addAnnual, [annual, space, alex, 'Write regularly']);
   await asUser(sam, addAnnual, [partnerAnnual, space, sam, 'Make time to rest']);
-  const addMonthly = "insert into monthly_goals (id,workspace_id,owner_id,annual_goal_id,title,month) values ($1,$2,$3,$4,'Write four drafts','2026-12-01')";
+  const addMonthly = "insert into monthly_goals (id,workspace_id,owner_id,annual_goal_id,title,month,is_shared) values ($1,$2,$3,$4,'Write four drafts','2026-12-01',true)";
   await assert.rejects(asUser(alex, addMonthly, [monthly, space, alex, partnerAnnual]), { code: '23503' });
   await assert.rejects(asUser(stranger, addAnnual, [annual, space, alex, 'Unauthorized']), { code: '42501' });
   await asUser(alex, addMonthly, [monthly, space, alex, annual]);
@@ -381,7 +389,7 @@ test('OAuth state and encrypted calendar credentials are inaccessible to both br
 test('Live revisions are account scoped; shared writes notify both members, private writes do not',async()=>{
  const revision=async user=>Number((await asUser(user,'select revision from workspace_change_signals'))[0].revision);
  const before=[await revision(alex),await revision(sam),await revision(stranger)];
- await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Live shared goal',2027)",[space,alex]);
+ await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year,is_shared) values($1,$2,'Live shared goal',2027,true)",[space,alex]);
  const after=[await revision(alex),await revision(sam),await revision(stranger)];
  assert.ok(after[0]>before[0]&&after[1]>before[1]);assert.equal(after[2],before[2]);
  await asUser(alex,"insert into daily_todos(workspace_id,owner_id,title) values($1,$2,'Private live task')",[space,alex]);
@@ -449,9 +457,9 @@ test('Invitation email reservation is scoped to an unoccupied partner seat and r
 
 test('Inbox reactions are one per notice, recipient-only, and bulk read is scoped', async () => {
   const add = "insert into workspace_notices(workspace_id,recipient_id,sender_id,title,body,destination) values($1,$2,$3,$4,'','week') returning id";
-  const [{id:first}] = await db.query(add,[space,alex,sam,'First notice']);
-  const [{id:second}] = await db.query(add,[space,alex,sam,'Second notice']);
-  const [{id:outside}] = await db.query(add,[other,stranger,null,'Outside notice']);
+  const [{id:first}] = (await db.query(add,[space,alex,sam,'First notice'])).rows;
+  const [{id:second}] = (await db.query(add,[space,alex,sam,'Second notice'])).rows;
+  const [{id:outside}] = (await db.query(add,[other,stranger,null,'Outside notice'])).rows;
   assert.equal((await asUser(alex,"update workspace_notices set reaction='❤️' where id=$1 returning id",[first])).length,1);
   assert.equal((await asUser(alex,"update workspace_notices set reaction='👍' where id=$1 returning id",[first])).length,1);
   assert.deepEqual(await asUser(alex,"select reaction from workspace_notices where id=$1",[first]),[{reaction:'👍'}]);
@@ -469,7 +477,7 @@ test('Inbox reactions are one per notice, recipient-only, and bulk read is scope
 
 test('Adding or changing an inbox reaction notifies the original sender once; removal is silent', async () => {
   const add = "insert into workspace_notices(workspace_id,recipient_id,sender_id,title,body,destination) values($1,$2,$3,$4,'','week') returning id";
-  const [{id:source}] = await db.query(add,[space,alex,sam,'Reaction notification source']);
+  const [{id:source}] = (await db.query(add,[space,alex,sam,'Reaction notification source'])).rows;
 
   await asUser(alex,"update workspace_notices set reaction='❤️' where id=$1",[source]);
   let notices=await asUser(sam,"select id,recipient_id,sender_id,body,related_notice_id,read_at from workspace_notices where related_notice_id=$1",[source]);
@@ -490,4 +498,34 @@ test('Adding or changing an inbox reaction notifies the original sender once; re
   assert.equal(notices.length,1);
   assert.equal(notices[0].id,notificationId);
   assert.match(notices[0].body,/👍/);
+});
+
+
+test('Goal categories are owner-managed, reusable and cascade to uncategorised goals safely', async () => {
+ const [{id:category}] = await asUser(alex,"insert into goal_categories(workspace_id,owner_id,name,colour) values($1,$2,'Education','purple') returning id",[space,alex]);
+ await asUser(alex,"update annual_goals set category_id=$1,is_shared=true,progress=60,status='in_progress' where id=$2",[category,annual]);
+ await asUser(alex,"update monthly_goals set category_id=$1,progress=25,status='at_risk' where id=$2",[category,monthly]);
+ assert.equal((await asUser(alex,"select id from goal_categories where id=$1",[category])).length,1);
+ assert.equal((await asUser(sam,"select id from goal_categories where id=$1",[category])).length,1);
+ assert.deepEqual(await asUser(sam,"update goal_categories set name='Changed' where id=$1 returning id",[category]),[]);
+ await assert.rejects(asUser(alex,"insert into goal_categories(workspace_id,owner_id,name) values($1,$2,'education')",[space,alex]),{code:'23505'});
+ await asUser(alex,"delete from goal_categories where id=$1",[category]);
+ assert.equal((await asUser(alex,"select category_id from annual_goals where id=$1",[annual]))[0].category_id,null);
+ assert.equal((await asUser(alex,"select category_id from monthly_goals where id=$1",[monthly]))[0].category_id,null);
+});
+
+test('Goal sharing controls partner visibility and reflections remain scoped to shared goals', async () => {
+ const privateGoal='30000000-0000-4000-8000-000000000001';
+ const [{id:privateCategory}] = await asUser(alex,"insert into goal_categories(workspace_id,owner_id,name) values($1,$2,'Private label') returning id",[space,alex]);
+ await asUser(alex,"insert into annual_goals(id,workspace_id,owner_id,title,year,category_id,is_shared) values($1,$2,$3,'Private plan',2027,$4,false)",[privateGoal,space,alex,privateCategory]);
+ await asUser(alex,"insert into goal_reflections(workspace_id,goal_owner_id,author_id,annual_goal_id,body) values($1,$2,$2,$3,'Private note')",[space,alex,privateGoal]);
+ assert.equal((await asUser(sam,"select id from annual_goals where id=$1",[privateGoal])).length,0);
+ assert.equal((await asUser(sam,"select id from goal_categories where id=$1",[privateCategory])).length,0);
+ assert.equal((await asUser(sam,"select id from goal_reflections where annual_goal_id=$1",[privateGoal])).length,0);
+ await asUser(alex,"update annual_goals set is_shared=true where id=$1",[privateGoal]);
+ assert.equal((await asUser(sam,"select id from goal_categories where id=$1",[privateCategory])).length,1);
+ assert.equal((await asUser(sam,"select body from goal_reflections where annual_goal_id=$1",[privateGoal]))[0].body,'Private note');
+ await asUser(sam,"insert into goal_reflections(workspace_id,goal_owner_id,author_id,annual_goal_id,body) values($1,$2,$3,$4,'Partner encouragement')",[space,alex,sam,privateGoal]);
+ assert.equal((await asUser(alex,"select body from goal_reflections where annual_goal_id=$1 order by created_at",[privateGoal])).length,2);
+ await assert.rejects(asUser(stranger,"insert into goal_reflections(workspace_id,goal_owner_id,author_id,annual_goal_id,body) values($1,$2,$3,$4,'No access')",[space,alex,stranger,privateGoal]),{code:'42501'});
 });

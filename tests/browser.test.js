@@ -20,7 +20,7 @@ const tables = {
   })),
   priority_history: [], weekly_habits: [], schedule_overrides: [], shared_plans: [], quarter_reviews: [],
   workspace_preferences: [], workspace_notices: [], priority_links: [], goal_decisions: [], workspace_events: [],
-  annual_goals: [], monthly_goals: [], weekly_priorities: [], checkins: [], checkin_responses: [], daily_todos: [],
+  annual_goals: [], monthly_goals: [], goal_categories: [], goal_reflections: [], weekly_priorities: [], checkins: [], checkin_responses: [], daily_todos: [],
 };
 let browser;
 let server;
@@ -42,7 +42,8 @@ function fixtureSnapshot(id,{p_week:week,p_priority:priority,p_quarter:quarter,p
   const paired=[...users.values()].filter(x=>['Alex','Sam'].includes(x.name));
   const inWeek=name=>tables[name].filter(x=>x.week_start===week);
   const checkins=inWeek('checkins').filter(x=>x.owner_id===id||x.shared);
-  return {membership:member,revision:fixtureRevision(id),annual:tables.annual_goals,monthly:tables.monthly_goals,
+  const annual= tables.annual_goals.filter(g=>g.owner_id===id||g.is_shared);const monthly=tables.monthly_goals.filter(g=>g.owner_id===id||(g.is_shared&&annual.some(a=>a.id===g.annual_goal_id)));const categories=tables.goal_categories.filter(c=>c.owner_id===id||annual.some(g=>g.category_id===c.id)||monthly.some(g=>g.category_id===c.id));const goalReflections=tables.goal_reflections.filter(r=>r.author_id===id||annual.some(g=>g.id===r.annual_goal_id)||monthly.some(g=>g.id===r.monthly_goal_id));
+  return {membership:member,revision:fixtureRevision(id),annual,monthly,categories,goalReflections,
     priorities:tables.weekly_priorities.filter(x=>x.week_start>=shift(week,-21)&&x.week_start<=week).sort((a,b)=>(a.slot??99)-(b.slot??99)),
     checkins,responses:tables.checkin_responses.filter(x=>checkins.some(c=>c.id===x.checkin_id)),
     todos:ownRows('daily_todos',id),partner:{name:paired.find(x=>x.id!==id)?.name,position:paired[0].id===id?1:2},
@@ -232,10 +233,10 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   const alex = await signIn('alex@example.com', desktop);
   const sam = await signIn('sam@example.com', mobile);
   await nav(alex, 'Goals').click();
-  await section(alex, 'Add an annual goal').getByLabel('Goal', { exact: true }).fill('Write more often');
+  const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Write more often');
   await alex.getByRole('button', { name: 'Add annual goal' }).click();
   await section(alex, 'Goal path').getByText('Write more often', { exact: true }).waitFor();
-  await section(alex, 'Add a monthly goal').getByLabel('Goal', { exact: true }).fill('Outline four articles');
+  const monthlyEditor=section(alex,'Add a monthly goal');await monthlyEditor.locator('details>summary').click();await monthlyEditor.getByLabel('Goal',{exact:true}).fill('Outline four articles');
   await alex.getByRole('button', { name: 'Add monthly goal' }).click();
   await section(alex, 'Goal path').getByText('Outline four articles').waitFor();
   await nav(alex, 'Week').click();
@@ -307,8 +308,8 @@ test('Invite signup rejects the wrong code, keeps the form, then signs the invit
   await page.getByLabel('Password',{exact:true}).fill('fixture-password-for-invite');
   await page.getByLabel('Invite code').fill('XX-0000');
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('alert').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
-  assert.equal(await page.locator('form[data-form=signup] #announcement.error').count(),1);
+  await page.locator('#announcement.error').getByText('Check the code and email. After five attempts, wait an hour and try again.').waitFor();
+  assert.equal(await page.locator('#announcement.error').count(),1);
   assert.equal(await page.getByLabel('Email').inputValue(), 'invitee@example.com');
   await page.getByLabel('Invite code').fill('od-1839');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -576,13 +577,17 @@ test('An expired hosted session returns to sign-in and removes private cached co
 test('Goal filters, priority ownership and dated Wednesday links remain distinct', async () => {
   const alex = await signIn('alex@example.com', mobile);
   const sam = await signIn('sam@example.com', desktop);
+  const {lagosWeek}=await import('../app/week.js');
+  tables.weekly_priorities.push({id:randomUUID(),workspace_id:workspace,owner_id:users.get('alex@example.com').id,week_start:lagosWeek(),slot:0,title:'Outline the first article',status:'on_track'});
+  await nav(alex,'Goals').click();
+  const alexEditor=section(alex,'Add an annual goal');await alexEditor.locator('details>summary').click();await alexEditor.getByLabel('Goal',{exact:true}).fill('Write more often');
+  await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
+  await section(alex,'Goal path').getByText('Write more often',{exact:true}).waitFor();
   await nav(sam,'Goals').click();
-  await section(sam,'Add an annual goal').getByLabel('Goal',{exact:true}).fill('Make room for rest');
+  const annualEditor=section(sam,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Make room for rest');await annualEditor.getByLabel('Share with my partner').check();
   await sam.getByRole('button',{name:'Add annual goal'}).click();
   await section(sam,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
-  await alex.getByRole('button',{name:'Refresh'}).click();
-  await alex.getByRole('heading',{name:'This week'}).waitFor();
-  await nav(alex,'Goals').click();
+  await alex.evaluate(()=>window.dispatchEvent(new Event('focus')));
   assert.equal(await alex.getByRole('button',{name:'You',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(await alex.getByRole('button',{name:'Both goals',exact:true}).count(),0);
   assert.equal(await alex.getByRole('button',{name:'Together',exact:true}).count(),0);
@@ -594,7 +599,7 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   await alex.getByRole('button',{name:'You',exact:true}).click();
   await section(alex,'Goal path').getByText('Write more often',{exact:true}).waitFor();
   assert.equal(await section(alex,'Goal path').getByText('Make room for rest',{exact:true}).count(),0);
-  assert.equal(await alex.getByRole('button',{name:'Add annual goal',exact:true}).count(),1);
+  assert.equal(await alex.locator('form[data-form=annual]').count(),1);
   await nav(alex,'Week').click();
   const link = alex.getByRole('link',{name:'Outline the first article',exact:true});
   const destination = await link.getAttribute('href');
@@ -694,7 +699,7 @@ test('Google Calendar settings offer a connection and never request credentials 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
-test('Settings feedback stays beside the saved form and preserves the open disclosure',async()=>{
+test('Settings feedback uses a fixed three-second toast without scrolling or closing the form',async()=>{
  const page=await signIn('alex@example.com',{width:375,height:812});
  await page.locator('.profile summary').click();
  await page.getByRole('link',{name:'Settings',exact:true}).click();
@@ -703,12 +708,14 @@ test('Settings feedback stays beside the saved form and preserves the open discl
  const detail=schedules.locator('details').first();
  await detail.getByLabel('Time in Lagos',{exact:true}).fill('18:30');
  await detail.getByRole('button',{name:'Save this schedule',exact:true}).click();
- await detail.getByRole('status').getByText('Check-in schedule saved.',{exact:true}).waitFor();
+ const toast=page.locator('#announcement');
+ await toast.getByText('Check-in schedule saved.',{exact:true}).waitFor();
  assert.equal(await detail.evaluate(el=>el.open),true);
  assert.equal(await detail.getByLabel('Time in Lagos',{exact:true}).inputValue(),'18:30');
- assert.equal(await detail.locator('#announcement').evaluate(el=>getComputedStyle(el).position),'static');
- await detail.getByRole('button',{name:'Dismiss message'}).click();
- assert.equal(await page.locator('#announcement').textContent(),'');
+ assert.equal(await toast.evaluate(el=>getComputedStyle(el).position),'fixed');
+ assert.equal(await toast.evaluate(el=>el.classList.contains('feedback-floating')),true);
+ await toast.getByRole('button',{name:'Dismiss message'}).click();
+ assert.equal(await toast.textContent(),'');
  await page.setViewportSize({width:820,height:900});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await page.setViewportSize({width:320,height:740});
@@ -765,16 +772,16 @@ test('A partner update arrives automatically without refresh and waits for unsav
   await nav(alex,'Goals').click();await nav(sam,'Goals').click();
   await sam.getByRole('button',{name:'Alex',exact:true}).click();
   const label='Automatic live goal '+randomUUID().slice(0,6);
-  await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).fill(label);
+  const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label);await annualEditor.getByLabel('Share with my partner').check();
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label,{exact:true}).waitFor();
   // Focus recovery is automatic, without a user pressing the refresh button.
   await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await section(sam,'Goal path').getByText(label,{exact:true}).waitFor({timeout:18000});
   await sam.getByRole('button',{name:'You',exact:true}).click();
-  const input=section(sam,'Add an annual goal').getByLabel('Goal',{exact:true});
+  const samEditor=section(sam,'Add an annual goal');await samEditor.locator('details>summary').click();const input=samEditor.getByLabel('Goal',{exact:true});
   await input.fill('Unsaved goal draft');
-  await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).fill(label+' second');
+  await annualEditor.locator('details').evaluate(el=>{el.open=true;});await annualEditor.getByLabel('Goal',{exact:true}).fill(label+' second');await annualEditor.getByLabel('Share with my partner').check();
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label+' second',{exact:true}).waitFor();
   await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -810,10 +817,10 @@ test('Email reminder options and own-account test action appear in Settings',asy
  await panel.getByRole('button',{name:'Send test email',exact:true}).waitFor();
  const email=section(page,'Default reminders').getByLabel('Email',{exact:true});
  await email.check();await section(page,'Default reminders').getByRole('button',{name:'Save preferences',exact:true}).click();
- await section(page,'Default reminders').getByText('Reminder preferences saved.',{exact:true}).waitFor();
+ await page.locator('#announcement').getByText('Reminder preferences saved.',{exact:true}).waitFor();
  assert.equal(await section(page,'Default reminders').getByLabel('Email',{exact:true}).isChecked(),true);
  await panel.getByRole('button',{name:'Send test email',exact:true}).click();
- await panel.getByText('Test email queued to your account address. Check your inbox and spam folder.',{exact:true}).waitFor();
+ await page.locator('#announcement').getByText('Test email queued to your account address. Check your inbox and spam folder.',{exact:true}).waitFor();
 });
 
 test('A pending partner invitation can be sent from Settings after confirmation',async()=>{
@@ -831,6 +838,65 @@ test('A pending partner invitation can be sent from Settings after confirmation'
  await dialog.getByRole('button',{name:'Cancel'}).click();assert.equal(sent,0);
  await panel.getByRole('button',{name:'Send invitation email',exact:true}).click();
  await dialog.getByRole('button',{name:'Send invitation',exact:true}).click();
- await panel.getByText('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.',{exact:true}).waitFor();
+ await page.locator('#announcement').getByText('Invitation accepted by the email provider. Your partner should check their inbox and spam folder.',{exact:true}).waitFor();
  assert.equal(sent,1);
+});
+
+
+test('Goal categories, progress, timeline, register and shared reflections work across partners',async()=>{
+ const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
+ await nav(alex,'Goals').click();
+ await alex.getByLabel('New category').fill('Education');
+ await alex.getByLabel('Colour').selectOption('purple');
+ await alex.getByRole('button',{name:'Create category'}).click();
+ await alex.locator('.goal-category-item input[name=name]').first().waitFor();assert.equal(await alex.locator('.goal-category-item input[name=name]').first().inputValue(),'Education');
+ const annualSection=section(alex,'Add an annual goal');
+ await annualSection.locator('details>summary').click();
+ await annualSection.getByLabel('Goal',{exact:true}).fill('Complete my MSc applications');
+ await annualSection.locator('select[name=category_id]').selectOption({label:'Education'});
+ await annualSection.getByLabel('Share with my partner').check();
+ await annualSection.getByRole('button',{name:'Add annual goal'}).click();
+ await section(alex,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
+ const goal=tables.annual_goals.find(g=>g.title==='Complete my MSc applications');
+ assert.equal(goal.category_id,tables.goal_categories.find(c=>c.name==='Education').id);
+ assert.equal(goal.is_shared,true);
+ const monthlySection=section(alex,'Add a monthly goal');
+ await monthlySection.locator('details>summary').click();
+ await monthlySection.getByLabel('Goal',{exact:true}).fill('Submit the first application');
+ await monthlySection.getByLabel('Month',{exact:true}).fill('2027-01');
+ await monthlySection.locator('select[name=annual]').selectOption(goal.id);
+ await monthlySection.getByLabel('Share with my partner').check();
+ await monthlySection.getByRole('button',{name:'Add monthly goal'}).click();
+ await section(alex,'Goal path').getByText('Submit the first application',{exact:true}).waitFor();
+ const month=tables.monthly_goals.find(g=>g.title==='Submit the first application');
+ const manage=section(alex,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-manage');
+ await manage.locator('summary').click();
+ await manage.getByLabel('Progress',{exact:true}).fill('75');
+ await manage.locator('select[name=status]').selectOption('in_progress');
+ await manage.getByRole('button',{name:'Save progress'}).click();
+ await section(alex,'Goal path').getByText('75% complete',{exact:true}).first().waitFor();
+ assert.equal(tables.monthly_goals.find(g=>g.id===month.id).progress,75);
+ await nav(sam,'Goals').click();
+ await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await sam.getByRole('button',{name:'Alex',exact:true}).click();
+ await section(sam,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
+ await section(sam,'Goal path').getByText('Submit the first application',{exact:true}).waitFor();
+ assert.equal(await sam.getByRole('button',{name:'Add annual goal'}).count(),0);
+ const reflect=section(sam,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-reflection');
+ await reflect.locator('summary').click();
+ await reflect.getByLabel('Your note',{exact:true}).fill('You are making good progress.');
+ await reflect.getByRole('button',{name:'Post reflection'}).click();
+ assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
+ assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
+ assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
+ const alexSnapshot=fixtureSnapshot(users.get('alex@example.com').id,{p_week:(await import('../app/week.js')).lagosWeek()});assert.equal(alexSnapshot.goalReflections.length,1,'shared reflection should be included in the owner snapshot');
+ await sam.context().close();sam=await signIn('sam@example.com',mobile);await nav(sam,'Goals').click();await sam.getByRole('button',{name:'Alex',exact:true}).click();
+ await section(sam,'Goal path').getByText('You are making good progress.').waitFor();
+ await nav(alex,'Goals').click();
+ await alex.getByLabel('Filter by type').selectOption('Monthly');
+ await alex.getByLabel('Filter by category').selectOption(tables.goal_categories.find(c=>c.name==='Education').id);
+ await alex.getByLabel('Filter by status').selectOption('in_progress');
+ await alex.getByRole('row').filter({hasText:'Submit the first application'}).waitFor();
+ assert.equal(await alex.getByRole('row').filter({hasText:'Complete my MSc applications'}).count(),0);
+ await Promise.all([alex.context().close(),sam.context().close()]);
 });

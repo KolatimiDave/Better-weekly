@@ -224,7 +224,7 @@ test('Email invitations and single-use links create isolated accountability work
  assert.equal(await refresh.isEnabled(),true);
 
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();
- const annual=section(alex,'Add an annual goal');await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
+ const annual=section(alex,'Add an annual goal');await annual.locator('details>summary').click();await annual.getByLabel('Goal',{exact:true}).fill('Career goal only');
  // Wait past the delayed snapshot. A stale editor would lose the typed value.
  await latency();assert.equal(await annual.getByLabel('Goal',{exact:true}).inputValue(),'Career goal only');
  await annual.getByRole('button',{name:'Add annual goal',exact:true}).click();await alex.locator('.goal strong').filter({hasText:/^Career goal only$/}).waitFor();
@@ -260,7 +260,7 @@ test('Email invitations and single-use links create isolated accountability work
  await picker.locator('.workspace-option').filter({hasText:'Fitness'}).click();
  await alex.getByRole('heading',{name:'This week'}).waitFor();
  assert.equal(new URL(alex.url()).hash,'#w/'+[...spaces.values()].find(w=>w.label==='Fitness').id+'/week');
- await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).waitFor();
+ await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Goals',exact:true}).click();const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).waitFor();
  assert.equal(await alex.getByText('Career goal only',{exact:true}).count(),0);
  await alex.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Inbox',exact:true}).click();
  await alex.getByRole('heading',{name:'Inbox',exact:true}).waitFor();
@@ -365,7 +365,7 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   const check=email.getByRole('button',{name:'Check delivery status'});
   await check.scrollIntoViewIfNeeded();const scroll=await page.evaluate(()=>scrollY),baseline=requests;
   await check.click();
-  await email.getByText('Status checked: accepted by the email provider. Inbox delivery is not confirmed.',{exact:true}).waitFor();
+  await page.locator('#announcement').getByText('Status checked: accepted by the email provider. Inbox delivery is not confirmed.',{exact:true}).waitFor();
   assert.equal(requests,baseline);
   assert.ok(statusRequests>=2);
   assert.equal(await schedule.evaluate(el=>el.open),true);
@@ -381,13 +381,13 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   // A settings save triggers the general refresh path; unrelated dirty inputs survive.
   await schedule.getByRole('button',{name:'Save this schedule'}).click();
-  await schedule.getByText('Check-in schedule saved.',{exact:true}).waitFor();
+  await page.locator('#announcement').getByText('Check-in schedule saved.',{exact:true}).waitFor();
   assert.equal(await schedule.evaluate(el=>el.open),true);
   assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   assert.ok(requests>baseline);
   failStatus=true;await email.getByRole('button',{name:'Check delivery status'}).click();
-  await email.getByRole('alert').waitFor();
+  await page.locator('#announcement[role=alert]').waitFor();
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
   failStatus=false;
