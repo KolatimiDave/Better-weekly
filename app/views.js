@@ -416,7 +416,9 @@ export function wrapped(state) {
 }
 
 export function inbox(state) {
-  return heading('Inbox',countUnread(state) ? countUnread(state) + ' unread' : 'You’re caught up') +
+  const unread=countUnread(state);
+  return heading('Inbox',unread ? unread + ' unread' : 'You’re caught up') +
+    (unread ? '<div class="actions inbox-actions">' + button('Mark all as read','data-action="notice-read-all"','quiet') + '</div>' : '') +
     panel('Messages',state.data.notices.length ? state.data.notices.map(item =>
       '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><div class="row"><strong>' + escape(item.title) + '</strong>'+(item.read_at?'':badge('Unread'))+'</div>'+caption(dateTime(item.created_at)) +
       (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + '<div class="actions">' +
