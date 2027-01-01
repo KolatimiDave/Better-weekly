@@ -587,7 +587,7 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   const annualEditor=section(sam,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Make room for rest');await annualEditor.getByLabel('Share with my partner').check();
   await sam.getByRole('button',{name:'Add annual goal'}).click();
   await section(sam,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
-  await alex.getByRole('button',{name:'Refresh'}).click();
+  await alex.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await alex.getByRole('heading',{name:'This week'}).waitFor();
   await nav(alex,'Goals').click();
   assert.equal(await alex.getByRole('button',{name:'You',exact:true}).getAttribute('aria-pressed'),'true');
@@ -874,7 +874,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  const manage=section(alex,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-manage');
  await manage.locator('summary').click();
  await manage.getByLabel('Progress',{exact:true}).fill('75');
- await manage.getByLabel('Status',{exact:true}).selectOption('in_progress');
+ await manage.locator('select[name=status]').selectOption('in_progress');
  await manage.getByRole('button',{name:'Save progress'}).click();
  await section(alex,'Goal path').getByText('75% complete',{exact:true}).waitFor();
  assert.equal(tables.monthly_goals.find(g=>g.id===month.id).progress,75);
