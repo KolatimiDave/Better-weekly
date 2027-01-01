@@ -70,10 +70,10 @@ async function asUser(user, sql, params = []) {
 }
 
 test('A partner can read the goal hierarchy and outsiders cannot', async () => {
-  const addAnnual = 'insert into annual_goals (id,workspace_id,owner_id,title,year) values ($1,$2,$3,$4,2026)';
+  const addAnnual = 'insert into annual_goals (id,workspace_id,owner_id,title,year,is_shared) values ($1,$2,$3,$4,2026,true)';
   await asUser(alex, addAnnual, [annual, space, alex, 'Write regularly']);
   await asUser(sam, addAnnual, [partnerAnnual, space, sam, 'Make time to rest']);
-  const addMonthly = "insert into monthly_goals (id,workspace_id,owner_id,annual_goal_id,title,month) values ($1,$2,$3,$4,'Write four drafts','2026-12-01')";
+  const addMonthly = "insert into monthly_goals (id,workspace_id,owner_id,annual_goal_id,title,month,is_shared) values ($1,$2,$3,$4,'Write four drafts','2026-12-01',true)";
   await assert.rejects(asUser(alex, addMonthly, [monthly, space, alex, partnerAnnual]), { code: '23503' });
   await assert.rejects(asUser(stranger, addAnnual, [annual, space, alex, 'Unauthorized']), { code: '42501' });
   await asUser(alex, addMonthly, [monthly, space, alex, annual]);
@@ -387,7 +387,7 @@ test('OAuth state and encrypted calendar credentials are inaccessible to both br
 test('Live revisions are account scoped; shared writes notify both members, private writes do not',async()=>{
  const revision=async user=>Number((await asUser(user,'select revision from workspace_change_signals'))[0].revision);
  const before=[await revision(alex),await revision(sam),await revision(stranger)];
- await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Live shared goal',2027)",[space,alex]);
+ await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year,is_shared) values($1,$2,'Live shared goal',2027,true)",[space,alex]);
  const after=[await revision(alex),await revision(sam),await revision(stranger)];
  assert.ok(after[0]>before[0]&&after[1]>before[1]);assert.equal(after[2],before[2]);
  await asUser(alex,"insert into daily_todos(workspace_id,owner_id,title) values($1,$2,'Private live task')",[space,alex]);
@@ -505,7 +505,7 @@ test('Goal categories are owner-managed, reusable and cascade to uncategorised g
  await asUser(alex,"update monthly_goals set category_id=$1,progress=25,status='at_risk' where id=$2",[category,monthly]);
  assert.equal((await asUser(alex,"select id from goal_categories where id=$1",[category])).length,1);
  assert.equal((await asUser(sam,"select id from goal_categories where id=$1",[category])).length,1);
- await assert.rejects(asUser(sam,"update goal_categories set name='Changed' where id=$1",[category]),{code:'42501'});
+ assert.deepEqual(await asUser(sam,"update goal_categories set name='Changed' where id=$1 returning id",[category]),[]);
  await assert.rejects(asUser(alex,"insert into goal_categories(workspace_id,owner_id,name) values($1,$2,'education')",[space,alex]),{code:'23505'});
  await asUser(alex,"delete from goal_categories where id=$1",[category]);
  assert.equal((await asUser(alex,"select category_id from annual_goals where id=$1",[annual]))[0].category_id,null);
@@ -517,6 +517,7 @@ test('Goal sharing controls partner visibility and reflections remain scoped to 
  const [{id:privateCategory}] = await asUser(alex,"insert into goal_categories(workspace_id,owner_id,name) values($1,$2,'Private label') returning id",[space,alex]);
  await asUser(alex,"insert into annual_goals(id,workspace_id,owner_id,title,year,category_id,is_shared) values($1,$2,$3,'Private plan',2027,$4,false)",[privateGoal,space,alex,privateCategory]);
  await asUser(alex,"insert into goal_reflections(workspace_id,goal_owner_id,author_id,annual_goal_id,body) values($1,$2,$2,$3,'Private note')",[space,alex,privateGoal]);
+ assert.equal((await asUser(sam,"select id from annual_goals where id=$1",[privateGoal])).length,0);
  assert.equal((await asUser(sam,"select id from goal_categories where id=$1",[privateCategory])).length,0);
  assert.equal((await asUser(sam,"select id from goal_reflections where annual_goal_id=$1",[privateGoal])).length,0);
  await asUser(alex,"update annual_goals set is_shared=true where id=$1",[privateGoal]);
