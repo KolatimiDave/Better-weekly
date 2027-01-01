@@ -887,6 +887,8 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await reflect.getByLabel('Your note',{exact:true}).fill('You are making good progress.');
  await reflect.getByRole('button',{name:'Post reflection'}).click();
  assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
+ assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
+ assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
  await alex.evaluate(()=>window.dispatchEvent(new Event('focus')));
  await section(alex,'Goal path').getByText('You are making good progress.',{exact:true}).waitFor();
  await nav(alex,'Goals').click();
