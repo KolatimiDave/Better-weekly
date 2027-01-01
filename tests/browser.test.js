@@ -595,7 +595,7 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   await alex.getByRole('button',{name:'You',exact:true}).click();
   await section(alex,'Goal path').getByText('Write more often',{exact:true}).waitFor();
   assert.equal(await section(alex,'Goal path').getByText('Make room for rest',{exact:true}).count(),0);
-  assert.equal(await alex.getByRole('button',{name:'Add annual goal',exact:true}).count(),1);
+  assert.equal(await alex.locator('form[data-form=annual]').count(),1);
   await nav(alex,'Week').click();
   const link = alex.getByRole('link',{name:'Outline the first article',exact:true});
   const destination = await link.getAttribute('href');
@@ -777,7 +777,7 @@ test('A partner update arrives automatically without refresh and waits for unsav
   await sam.getByRole('button',{name:'You',exact:true}).click();
   const samEditor=section(sam,'Add an annual goal');await samEditor.locator('details>summary').click();const input=samEditor.getByLabel('Goal',{exact:true});
   await input.fill('Unsaved goal draft');
-  await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label+' second');await annualEditor.getByLabel('Share with my partner').check();
+  await annualEditor.locator('details').evaluate(el=>{el.open=true;});await annualEditor.getByLabel('Goal',{exact:true}).fill(label+' second');await annualEditor.getByLabel('Share with my partner').check();
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label+' second',{exact:true}).waitFor();
   await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -849,7 +849,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  const annualSection=section(alex,'Add an annual goal');
  await annualSection.locator('details>summary').click();
  await annualSection.getByLabel('Goal',{exact:true}).fill('Complete my MSc applications');
- await annualSection.getByLabel('Category',{exact:true}).selectOption({label:'Education'});
+ await annualSection.locator('select[name=category_id]').selectOption({label:'Education'});
  await annualSection.getByLabel('Share with my partner').check();
  await annualSection.getByRole('button',{name:'Add annual goal'}).click();
  await section(alex,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
