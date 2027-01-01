@@ -50,6 +50,8 @@ before(async () => {
   catch(error) { console.error('Goal migration 026 failed:', error); throw error; }
   try { await db.exec(await readFile(new URL('../db/027_goal_live_updates.sql', import.meta.url), 'utf8')); }
   catch(error) { console.error('Goal migration 027 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/028_goal_owner_updates_and_privacy.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 028 failed:', error); throw error; }
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
