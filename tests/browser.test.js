@@ -578,7 +578,7 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   const alex = await signIn('alex@example.com', mobile);
   const sam = await signIn('sam@example.com', desktop);
   await nav(sam,'Goals').click();
-  const annualEditor=section(sam,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Make room for rest');
+  const annualEditor=section(sam,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Make room for rest');await annualEditor.getByLabel('Share with my partner').check();
   await sam.getByRole('button',{name:'Add annual goal'}).click();
   await section(sam,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
   await alex.getByRole('button',{name:'Refresh'}).click();
@@ -766,7 +766,7 @@ test('A partner update arrives automatically without refresh and waits for unsav
   await nav(alex,'Goals').click();await nav(sam,'Goals').click();
   await sam.getByRole('button',{name:'Alex',exact:true}).click();
   const label='Automatic live goal '+randomUUID().slice(0,6);
-  const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label);
+  const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label);await annualEditor.getByLabel('Share with my partner').check();
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label,{exact:true}).waitFor();
   // Focus recovery is automatic, without a user pressing the refresh button.
@@ -775,7 +775,7 @@ test('A partner update arrives automatically without refresh and waits for unsav
   await sam.getByRole('button',{name:'You',exact:true}).click();
   const samEditor=section(sam,'Add an annual goal');await samEditor.locator('details>summary').click();const input=samEditor.getByLabel('Goal',{exact:true});
   await input.fill('Unsaved goal draft');
-  await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label+' second');
+  await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label+' second');await annualEditor.getByLabel('Share with my partner').check();
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label+' second',{exact:true}).waitFor();
   await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
