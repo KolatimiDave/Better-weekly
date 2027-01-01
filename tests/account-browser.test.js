@@ -365,7 +365,7 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   const check=email.getByRole('button',{name:'Check delivery status'});
   await check.scrollIntoViewIfNeeded();const scroll=await page.evaluate(()=>scrollY),baseline=requests;
   await check.click();
-  await email.getByText('Status checked: accepted by the email provider. Inbox delivery is not confirmed.',{exact:true}).waitFor();
+  await page.locator('#announcement').getByText('Status checked: accepted by the email provider. Inbox delivery is not confirmed.',{exact:true}).waitFor();
   assert.equal(requests,baseline);
   assert.ok(statusRequests>=2);
   assert.equal(await schedule.evaluate(el=>el.open),true);
