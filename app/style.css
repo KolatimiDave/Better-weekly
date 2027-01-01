@@ -662,3 +662,7 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 
 /* Goal management actions */
 .goal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.goal-delete{flex:0 0 auto;padding:5px 9px;font-size:.82rem}.goal ul li{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+
+/* Inbox bulk actions and single-choice reactions */
+.inbox-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 12px}.inbox-toolbar .caption{margin:0}.inbox-reactions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}.inbox-reaction{display:inline-grid;place-items:center;min-width:36px;min-height:36px;padding:4px 7px;border:1px solid var(--line);border-radius:10px;background:var(--page);font-size:1rem;cursor:pointer}.inbox-reaction.selected{border-color:var(--accent);background:var(--tint);box-shadow:0 0 0 1px var(--accent)}.inbox-reaction:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
