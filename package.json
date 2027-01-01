@@ -8,7 +8,8 @@
     "test": "node --test --test-concurrency=1",
     "dev": "vite",
     "build": "npm test && vite build && node scripts/build-showcase.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:db": "node --test tests/database.test.js"
   },
   "type": "module",
   "dependencies": {
