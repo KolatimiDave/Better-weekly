@@ -45,6 +45,7 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/022_email_reminders.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/023_partner_invite_email.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/024_inbox_reactions.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../db/025_inbox_reaction_notifications.sql', import.meta.url), 'utf8'));
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -463,4 +464,30 @@ test('Inbox reactions are one per notice, recipient-only, and bulk read is scope
   assert.equal(readRows.length,2);
   assert.ok(readRows.every(row=>row.is_read));
   assert.deepEqual(await asUser(stranger,"select id,read_at from workspace_notices where id=$1",[outside]),[{id:outside,read_at:null}]);
+});
+
+
+test('Adding or changing an inbox reaction notifies the original sender once; removal is silent', async () => {
+  const add = "insert into workspace_notices(workspace_id,recipient_id,sender_id,title,body,destination) values($1,$2,$3,$4,'','week') returning id";
+  const [{id:source}] = await db.query(add,[space,alex,sam,'Reaction notification source']);
+
+  await asUser(alex,"update workspace_notices set reaction='❤️' where id=$1",[source]);
+  let notices=await asUser(sam,"select id,recipient_id,sender_id,body,related_notice_id,read_at from workspace_notices where related_notice_id=$1",[source]);
+  assert.equal(notices.length,1);
+  const notificationId=notices[0].id;
+  assert.equal(notices[0].recipient_id,sam);
+  assert.equal(notices[0].sender_id,alex);
+  assert.match(notices[0].body,/❤️/);
+
+  await asUser(alex,"update workspace_notices set reaction='👍' where id=$1",[source]);
+  notices=await asUser(sam,"select id,body,read_at from workspace_notices where related_notice_id=$1",[source]);
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].id,notificationId);
+  assert.match(notices[0].body,/👍/);
+
+  await asUser(alex,"update workspace_notices set reaction=null where id=$1",[source]);
+  notices=await asUser(sam,"select id,body from workspace_notices where related_notice_id=$1",[source]);
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].id,notificationId);
+  assert.match(notices[0].body,/👍/);
 });

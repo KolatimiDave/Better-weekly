@@ -927,7 +927,11 @@ root.addEventListener('click', async event => {
       const item = state.data.notices.find(row => row.id === id);
       if (!item) return;
       if (!item.read_at) await saveScoped(supabase,'workspace_notices',{read_at:new Date().toISOString()},id);
-      if (action === 'notice-open' && /^(week|checkins|activity|priority|quarter)([/a-z0-9-]*)$/.test(item.destination)) {
+      if (action === 'notice-open' && item.destination === 'inbox') {
+        item.read_at = new Date().toISOString();
+        if (page() !== 'inbox') location.hash = scopedHash('inbox');
+        else await refresh();
+      } else if (action === 'notice-open' && /^(week|checkins|activity|priority|quarter)([/a-z0-9-]*)$/.test(item.destination)) {
         item.read_at = new Date().toISOString();
         location.hash = scopedHash(item.destination);
       } else await refresh();

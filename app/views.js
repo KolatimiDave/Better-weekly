@@ -421,7 +421,7 @@ export function inbox(state) {
   return heading('Inbox',unread ? unread + ' unread' : 'You’re caught up') +
     panel('Messages',controls + (state.data.notices.length ? state.data.notices.map(item => {
       const reactions = ['❤️','👍','😂','🎉','🙏','👀'];
-      const reactionButtons = '<div class="inbox-reactions" role="group" aria-label="React to ' + escape(item.title) + '">' +
+      const reactionButtons = item.related_notice_id ? '' : '<div class="inbox-reactions" role="group" aria-label="React to ' + escape(item.title) + '">' +
         reactions.map(emoji => '<button type="button" class="inbox-reaction' + (item.reaction===emoji?' selected':'') + '" data-action="notice-react" data-id="' + escape(item.id) + '" data-value="' + emoji + '" aria-label="React ' + emoji + '" aria-pressed="' + (item.reaction===emoji) + '" title="' + emoji + '">' + emoji + '</button>').join('') +
         (item.reaction ? button('Clear','data-action="notice-react" data-id="' + escape(item.id) + '" data-value=""','text') : '') + '</div>';
       return '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><div class="row"><strong>' + escape(item.title) + '</strong>'+(item.read_at?'':badge('Unread'))+'</div>'+caption(dateTime(item.created_at)) +
