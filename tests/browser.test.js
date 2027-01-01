@@ -845,7 +845,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await alex.getByLabel('New category').fill('Education');
  await alex.getByLabel('Colour').selectOption('purple');
  await alex.getByRole('button',{name:'Create category'}).click();
- await alex.getByText('Education',{exact:true}).waitFor();
+ await alex.locator('.goal-category-item input[name=name]').first().waitFor();assert.equal(await alex.locator('.goal-category-item input[name=name]').first().inputValue(),'Education');
  const annualSection=section(alex,'Add an annual goal');
  await annualSection.locator('details>summary').click();
  await annualSection.getByLabel('Goal',{exact:true}).fill('Complete my MSc applications');
