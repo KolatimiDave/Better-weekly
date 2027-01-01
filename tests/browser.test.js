@@ -844,7 +844,7 @@ test('A pending partner invitation can be sent from Settings after confirmation'
 
 
 test('Goal categories, progress, timeline, register and shared reflections work across partners',async()=>{
- const alex=await signIn('alex@example.com',desktop),sam=await signIn('sam@example.com',mobile);
+ let alex=await signIn('alex@example.com',desktop);const sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
  await alex.getByLabel('New category').fill('Education');
  await alex.getByLabel('Colour').selectOption('purple');
@@ -890,7 +890,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
  assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
  const alexSnapshot=fixtureSnapshot(users.get('alex@example.com').id,{p_week:(await import('../app/week.js')).lagosWeek()});assert.equal(alexSnapshot.goalReflections.length,1,'shared reflection should be included in the owner snapshot');
- await alex.reload();await alex.getByRole('heading',{name:'This week'}).waitFor();await nav(alex,'Goals').click();
+ await alex.context().close();alex=await signIn('alex@example.com',desktop);await nav(alex,'Goals').click();
  await section(alex,'Goal path').getByText('You are making good progress.',{exact:true}).waitFor();
  await nav(alex,'Goals').click();
  await alex.getByLabel('Filter by type').selectOption('Monthly');
