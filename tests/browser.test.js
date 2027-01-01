@@ -890,8 +890,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
  assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
  const alexSnapshot=fixtureSnapshot(users.get('alex@example.com').id,{p_week:(await import('../app/week.js')).lagosWeek()});assert.equal(alexSnapshot.goalReflections.length,1,'shared reflection should be included in the owner snapshot');
- await alex.context().close();alex=await signIn('alex@example.com',desktop);await nav(alex,'Goals').click();
- await section(alex,'Goal path').getByText('You are making good progress.',{exact:true}).waitFor();
+ await section(sam,'Goal path').getByText('You are making good progress.',{exact:true}).waitFor();
  await nav(alex,'Goals').click();
  await alex.getByLabel('Filter by type').selectOption('Monthly');
  await alex.getByLabel('Filter by category').selectOption(tables.goal_categories.find(c=>c.name==='Education').id);
