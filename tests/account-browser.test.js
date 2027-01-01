@@ -381,13 +381,13 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   // A settings save triggers the general refresh path; unrelated dirty inputs survive.
   await schedule.getByRole('button',{name:'Save this schedule'}).click();
-  await schedule.getByText('Check-in schedule saved.',{exact:true}).waitFor();
+  await page.locator('#announcement').getByText('Check-in schedule saved.',{exact:true}).waitFor();
   assert.equal(await schedule.evaluate(el=>el.open),true);
   assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   assert.ok(requests>baseline);
   failStatus=true;await email.getByRole('button',{name:'Check delivery status'}).click();
-  await email.getByRole('alert').waitFor();
+  await page.locator('#announcement').getByRole('alert').waitFor();
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
   failStatus=false;
