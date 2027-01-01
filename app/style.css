@@ -659,3 +659,6 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .task-detected-note{display:flex;align-items:flex-start;gap:7px;color:var(--sub);font-size:.76rem;line-height:1.4;margin:-3px 2px 0}.task-detected-note svg{flex:none;width:15px;height:15px;color:var(--accent)}
 .task-setting-body .task-date-shortcuts button:disabled{opacity:.45;cursor:not-allowed}
 .task-setting-body [data-due-reminder-hint][hidden]{display:none}
+
+/* Goal management actions */
+.goal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.goal-delete{flex:0 0 auto;padding:5px 9px;font-size:.82rem}.goal ul li{display:flex;align-items:center;justify-content:space-between;gap:10px}
