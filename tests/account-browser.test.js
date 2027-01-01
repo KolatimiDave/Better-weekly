@@ -387,7 +387,7 @@ test('Production-mode settings checks retain scroll, open sections and unsaved p
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   assert.ok(requests>baseline);
   failStatus=true;await email.getByRole('button',{name:'Check delivery status'}).click();
-  await page.locator('#announcement').getByRole('alert').waitFor();
+  await page.locator('#announcement[role=alert]').waitFor();
   assert.equal(await whatsapp.inputValue(),'+2348000000000');
   assert.equal(await schedule.getByLabel('Time in Lagos').inputValue(),'18:35');
   failStatus=false;
