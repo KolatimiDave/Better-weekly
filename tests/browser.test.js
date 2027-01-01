@@ -577,6 +577,10 @@ test('An expired hosted session returns to sign-in and removes private cached co
 test('Goal filters, priority ownership and dated Wednesday links remain distinct', async () => {
   const alex = await signIn('alex@example.com', mobile);
   const sam = await signIn('sam@example.com', desktop);
+  await nav(alex,'Goals').click();
+  const alexEditor=section(alex,'Add an annual goal');await alexEditor.locator('details>summary').click();await alexEditor.getByLabel('Goal',{exact:true}).fill('Write more often');
+  await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
+  await section(alex,'Goal path').getByText('Write more often',{exact:true}).waitFor();
   await nav(sam,'Goals').click();
   const annualEditor=section(sam,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Make room for rest');await annualEditor.getByLabel('Share with my partner').check();
   await sam.getByRole('button',{name:'Add annual goal'}).click();
