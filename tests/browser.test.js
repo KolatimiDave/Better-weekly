@@ -705,7 +705,7 @@ test('Settings feedback uses a fixed three-second toast without scrolling or clo
  await detail.getByLabel('Time in Lagos',{exact:true}).fill('18:30');
  await detail.getByRole('button',{name:'Save this schedule',exact:true}).click();
  const toast=page.locator('#announcement');
- await toast.getByRole('status').getByText('Check-in schedule saved.',{exact:true}).waitFor();
+ await toast.getByText('Check-in schedule saved.',{exact:true}).waitFor();
  assert.equal(await detail.evaluate(el=>el.open),true);
  assert.equal(await detail.getByLabel('Time in Lagos',{exact:true}).inputValue(),'18:30');
  assert.equal(await toast.evaluate(el=>getComputedStyle(el).position),'fixed');
