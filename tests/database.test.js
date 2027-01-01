@@ -46,8 +46,10 @@ before(async () => {
   await db.exec(await readFile(new URL('../db/023_partner_invite_email.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/024_inbox_reactions.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../db/025_inbox_reaction_notifications.sql', import.meta.url), 'utf8'));
-  await db.exec(await readFile(new URL('../db/026_goal_categories_progress_reflections.sql', import.meta.url), 'utf8'));
-  await db.exec(await readFile(new URL('../db/027_goal_live_updates.sql', import.meta.url), 'utf8'));
+  try { await db.exec(await readFile(new URL('../db/026_goal_categories_progress_reflections.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 026 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/027_goal_live_updates.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 027 failed:', error); throw error; }
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
