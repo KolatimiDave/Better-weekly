@@ -233,10 +233,10 @@ test('Two accounts complete the weekly loop in a desktop and mobile browser', as
   const alex = await signIn('alex@example.com', desktop);
   const sam = await signIn('sam@example.com', mobile);
   await nav(alex, 'Goals').click();
-  await section(alex, 'Add an annual goal').getByLabel('Goal', { exact: true }).fill('Write more often');
+  const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Write more often');
   await alex.getByRole('button', { name: 'Add annual goal' }).click();
   await section(alex, 'Goal path').getByText('Write more often', { exact: true }).waitFor();
-  await section(alex, 'Add a monthly goal').getByLabel('Goal', { exact: true }).fill('Outline four articles');
+  const monthlyEditor=section(alex,'Add a monthly goal');await monthlyEditor.locator('details>summary').click();await monthlyEditor.getByLabel('Goal',{exact:true}).fill('Outline four articles');
   await alex.getByRole('button', { name: 'Add monthly goal' }).click();
   await section(alex, 'Goal path').getByText('Outline four articles').waitFor();
   await nav(alex, 'Week').click();
@@ -578,7 +578,7 @@ test('Goal filters, priority ownership and dated Wednesday links remain distinct
   const alex = await signIn('alex@example.com', mobile);
   const sam = await signIn('sam@example.com', desktop);
   await nav(sam,'Goals').click();
-  await section(sam,'Add an annual goal').getByLabel('Goal',{exact:true}).fill('Make room for rest');
+  const annualEditor=section(sam,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill('Make room for rest');
   await sam.getByRole('button',{name:'Add annual goal'}).click();
   await section(sam,'Goal path').getByText('Make room for rest',{exact:true}).waitFor();
   await alex.getByRole('button',{name:'Refresh'}).click();
@@ -766,16 +766,16 @@ test('A partner update arrives automatically without refresh and waits for unsav
   await nav(alex,'Goals').click();await nav(sam,'Goals').click();
   await sam.getByRole('button',{name:'Alex',exact:true}).click();
   const label='Automatic live goal '+randomUUID().slice(0,6);
-  await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).fill(label);
+  const annualEditor=section(alex,'Add an annual goal');await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label);
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label,{exact:true}).waitFor();
   // Focus recovery is automatic, without a user pressing the refresh button.
   await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await section(sam,'Goal path').getByText(label,{exact:true}).waitFor({timeout:18000});
   await sam.getByRole('button',{name:'You',exact:true}).click();
-  const input=section(sam,'Add an annual goal').getByLabel('Goal',{exact:true});
+  const samEditor=section(sam,'Add an annual goal');await samEditor.locator('details>summary').click();const input=samEditor.getByLabel('Goal',{exact:true});
   await input.fill('Unsaved goal draft');
-  await section(alex,'Add an annual goal').getByLabel('Goal',{exact:true}).fill(label+' second');
+  await annualEditor.locator('details>summary').click();await annualEditor.getByLabel('Goal',{exact:true}).fill(label+' second');
   await alex.getByRole('button',{name:'Add annual goal',exact:true}).click();
   await section(alex,'Goal path').getByText(label+' second',{exact:true}).waitFor();
   await sam.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -845,6 +845,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await alex.getByRole('button',{name:'Create category'}).click();
  await alex.getByText('Education',{exact:true}).waitFor();
  const annualSection=section(alex,'Add an annual goal');
+ await annualSection.locator('details>summary').click();
  await annualSection.getByLabel('Goal',{exact:true}).fill('Complete my MSc applications');
  await annualSection.getByLabel('Category',{exact:true}).selectOption({label:'Education'});
  await annualSection.getByLabel('Share with my partner').check();
@@ -854,6 +855,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  assert.equal(goal.category_id,tables.goal_categories.find(c=>c.name==='Education').id);
  assert.equal(goal.is_shared,true);
  const monthlySection=section(alex,'Add a monthly goal');
+ await monthlySection.locator('details>summary').click();
  await monthlySection.getByLabel('Goal',{exact:true}).fill('Submit the first application');
  await monthlySection.getByLabel('Month',{exact:true}).fill('2027-01');
  await monthlySection.getByLabel('Annual goal',{exact:true}).selectOption(goal.id);
