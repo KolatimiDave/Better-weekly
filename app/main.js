@@ -600,6 +600,16 @@ async function handleForm(form,fields=new FormData(form)) {
     case 'category-edit':
       await saveScoped(supabase,'goal_categories',{name:field('name').trim(),colour:field('colour')||'purple'},field('id'));
       break;
+    case 'theme-of-year': {
+      const phrase=field('phrase').trim();
+      if(!phrase||phrase.length>120)throw new Error('Enter a theme of up to 120 characters.');
+      const existing=state.data.themeOfYear;
+      const values=existing
+        ? {phrase,updated_at:new Date().toISOString()}
+        : {workspace_id:state.data.membership.workspace_id,owner_id:state.user.id,phrase};
+      await saveScoped(supabase,'theme_of_year',values,existing?.id||field('id')||null);
+      break;
+    }
     case 'goal-update': {
       const kind=field('kind'),table=kind==='annual'?'annual_goals':kind==='monthly'?'monthly_goals':null;
       const goal=(kind==='annual'?state.data.annual:state.data.monthly).find(g=>g.id===field('id')&&g.owner_id===state.user.id);
