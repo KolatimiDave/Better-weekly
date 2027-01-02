@@ -804,7 +804,7 @@ root.addEventListener('click', async event => {
       const old=Object.fromEntries(Object.keys(patch).map(k=>[k,item[k]??(k==='priority'?'normal':null)]));
       const notice=action==='todo-tomorrow'?'Moved to tomorrow.':action==='todo-star'?'Importance updated.':action==='todo-trash'?'Moved to Trash.':'Task restored.';
       await applyTaskChanges([{id,values:patch}],{notice,undo:[{id,values:old}],close:action==='todo-trash'||action==='todo-restore'});
-    } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
+    } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'||action==='focus-categories'){
       if(action==='focus-annual'){const editor=root.querySelector('#annual-goal-editor');if(editor)editor.open=true;}
       if(action==='focus-categories'){const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=true;}
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
