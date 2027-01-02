@@ -806,6 +806,7 @@ root.addEventListener('click', async event => {
       await applyTaskChanges([{id,values:patch}],{notice,undo:[{id,values:old}],close:action==='todo-trash'||action==='todo-restore'});
     } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'){
       if(action==='focus-annual'){const editor=root.querySelector('#annual-goal-editor');if(editor)editor.open=true;}
+      if(action==='focus-categories'){const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=true;}
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':'form[data-form=checkin] textarea')?.focus();
     } else if (action === 'plan-priority') {
       state.weekScope='own';
