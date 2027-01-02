@@ -844,6 +844,7 @@ test('A pending partner invitation can be sent from Settings after confirmation'
 
 
 test('Goal categories, progress, timeline in Reviews, register and shared comments work across partners',async()=>{
+ tables.annual_goals.length=0;tables.monthly_goals.length=0;tables.goal_categories.length=0;tables.goal_reflections.length=0;
  const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
  await section(alex,'Goal path').getByRole('button',{name:'Create your first annual goal'}).waitFor();
