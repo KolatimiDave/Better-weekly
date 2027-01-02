@@ -1072,6 +1072,7 @@ root.addEventListener('input',markDirty,true);
 root.addEventListener('focusout',()=>setTimeout(settle,50));
 root.addEventListener('input', event => {
   if(event.target.id==='goal-search'){state.goalSearch=event.target.value;const q=state.goalSearch.trim().toLowerCase();for(const row of root.querySelectorAll('[data-goal-row]'))row.hidden=!(row.dataset.search??'').includes(q);const empty=root.querySelector('.goal-register-empty');if(empty)empty.hidden=[...root.querySelectorAll('[data-goal-row]')].some(r=>!r.hidden);return;}
+  if(event.target.matches('input[type="range"][name="progress"]')){const value=Number(event.target.value);const output=event.target.closest('.goal-progress-control')?.querySelector('.goal-progress-value');if(output)output.textContent=value+'%';event.target.setAttribute('aria-valuetext',value+'% complete');}
   if (event.target.validity?.customError) event.target.setCustomValidity('');
   if(event.target.matches('input,textarea,select')){const previous=[...event.target.closest('label')?.parentElement?.querySelectorAll('.field-error')??[]].find(x=>x.dataset.for===(event.target.name||event.target.id||'field'));if(previous){const id=previous.id;previous.remove();event.target.setAttribute('aria-describedby',(event.target.getAttribute('aria-describedby')??'').split(' ').filter(x=>x&&x!==id).join(' '));}event.target.removeAttribute('aria-invalid');}
 

@@ -1065,3 +1065,9 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .theme-reminder-card.read{opacity:.88}.theme-reminder-card .badge{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.2)}
 @media(max-width:520px){.theme-reminder-card{grid-template-columns:1fr;gap:12px;padding:18px;border-radius:17px}.theme-reminder-orbit{width:44px;height:44px;border-radius:14px}.theme-reminder-footer{align-items:stretch}.theme-reminder-footer .btn{width:100%}}
 @media(prefers-reduced-motion:no-preference){.theme-reminder-card{animation:theme-reminder-arrive .55s cubic-bezier(.2,.8,.2,1) both}@keyframes theme-reminder-arrive{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}}
+
+/* Accessible, live goal progress slider. */
+.goal-progress-control{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-width:0;padding:5px 0}
+.goal-progress-control input[type=range]{width:100%;min-width:0;height:8px;margin:10px 0;accent-color:var(--accent);cursor:pointer;touch-action:pan-y}
+.goal-progress-value{display:grid;place-items:center;min-width:52px;padding:6px 9px;border:1px solid #e7e0f0;border-radius:10px;background:#f5f1fa;color:var(--accent);font-size:.86rem;font-weight:750;font-variant-numeric:tabular-nums}
+.goal-progress-control input[type=range]:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 28%,transparent);outline-offset:5px;border-radius:8px}

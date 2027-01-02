@@ -904,7 +904,8 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  const month=tables.monthly_goals.find(g=>g.title==='Submit the first application');
  const manage=section(alex,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-manage');
  await manage.locator('summary').click();
- await manage.getByLabel('Progress',{exact:true}).fill('75');
+ await manage.getByLabel('Progress',{exact:true}).evaluate(el=>{el.value='75';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.equal(await manage.locator('.goal-progress-value').textContent(),'75%','slider value should update while dragging');
  await manage.locator('select[name=status]').selectOption('in_progress');
  await manage.getByRole('button',{name:'Minimise update progress'}).click();
  assert.equal(await manage.evaluate(el=>el.open),false,'minimise should collapse the progress editor');
