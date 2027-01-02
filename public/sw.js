@@ -63,11 +63,17 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push',event => {
   let data = {};
   try { data = event.data?.json() ?? {}; } catch {}
+  const isThemeReminder = data.tag === 'better-weekly-theme';
   event.waitUntil(self.registration.showNotification(data.title || 'Better Weekly',{
     body:data.body || 'Open Better Weekly to see what’s new.',
     tag:data.tag || 'better-weekly',
+    renotify:false,
     icon:'/app-icon-192.png',
-    data:{destination:data.destination || '#inbox'},
+    badge:'/app-icon-192.png',
+    dir:'auto',
+    lang:'en',
+    timestamp:Date.now(),
+    data:{destination:isThemeReminder ? '#goals' : data.destination || '#inbox'},
   }));
 });
 
