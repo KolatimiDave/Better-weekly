@@ -847,6 +847,7 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  tables.annual_goals.length=0;tables.monthly_goals.length=0;tables.goal_categories.length=0;tables.goal_reflections.length=0;
  const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
+ await section(alex,'Goal path').getByRole('button',{name:'Create your first annual goal'}).waitFor();
  assert.equal(await alex.locator('.goal-editors').count(),1,'goal creation forms should appear only once');
  assert.equal(await alex.locator('.goal-map-panel').evaluate(el=>el.previousElementSibling?.classList.contains('goal-editors')),true,'goal creation controls should sit immediately before Goal path');
  const annualToggle=alex.locator('#annual-goal-editor'),monthlyToggle=alex.locator('#monthly-goal-editor');
@@ -854,7 +855,6 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  await monthlyToggle.locator('summary').click();
  assert.equal(await annualToggle.evaluate(el=>el.open),false,'opening monthly should close annual');
  assert.equal(await monthlyToggle.evaluate(el=>el.open),true,'monthly should open when selected');
- await section(alex,'Goal path').getByRole('button',{name:'Create your first annual goal'}).waitFor();
  assert.equal(await alex.getByRole('heading',{name:'At a glance'}).count(),0,'the year overview belongs on Reviews, not Goals');
  await alex.locator('#goal-category-menu>summary').click();
  await alex.getByLabel('New category').fill('Education');
