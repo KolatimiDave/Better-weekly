@@ -603,11 +603,13 @@ async function handleForm(form,fields=new FormData(form)) {
     case 'theme-of-year': {
       const phrase=field('phrase').trim();
       if(!phrase||phrase.length>120)throw new Error('Enter a theme of up to 120 characters.');
-      const existing=state.data.themeOfYear;
+      const existing=state.data.preferences;
+      const themeYear=Number(field('year'));
+      if(themeYear!==new Date().getFullYear())throw new Error('The Theme of the Year can only be set for the current year.');
       const values=existing
-        ? {phrase,updated_at:new Date().toISOString()}
-        : {workspace_id:state.data.membership.workspace_id,owner_id:state.user.id,phrase};
-      await saveScoped(supabase,'theme_of_year',values,existing?.id||field('id')||null);
+        ? {theme_of_year:phrase,theme_year:themeYear}
+        : {...shared,reminder_time:'19:00:00',channels:['in_app','push'],whatsapp:'',event_reminders:{},theme_of_year:phrase,theme_year:themeYear};
+      await saveScoped(supabase,'workspace_preferences',values,existing?.id);
       break;
     }
     case 'goal-update': {
