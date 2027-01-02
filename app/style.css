@@ -1045,3 +1045,23 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
   .theme-home-banner{margin-bottom:4px;padding:8px 12px}
   .theme-home-banner strong{font-size:1rem}
 }
+
+
+/* A focused, editorial-style reminder card in the Inbox. */
+.theme-reminder-card{
+  position:relative;display:grid;grid-template-columns:54px minmax(0,1fr);gap:16px;overflow:hidden;
+  margin:14px 0;padding:22px;border:1px solid rgba(185,165,231,.48);border-radius:20px;
+  background:radial-gradient(ellipse at 8% 0%,rgba(255,255,255,.23),transparent 42%),linear-gradient(128deg,#33245f 0%,#58418a 55%,#7863a9 100%);
+  color:#fff;box-shadow:0 14px 34px rgba(48,32,83,.16);
+}
+.theme-reminder-card::after{content:"";position:absolute;width:210px;height:210px;right:-112px;top:-125px;border:1px solid rgba(255,255,255,.18);border-radius:50%;box-shadow:0 0 0 22px rgba(255,255,255,.035),0 0 0 48px rgba(255,255,255,.025);pointer-events:none}
+.theme-reminder-orbit{display:grid;place-items:center;align-self:start;width:50px;height:50px;border:1px solid rgba(255,255,255,.3);border-radius:16px;background:linear-gradient(145deg,rgba(255,255,255,.24),rgba(255,255,255,.08));color:#f7e8b0;font-size:25px;box-shadow:inset 0 1px rgba(255,255,255,.2)}
+.theme-reminder-content{position:relative;z-index:1;min-width:0}.theme-reminder-kicker{margin:1px 0 8px;color:#e3d6ff;font-size:.66rem;font-weight:800;letter-spacing:.17em}
+.theme-reminder-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.theme-reminder-heading h3{margin:0;color:#fff;font-family:Georgia,serif;font-size:clamp(1.2rem,3vw,1.65rem);font-weight:500;letter-spacing:-.025em;line-height:1.2}
+.theme-reminder-prompt{margin:9px 0 15px;color:rgba(255,255,255,.82);font-size:.88rem;line-height:1.55}
+.theme-reminder-card blockquote{margin:0;padding:13px 16px;border-left:2px solid #e6cf91;border-radius:0 12px 12px 0;background:rgba(255,255,255,.105);color:#fff;font-family:Georgia,serif;font-size:clamp(1.02rem,2.5vw,1.3rem);line-height:1.45;overflow-wrap:anywhere}
+.theme-reminder-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}.theme-reminder-footer .caption{margin:0;color:rgba(255,255,255,.7)}
+.theme-reminder-footer .btn{border-color:rgba(255,255,255,.55);background:#fff;color:#3c2a68;font-weight:750}.theme-reminder-footer .btn:hover{background:#f3edff}
+.theme-reminder-card.read{opacity:.88}.theme-reminder-card .badge{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.2)}
+@media(max-width:520px){.theme-reminder-card{grid-template-columns:1fr;gap:12px;padding:18px;border-radius:17px}.theme-reminder-orbit{width:44px;height:44px;border-radius:14px}.theme-reminder-footer{align-items:stretch}.theme-reminder-footer .btn{width:100%}}
+@media(prefers-reduced-motion:no-preference){.theme-reminder-card{animation:theme-reminder-arrive .55s cubic-bezier(.2,.8,.2,1) both}@keyframes theme-reminder-arrive{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}}
