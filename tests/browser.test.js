@@ -863,6 +863,11 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  assert.equal(await menuPanel.locator('.goal-theme-editor').count(),0,'Theme of the Year should not appear inside the Goals menu');
  const themePanel=alex.locator('.goal-theme-editor');
  assert.equal(await themePanel.count(),1,'Theme of the Year should appear once on the Goals page');
+ const themeContent=themePanel.locator('.goal-theme-editor-content');
+ assert.equal(await themeContent.count(),1,'Theme of the Year content should have a dedicated inset wrapper');
+ assert.equal(await themeContent.evaluate(el=>getComputedStyle(el).paddingTop),'20px','Theme of the Year content should have visible vertical inset');
+ assert.equal(await themeContent.evaluate(el=>getComputedStyle(el).paddingLeft),'22px','Theme of the Year content should have visible horizontal inset');
+ assert.equal(await themePanel.locator('input[name="phrase"]').evaluate(el=>getComputedStyle(el).paddingLeft),'14px','theme text should have space inside its input border');
  assert.equal(await menuPanel.evaluate(el=>getComputedStyle(el).position),'absolute','category popup should be anchored below the menu control');
  const controlBox=await closeControl.boundingBox(),panelBox=await menuPanel.boundingBox();
  assert.ok(panelBox.y>=controlBox.y+controlBox.height,'category popup should begin below the menu control so the X remains unobstructed');
