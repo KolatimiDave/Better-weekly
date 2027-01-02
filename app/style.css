@@ -922,3 +922,24 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .goal-category-menu[open]>summary span{display:inline;font-size:.76rem}
  .goal-category-menu[open]>summary{padding:8px 10px;min-width:0;min-height:42px}
 }
+
+
+/* Keep the category popup anchored directly below its menu control so the X stays accessible. */
+.goal-category-menu-body{
+ position:absolute;
+ top:calc(100% + 7px);
+ right:0;
+ left:auto;
+ width:min(440px,calc(100vw - 32px));
+ max-height:min(70vh,560px);
+ z-index:50;
+}
+@media(max-width:760px){
+ .goal-category-menu-body{
+  top:calc(100% + 7px);
+  right:0;
+  left:auto;
+  width:min(440px,calc(100vw - 20px));
+  max-height:calc(100dvh - 120px);
+ }
+}
