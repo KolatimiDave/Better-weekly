@@ -772,3 +772,15 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .goal-filters input[type=search]{grid-column:1/-1}
  .goal-filters select{font-size:.76rem;padding:8px 5px}
 }
+
+
+/* Goal actions sit immediately above the goal hierarchy. */
+.goal-quick-actions{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 12px}
+.goal-quick-actions .btn{min-height:40px;padding:9px 14px}
+.goal-node-actions .goal-manage>summary{padding:9px 13px}
+.goal-node-actions .goal-manage[open]{padding:4px 2px}
+@media(max-width:760px){
+ .goal-quick-actions{gap:7px;margin:12px 0 10px}
+ .goal-quick-actions .btn{flex:1 1 0;padding:9px 8px;font-size:.8rem}
+ .goal-node-actions .goal-manage>summary{padding:9px 11px}
+}
