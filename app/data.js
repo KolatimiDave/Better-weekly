@@ -14,15 +14,25 @@ function requireData(response) {
   return response.data;
 }
 
+async function attachThemeOfYear(client, snapshot, userId, workspaceId) {
+  if (!snapshot || !workspaceId) return snapshot;
+  const { data, error } = await client.from('theme_of_year')
+    .select('id, workspace_id, owner_id, phrase')
+    .eq('workspace_id', workspaceId).eq('owner_id', userId).maybeSingle();
+  if (error) throw error;
+  snapshot.themeOfYear = data;
+  return snapshot;
+}
+
 export async function loadWeek(client, userId, start, priorityId, reviewPeriod = null, workspaceId = null, wrapped=false) {
   if(workspaceId){
     const snapshot=requireData(await client.rpc('workspace_snapshot_v2',{p_workspace:workspaceId,p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)}));
     if(snapshot?.membership?.workspace_id!==workspaceId)throw Object.assign(new Error('Workspace unavailable'),{code:'42501'});
     if(wrapped){const recap=requireData(await client.rpc('workspace_wrapped',{p_workspace:workspaceId,p_quarter:reviewPeriod??quarterStart(start)}));snapshot.wrappedSummary=recap;}
-    return snapshot;
+    return attachThemeOfYear(client, snapshot, userId, workspaceId);
   }
   const snapshot=await client.rpc('workspace_snapshot',{p_week:start,p_priority:priorityId??null,p_quarter:reviewPeriod??null,p_full_quarter:Boolean(reviewPeriod)});
-  if(!snapshot.error)return snapshot.data;
+  if(!snapshot.error)return attachThemeOfYear(client, snapshot.data, userId, snapshot.data?.membership?.workspace_id);
   if(!['PGRST202','42883'].includes(snapshot.error.code))throw snapshot.error;
   // Compatibility during rollout only; authorization failures never fall back.
   const quarterView=Boolean(reviewPeriod);
@@ -59,8 +69,9 @@ export async function loadWeek(client, userId, start, priorityId, reviewPeriod =
   const responses = checkins.length ? requireData(await records('checkin_responses')
     .in('checkin_id', checkins.map(item => item.id)).order('created_at')) : [];
   const [partner, habits, schedule, plans, reviews, preferences, notices, links, detail, history, decisions, eventRows, quarterPriorities] = extra;
-  return { membership, annual, monthly, priorities, checkins, responses, todos, partner, habits, schedule,
+  const result = { membership, annual, monthly, priorities, checkins, responses, todos, partner, habits, schedule,
     plans, reviews, preferences, notices, links, detail, history, decisions, eventRows, quarterPriorities };
+  return attachThemeOfYear(client, result, userId, workspace);
 }
 
 async function loadTodos(client, workspace, owner) {
