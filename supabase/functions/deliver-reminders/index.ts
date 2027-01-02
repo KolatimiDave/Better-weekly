@@ -19,8 +19,12 @@ async function deliver(job: Job, config: Record<string, string>) {
       const endpoint = new URL(job.subscription.endpoint);
       if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port ||
         !/^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/i.test(endpoint.hostname)) return "invalid_device";
+      const isThemeReminder = job.title === "Your Theme of the Year";
+      const pushTitle = isThemeReminder ? "A moment for your theme" : job.title;
+      const pushBody = job.title === "Better Weekly test notification" ? "This device is connected to Better Weekly." : isThemeReminder ? "“" + job.body + "” · Reconnect with what matters this year." : "Open Better Weekly to see the details.";
       await webPush.sendNotification(job.subscription, JSON.stringify({
-        title: job.title, body: job.title === "Better Weekly test notification" ? "This device is connected to Better Weekly." : job.title === "Your Theme of the Year" ? job.body : "Open Better Weekly to see the details.", destination, tag: job.id,
+        title: pushTitle, body: pushBody, destination: isThemeReminder ? "goals" : destination,
+        tag: isThemeReminder ? "better-weekly-theme" : job.id,
       }), { TTL: 3600, timeout: 10000, vapidDetails: {
         subject: app, publicKey: config.vapid_public, privateKey: config.vapid_private,
       } });
