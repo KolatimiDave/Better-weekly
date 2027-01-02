@@ -843,9 +843,12 @@ test('A pending partner invitation can be sent from Settings after confirmation'
 });
 
 
-test('Goal categories, progress, timeline, register and shared reflections work across partners',async()=>{
+test('Goal categories, progress, timeline in Reviews, register and shared comments work across partners',async()=>{
+ tables.annual_goals.length=0;tables.monthly_goals.length=0;tables.goal_categories.length=0;tables.goal_reflections.length=0;
  const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
+ await section(alex,'Goal path').getByRole('button',{name:'Create your first annual goal'}).waitFor();
+ assert.equal(await alex.getByRole('heading',{name:'At a glance'}).count(),0,'the year overview belongs on Reviews, not Goals');
  await alex.locator('#goal-category-menu>summary').click();
  await alex.getByLabel('New category').fill('Education');
  await alex.getByLabel('Colour').selectOption('purple');
@@ -886,7 +889,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  assert.equal(await sam.getByRole('button',{name:'Add annual goal'}).count(),0);
  const reflect=section(sam,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-reflection');
  await reflect.locator('summary').click();
- await reflect.getByLabel('Your note',{exact:true}).fill('You are making good progress.');
+ await reflect.getByLabel('Comment',{exact:true}).fill('You are making good progress.');
  await reflect.getByRole('button',{name:'Post comment'}).click();
  assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
@@ -900,5 +903,13 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await alex.getByLabel('Filter by status').selectOption('in_progress');
  await alex.getByRole('row').filter({hasText:'Submit the first application'}).waitFor();
  assert.equal(await alex.getByRole('row').filter({hasText:'Complete my MSc applications'}).count(),0);
+ await nav(alex,'Reviews').click();
+ const glance=alex.locator('.review-goal-timeline');
+ await glance.getByRole('heading',{name:'At a glance'}).waitFor();
+ assert.equal(await glance.locator('.goal-month-cell').count(),12,'Reviews should show all twelve months');
+ await alex.locator('#goal-year').selectOption('2027');
+ await glance.getByText('Jan',{exact:true}).waitFor();
+ assert.equal(await glance.locator('.goal-month-cell').first().locator('strong').textContent(),'1','the selected year should include the linked monthly goal');
+ await nav(alex,'Goals').click();
  await Promise.all([alex.context().close(),sam.context().close()]);
 });

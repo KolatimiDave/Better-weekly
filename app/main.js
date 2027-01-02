@@ -591,7 +591,7 @@ async function handleForm(form,fields=new FormData(form)) {
       break;
     case 'monthly': {
       const parent=state.data.annual.find(g=>g.id===field('annual')&&g.owner_id===state.user.id);
-      await saveScoped(supabase,'monthly_goals',{...shared,title:field('title'),annual_goal_id:field('annual'),month:field('month')+'-01',category_id:field('category_id')||parent?.category_id||null,is_shared:fields.get('is_shared')==='true'||Boolean(parent?.is_shared)});
+      await saveScoped(supabase,'monthly_goals',{...shared,title:field('title'),annual_goal_id:field('annual'),month:field('month')+'-01',category_id:field('category_id')||parent?.category_id||null,is_shared:fields.get('is_shared')==='true'});
       break;
     }
     case 'category':
@@ -646,7 +646,7 @@ async function handleForm(form,fields=new FormData(form)) {
   } else {
     await refresh({settingsForce:mode==='calendar-preferences'});
     if(refreshProblem||!state.user||state.accountError)return;
-    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',category:'Category created.','category-edit':'Category updated.','goal-update':'Goal progress updated.','goal-reflection':'Reflection posted.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
+    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',category:'Category created.','category-edit':'Category updated.','goal-update':'Goal progress updated.','goal-reflection':'Comment posted.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
     message(mode==='workspace-action'&&field('action')==='nudge'?'Note sent to your partner.':success[mode]??'Changes saved.');
   }
   if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });

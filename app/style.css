@@ -722,3 +722,10 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .goal-category-menu-body .goal-category-list{margin-bottom:12px}.goal-category-menu-body>form{display:grid;grid-template-columns:1fr 120px auto;align-items:end;gap:8px;padding-top:12px;border-top:1px solid var(--line)}.goal-category-menu-body>form label{display:grid;gap:5px}
 .goal-category-empty{padding:12px;border:1px dashed var(--line);border-radius:10px;color:var(--sub);font-size:.8rem}
 @media(max-width:760px){.goal-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:8px 2px}.goal-overview>div{display:grid;justify-items:center;align-content:center;gap:3px;padding:2px 3px}.goal-overview span{font-size:.61rem;text-align:center}.goal-overview strong{font-size:1.05rem}.goal-map-panel{padding:13px}.goal-branch{padding:9px}.goal-children{margin-left:10px;padding-left:15px}.goal-node-monthly:before{left:-16px;width:15px}.goal-category-menu>summary{padding:8px}.goal-category-menu>summary span{display:none}.goal-category-menu-body{right:-3px}.goal-category-menu-body>form{grid-template-columns:1fr 100px}.goal-category-menu-body>form button{grid-column:1/-1}.goals-heading{align-items:flex-start}}
+
+
+/* Goals: make progress editing feel like a clear primary action and keep comments distinct from reviews. */
+.goal-manage>summary{padding:7px 10px;border:1px solid #d8cbea;border-radius:9px;background:#f7f4fc;color:#4d347f;font-size:.8rem;font-weight:700}
+.goal-action-icon{width:21px;height:21px;font-size:1rem}
+.goal-comment-context{margin:7px 0 0;font-size:.76rem}
+.review-goal-timeline{margin:0 0 16px}
