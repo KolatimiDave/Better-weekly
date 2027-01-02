@@ -864,3 +864,28 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .goal-category-menu[open]>summary:hover{background:#f8ca70;color:#422900}
 .goal-category-menu[open]>summary:focus-visible{outline:3px solid rgba(212,154,46,.35);outline-offset:3px}
 .goal-category-menu[open]>summary .goal-menu-close-icon{width:20px;height:20px}
+
+
+/* Keep the category-menu close control beside the Goals heading, with a softer amber accent. */
+.goal-category-menu[open]>summary{
+ position:relative;
+ right:auto;
+ bottom:auto;
+ z-index:36;
+ min-width:42px;
+ min-height:42px;
+ padding:9px 11px;
+ border:1px solid #ead9b8;
+ border-radius:11px;
+ background:#fffaf0;
+ color:#98743a;
+ box-shadow:none;
+}
+.goal-category-menu[open]>summary:hover{background:#fff4df;color:#805f2d}
+.goal-category-menu[open]>summary span{display:inline;font-size:.78rem;order:1}
+.goal-category-menu[open]>summary span:after{content:'Close';font-size:.78rem}
+.goal-category-menu[open]>summary .goal-menu-close-icon{display:block;order:2;width:18px;height:18px;color:#b08a4b}
+@media(max-width:760px){
+ .goal-category-menu[open]>summary{padding:8px;min-width:42px;min-height:42px}
+ .goal-category-menu[open]>summary span{display:inline;font-size:.76rem}
+}
