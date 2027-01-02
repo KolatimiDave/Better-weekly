@@ -1012,3 +1012,22 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 .goal-editor[open] .goal-editor-plus .goal-expand-icon{display:none}
 .goal-editor[open] .goal-editor-plus .goal-collapse-icon{display:block}
 .goal-minimise svg{width:19px;height:19px}
+
+
+/* Keep Theme of the Year content inset from its card border on every viewport. */
+.panel.goal-theme-editor{
+  padding:0 !important;
+  overflow:hidden;
+}
+.goal-theme-editor-content{
+  display:grid;
+  gap:12px;
+  min-width:0;
+  padding:20px 22px;
+}
+.goal-theme-editor-content .goal-section-heading{margin:0}
+.goal-theme-editor-content form{margin:0}
+.goal-theme-editor-content input[name="phrase"]{padding:12px 14px !important}
+@media(max-width:520px){
+  .goal-theme-editor-content{padding:16px}
+}
