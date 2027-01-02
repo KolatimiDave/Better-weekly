@@ -846,15 +846,17 @@ test('A pending partner invitation can be sent from Settings after confirmation'
 test('Goal categories, progress, timeline, register and shared reflections work across partners',async()=>{
  const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
+ await alex.locator('#goal-category-menu>summary').click();
  await alex.getByLabel('New category').fill('Education');
  await alex.getByLabel('Colour').selectOption('purple');
  await alex.getByRole('button',{name:'Create category'}).click();
  await alex.locator('.goal-category-item input[name=name]').first().waitFor();assert.equal(await alex.locator('.goal-category-item input[name=name]').first().inputValue(),'Education');
+ await alex.locator('#goal-category-menu>summary').click();
  const annualSection=section(alex,'Add an annual goal');
  await annualSection.locator('details>summary').click();
  await annualSection.getByLabel('Goal',{exact:true}).fill('Complete my MSc applications');
  await annualSection.locator('select[name=category_id]').selectOption({label:'Education'});
- await annualSection.getByLabel('Share with my partner').check();
+ assert.equal(await annualSection.getByLabel('Shared with your partner by default').isChecked(),true);
  await annualSection.getByRole('button',{name:'Add annual goal'}).click();
  await section(alex,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
  const goal=tables.annual_goals.find(g=>g.title==='Complete my MSc applications');
@@ -865,7 +867,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await monthlySection.getByLabel('Goal',{exact:true}).fill('Submit the first application');
  await monthlySection.getByLabel('Month',{exact:true}).fill('2027-01');
  await monthlySection.locator('select[name=annual]').selectOption(goal.id);
- await monthlySection.getByLabel('Share with my partner').check();
+ assert.equal(await monthlySection.getByLabel('Shared with your partner by default').isChecked(),true);
  await monthlySection.getByRole('button',{name:'Add monthly goal'}).click();
  await section(alex,'Goal path').getByText('Submit the first application',{exact:true}).waitFor();
  const month=tables.monthly_goals.find(g=>g.title==='Submit the first application');
