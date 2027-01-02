@@ -982,7 +982,7 @@ root.addEventListener('click', async event => {
         item.read_at = new Date().toISOString();
         if (page() !== 'inbox') location.hash = scopedHash('inbox');
         else await refresh();
-      } else if (action === 'notice-open' && /^(week|checkins|activity|priority|quarter)([/a-z0-9-]*)$/.test(item.destination)) {
+      } else if (action === 'notice-open' && /^(goals|week|checkins|activity|priority|quarter)([/a-z0-9-]*)$/.test(item.destination)) {
         item.read_at = new Date().toISOString();
         location.hash = scopedHash(item.destination);
       } else await refresh();
