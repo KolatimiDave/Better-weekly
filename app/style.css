@@ -943,3 +943,6 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
   max-height:calc(100dvh - 120px);
  }
 }
+
+/* Theme of the Year */
+.theme-of-year-panel{margin:16px 0}.theme-saved-phrase{margin:8px 0 14px;font-size:1.2rem;font-weight:760;letter-spacing:-.02em;color:var(--deep);overflow-wrap:anywhere}.theme-year-banner{display:grid;gap:7px;margin:0 0 16px;padding:18px 21px;border:1px solid #ded4f7;border-radius:17px;background:linear-gradient(118deg,#f3efff,#fff);overflow:hidden;opacity:1;transform:translateX(0)}.theme-year-banner .eyebrow{font-size:.76rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}.theme-year-banner strong{font-size:clamp(1.15rem,2.5vw,1.65rem);line-height:1.25;letter-spacing:-.025em;color:var(--deep);overflow-wrap:anywhere}.theme-year-animate{animation:theme-year-reveal 5s cubic-bezier(.2,.72,.25,1) both}@keyframes theme-year-reveal{0%{opacity:0;transform:translateX(-22px);filter:blur(5px)}18%{opacity:1;transform:translateX(0);filter:blur(0)}72%{opacity:1;transform:translateX(0);filter:blur(0)}100%{opacity:1;transform:translateX(0);filter:blur(0)}}@media(prefers-reduced-motion:reduce){.theme-year-animate{animation:none!important}}
