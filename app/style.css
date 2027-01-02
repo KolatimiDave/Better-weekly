@@ -889,3 +889,36 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .goal-category-menu[open]>summary{padding:8px;min-width:42px;min-height:42px}
  .goal-category-menu[open]>summary span{display:inline;font-size:.76rem}
 }
+
+
+/* Simple category-menu control: keep the label visible and place the subtle X after it. */
+.goal-category-menu[open]>summary{
+ position:relative;
+ right:auto;
+ bottom:auto;
+ z-index:36;
+ display:inline-flex;
+ flex-direction:row;
+ align-items:center;
+ justify-content:flex-start;
+ gap:9px;
+ min-width:0;
+ min-height:42px;
+ padding:9px 11px;
+ border:1px solid #ead9b8;
+ border-radius:11px;
+ background:#fffaf0;
+ color:#98743a;
+ box-shadow:none;
+}
+.goal-category-menu[open]>summary span,
+.goal-category-menu>summary span{display:inline;font-size:.78rem;order:1}
+.goal-category-menu[open]>summary span:after{content:none}
+.goal-category-menu[open]>summary .goal-menu-open-icon{display:none}
+.goal-category-menu[open]>summary .goal-menu-close-icon{display:block;order:2;width:17px;height:17px;color:#b08a4b}
+.goal-category-menu[open]>summary:hover{background:#fff4df;color:#805f2d}
+@media(max-width:760px){
+ .goal-category-menu>summary span,
+ .goal-category-menu[open]>summary span{display:inline;font-size:.76rem}
+ .goal-category-menu[open]>summary{padding:8px 10px;min-width:0;min-height:42px}
+}
