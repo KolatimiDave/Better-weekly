@@ -784,3 +784,40 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .goal-quick-actions .btn{flex:1 1 0;padding:9px 8px;font-size:.8rem}
  .goal-node-actions .goal-manage>summary{padding:9px 11px}
 }
+
+
+/* Expanded goal actions: use the full card width and a consistent form grid. */
+.goal-node:has(.goal-manage[open]),
+.goal-node:has(.goal-reflection[open]){flex-wrap:wrap;align-items:flex-start}
+.goal-node:has(.goal-manage[open]) .goal-node-copy,
+.goal-node:has(.goal-reflection[open]) .goal-node-copy{flex:1 1 100%;min-width:0}
+.goal-node:has(.goal-manage[open]) .goal-node-actions,
+.goal-node:has(.goal-reflection[open]) .goal-node-actions{flex:1 1 100%;width:100%;max-width:100%;min-width:0;align-items:stretch}
+.goal-node-actions .goal-manage[open],
+.goal-node-actions .goal-reflection[open]{display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:0;text-align:left}
+.goal-node-actions .goal-manage[open]>summary,
+.goal-node-actions .goal-reflection[open]>summary{justify-content:flex-start;margin:0 0 10px;white-space:normal}
+.goal-action-editor{width:100%;min-width:0;padding:14px;border:1px solid #e4deed;border-radius:12px;background:rgba(255,255,255,.88);box-sizing:border-box}
+.goal-action-editor form{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;justify-items:stretch;gap:12px;width:100%;min-width:0;margin:0;padding:0}
+.goal-action-editor form label{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:6px;width:100%;min-width:0;margin:0;font-size:.8rem;font-weight:650}
+.goal-action-editor form input:not([type=hidden]),
+.goal-action-editor form select,
+.goal-action-editor form textarea{display:block;width:100%;max-width:100%;min-width:0;min-height:44px;box-sizing:border-box;margin:0}
+.goal-action-editor form textarea{min-height:108px;line-height:1.5;resize:vertical}
+.goal-action-editor .goal-editor-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;min-width:0}
+.goal-action-editor .goal-progress-field{width:min(100%,220px);min-width:0}
+.goal-action-editor .goal-category-entry{min-width:0;width:100%}
+.goal-action-editor .goal-share{display:flex!important;flex-direction:row!important;align-items:center!important;gap:9px!important;width:fit-content!important;max-width:100%;font-weight:550!important}
+.goal-action-editor .goal-share input{width:18px!important;height:18px;min-height:18px;flex:none}
+.goal-action-editor form button[type=submit]{justify-self:start;min-width:132px;min-height:42px;padding:10px 16px}
+.goal-comment-editor form textarea{background:#fff}
+.goal-reflection-list{width:100%;min-width:0;margin:0 0 10px}
+.goal-reflection-list p{overflow-wrap:anywhere;line-height:1.5}
+@media(max-width:760px){
+ .goal-node:has(.goal-manage[open]) .goal-node-actions,
+ .goal-node:has(.goal-reflection[open]) .goal-node-actions{max-width:100%;width:100%}
+ .goal-action-editor{padding:12px}
+ .goal-action-editor .goal-editor-row{grid-template-columns:minmax(0,1fr);gap:10px}
+ .goal-action-editor .goal-progress-field{width:100%}
+ .goal-action-editor form button[type=submit]{width:100%;justify-self:stretch}
+}
