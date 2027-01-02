@@ -860,6 +860,10 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  const closeControl=alex.locator('#goal-category-menu>summary');
  assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).position),'relative','open category menu control should stay beside the Goals heading');
  const menuPanel=alex.locator('#goal-category-menu .goal-category-menu-body');
+ assert.equal(await menuPanel.locator('.goal-theme-editor').count(),0,'Theme of the Year should not appear inside the Goals menu');
+ const themePanel=alex.locator('.goal-theme-editor');
+ assert.equal(await themePanel.count(),1,'Theme of the Year should appear once on the Goals page');
+ assert.equal(await themePanel.evaluate(el=>el.nextElementSibling?.querySelector('h2')?.textContent),'Manage annual goals','Theme of the Year should sit immediately before Manage annual goals');
  assert.equal(await menuPanel.evaluate(el=>getComputedStyle(el).position),'absolute','category popup should be anchored below the menu control');
  const controlBox=await closeControl.boundingBox(),panelBox=await menuPanel.boundingBox();
  assert.ok(panelBox.y>=controlBox.y+controlBox.height,'category popup should begin below the menu control so the X remains unobstructed');
@@ -919,6 +923,7 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  await reflect.locator('summary').click();
  assert.equal(await reflect.getByLabel('Comment',{exact:true}).inputValue(),'You are making good progress.','minimise and reopen should preserve the comment draft');
  await reflect.getByRole('button',{name:'Post comment'}).click();
+ await section(alex,'Goal path').getByText('You are making good progress.').waitFor();
  assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
  assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
