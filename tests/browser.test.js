@@ -858,10 +858,11 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  assert.equal(await alex.getByRole('heading',{name:'At a glance'}).count(),0,'the year overview belongs on Reviews, not Goals');
  await alex.locator('#goal-category-menu>summary').click();
  const closeControl=alex.locator('#goal-category-menu>summary');
- assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).position),'relative','open category menu close control should stay beside the Goals heading');
- assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 250, 240)','close control should use a subtle amber tint');
- assert.equal(await closeControl.locator('span').evaluate(el=>getComputedStyle(el).order),'1','Close label should appear before the X icon');
- assert.equal(await closeControl.locator('.goal-menu-close-icon').evaluate(el=>getComputedStyle(el).order),'2','X icon should sit at the extreme right of the label');
+ assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).position),'relative','open category menu control should stay beside the Goals heading');
+ assert.equal(await closeControl.locator('span').textContent(),'Goals menu','keep the menu label unchanged when open');
+ assert.equal(await closeControl.locator('span').evaluate(el=>getComputedStyle(el).order),'1','menu label should appear before the X icon');
+ assert.equal(await closeControl.locator('.goal-menu-close-icon').evaluate(el=>getComputedStyle(el).order),'2','X icon should sit immediately to the right of the label');
+ assert.equal(await closeControl.locator('.goal-menu-close-icon').evaluate(el=>getComputedStyle(el).color),'rgb(176, 138, 75)','X icon should use a muted amber tone');
  await alex.getByLabel('New category').fill('Education');
  await alex.getByLabel('Colour').selectOption('purple');
  await alex.getByRole('button',{name:'Create category'}).click();
