@@ -804,10 +804,10 @@ root.addEventListener('click', async event => {
       const old=Object.fromEntries(Object.keys(patch).map(k=>[k,item[k]??(k==='priority'?'normal':null)]));
       const notice=action==='todo-tomorrow'?'Moved to tomorrow.':action==='todo-star'?'Importance updated.':action==='todo-trash'?'Moved to Trash.':'Task restored.';
       await applyTaskChanges([{id,values:patch}],{notice,undo:[{id,values:old}],close:action==='todo-trash'||action==='todo-restore'});
-    } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-checkin'||action==='focus-categories'){
-      if(action==='focus-annual'){const editor=root.querySelector('#annual-goal-editor');if(editor)editor.open=true;}
+    } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-monthly'||action==='focus-checkin'||action==='focus-categories'){
+      if(action==='focus-annual'||action==='focus-monthly'){const editor=root.querySelector(action==='focus-annual'?'#annual-goal-editor':'#monthly-goal-editor');if(editor)editor.open=true;const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=false;}
       if(action==='focus-categories'){const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=true;}
-      root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':action==='focus-categories'?'#goal-category-menu input[name=name]':'form[data-form=checkin] textarea')?.focus();
+      root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':action==='focus-monthly'?'form[data-form=monthly] input[name=title]':action==='focus-categories'?'#goal-category-menu input[name=name]':'form[data-form=checkin] textarea')?.focus();
     } else if (action === 'plan-priority') {
       state.weekScope='own';
       draw();
