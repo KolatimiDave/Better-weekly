@@ -859,6 +859,10 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  await alex.locator('#goal-category-menu>summary').click();
  const closeControl=alex.locator('#goal-category-menu>summary');
  assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).position),'relative','open category menu control should stay beside the Goals heading');
+ const menuPanel=alex.locator('#goal-category-menu .goal-category-menu-body');
+ assert.equal(await menuPanel.evaluate(el=>getComputedStyle(el).position),'absolute','category popup should be anchored below the menu control');
+ const controlBox=await closeControl.boundingBox(),panelBox=await menuPanel.boundingBox();
+ assert.ok(panelBox.y>=controlBox.y+controlBox.height,'category popup should begin below the menu control so the X remains unobstructed');
  assert.equal(await closeControl.locator('span').textContent(),'Goals menu','keep the menu label unchanged when open');
  assert.equal(await closeControl.locator('span').evaluate(el=>getComputedStyle(el).order),'1','menu label should appear before the X icon');
  assert.equal(await closeControl.locator('.goal-menu-close-icon').evaluate(el=>getComputedStyle(el).order),'2','X icon should sit immediately to the right of the label');
