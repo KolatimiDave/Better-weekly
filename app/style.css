@@ -953,3 +953,53 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
 @media(prefers-reduced-motion:reduce){.theme-home-banner{animation:none}}
 .goal-theme-editor{padding:14px 0 18px;border-bottom:1px solid var(--line);margin-bottom:15px}
 .goal-theme-editor .goal-section-heading{margin-bottom:7px}
+
+
+/* Theme of the Year editor: restore the card's inner spacing and align its controls. */
+.panel.goal-theme-editor{
+  padding:18px 20px;
+  margin:14px 0 18px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+}
+.goal-theme-editor .goal-section-heading{margin:0 0 12px}
+.goal-theme-editor .goal-section-heading h2{font-size:1.05rem;line-height:1.3}
+.goal-theme-editor form{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+  gap:12px;
+  margin:0;
+}
+.goal-theme-editor form label{
+  display:grid;
+  gap:6px;
+  min-width:0;
+  margin:0;
+  font-size:.82rem;
+  font-weight:650;
+}
+.goal-theme-editor form input[name="phrase"]{
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  padding:10px 12px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:#fff;
+}
+.goal-theme-editor form button[type="submit"]{
+  min-width:92px;
+  min-height:44px;
+  padding:9px 16px;
+}
+.goal-theme-editor form input[name="phrase"]:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 22%,transparent);
+  outline-offset:2px;
+}
+@media(max-width:520px){
+  .panel.goal-theme-editor{padding:16px;margin:12px 0 16px}
+  .goal-theme-editor form{grid-template-columns:minmax(0,1fr);gap:10px}
+  .goal-theme-editor form button[type="submit"]{width:100%}
+}
