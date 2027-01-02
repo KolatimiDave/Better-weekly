@@ -837,3 +837,30 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .goal-editor>summary{min-height:62px;padding:12px 14px}
  .goal-action-editor-top{margin-bottom:10px}
 }
+
+
+/* Amber goal actions and a floating, always-reachable category-menu close control. */
+.goal-node-actions .goal-delete{color:#a96b12;border-color:#e8c98e;background:#fffaf0}
+.goal-node-actions .goal-delete:hover{color:#754706;border-color:#d9a849;background:#fff1d2}
+.goal-node-actions .goal-delete:focus-visible{outline:2px solid #d49a2e;outline-offset:2px}
+.goal-category-menu[open]>summary{
+ position:fixed;
+ right:18px;
+ bottom:18px;
+ z-index:70;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:8px;
+ min-width:52px;
+ min-height:52px;
+ padding:0 17px;
+ border:1px solid #d49a2e;
+ border-radius:999px;
+ background:#f5bd50;
+ color:#503506;
+ box-shadow:0 8px 24px rgba(87,57,8,.24);
+}
+.goal-category-menu[open]>summary:hover{background:#f8ca70;color:#422900}
+.goal-category-menu[open]>summary:focus-visible{outline:3px solid rgba(212,154,46,.35);outline-offset:3px}
+.goal-category-menu[open]>summary .goal-menu-close-icon{width:20px;height:20px}
