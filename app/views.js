@@ -107,8 +107,6 @@ function taskList(state, tasks) {
 }
 
 export function weekPage(state) {
-  const themePhrase = state.data.preferences?.theme_year === new Date().getFullYear() ? state.data.preferences?.theme_of_year : null;
-  const themeBanner = themePhrase ? '<section class="theme-home-banner" aria-label="Theme of the Year"><span class="eyebrow">Theme of the Year</span><strong>' + escape(themePhrase) + '</strong></section>' : '';
   const tasks = thisWeek(state);
   const own = tasks.filter(item => item.owner_id === state.user.id && item.slot != null);
   const monthly = state.data.monthly.filter(item => item.owner_id === state.user.id &&
@@ -143,7 +141,7 @@ export function weekPage(state) {
   const schedule = '<details class="panel week-disclosure"><summary><span>Weekly schedule</span><span aria-hidden="true" class="disclosure-arrow">›</span></summary>'+
     '<nav aria-label="Weekly schedule">'+agenda.map(item=>'<a class="agenda-link" href="#checkins/'+state.week+'/'+item.kind+'"><span><strong>'+
       escape(checkinKinds[item.kind])+'</strong>'+caption(formatDate(item.date))+'</span>'+badge(item.status,item.complete?'green':item.status==='Overdue'?'warm':'')+'</a>').join('')+'</nav></details>';
-  return themeBanner + '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+refreshIcon()+'</div>'+caption(weekLabel(state.week))+'</header>' + weekControls(false) + focusCard +
+  return '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+refreshIcon()+'</div>'+caption(weekLabel(state.week))+'</header>' + weekControls(false) + focusCard +
     '<div class="week-layout"><section class="panel priority-panel" id="weekly-priorities"><h2>Priorities</h2>' + tabs +
     (visible.length ? '<p class="caption priority-count">'+visible.filter(item=>item.status==='done').length+' of '+visible.length+' complete'+(showOwn&&own.length===3?' · 3 slots used':'')+'</p>' : '') +
     taskList(state,ordered) + (showOwn ? add : '') +
@@ -439,6 +437,9 @@ export function inbox(state) {
       const reactionButtons = item.related_notice_id ? '' : '<div class="inbox-reactions" role="group" aria-label="React to ' + escape(item.title) + '">' +
         reactions.map(emoji => '<button type="button" class="inbox-reaction' + (item.reaction===emoji?' selected':'') + '" data-action="notice-react" data-id="' + escape(item.id) + '" data-value="' + emoji + '" aria-label="React ' + emoji + '" aria-pressed="' + (item.reaction===emoji) + '" title="' + emoji + '">' + emoji + '</button>').join('') +
         (item.reaction ? button('Clear','data-action="notice-react" data-id="' + escape(item.id) + '" data-value=""','text') : '') + '</div>';
+      if (item.title === 'Your Theme of the Year') {
+        return '<article class="inbox-row theme-reminder-card' + (item.read_at ? ' read' : ' unread') + '"><div class="theme-reminder-orbit" aria-hidden="true"><span>✦</span></div><div class="theme-reminder-content"><p class="theme-reminder-kicker">A MOMENT TO RESET</p><div class="theme-reminder-heading"><h3>Your year. Your intention.</h3>'+(item.read_at?'':badge('Unread'))+'</div><p class="theme-reminder-prompt">Take a moment to reconnect with what matters most this year.</p><blockquote>“'+escape(item.body||'')+'”</blockquote><div class="theme-reminder-footer">'+caption(dateTime(item.created_at))+button('Revisit your theme','data-action="notice-open" data-id="'+escape(item.id)+'"','quiet')+'</div></div></article>';
+      }
       return '<article class="inbox-row' + (item.read_at ? '' : ' unread') + '"><div class="row"><strong>' + escape(item.title) + '</strong>'+(item.read_at?'':badge('Unread'))+'</div>'+caption(dateTime(item.created_at)) +
         (item.body ? '<p class="preserve">' + escape(item.body) + '</p>' : '') + reactionButtons + '<div class="actions">' +
         button('Open','data-action="notice-open" data-id="' + escape(item.id) + '"','quiet') +
