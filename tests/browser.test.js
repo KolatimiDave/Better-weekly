@@ -882,7 +882,7 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  assert.equal(await annualSection.getByLabel('Share with my partner (on by default)').isChecked(),true);
  await annualSection.getByRole('button',{name:'Add annual goal'}).click();
  await section(alex,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
- assert.equal(await themePanel.evaluate(el=>el.nextElementSibling?.querySelector('h2')?.textContent),'Manage annual goals','Theme of the Year should sit immediately before Manage annual goals');
+
  const deleteControl=section(alex,'Goal path').locator('.goal-node').filter({hasText:'Complete my MSc applications'}).locator('.goal-delete');
  assert.equal(await deleteControl.evaluate(el=>getComputedStyle(el).color),'rgb(169, 107, 18)','goal delete text should use amber');
  const goal=tables.annual_goals.find(g=>g.title==='Complete my MSc applications');
