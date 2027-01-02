@@ -144,7 +144,7 @@ export function weekPage(state) {
   const schedule = '<details class="panel week-disclosure"><summary><span>Weekly schedule</span><span aria-hidden="true" class="disclosure-arrow">›</span></summary>'+
     '<nav aria-label="Weekly schedule">'+agenda.map(item=>'<a class="agenda-link" href="#checkins/'+state.week+'/'+item.kind+'"><span><strong>'+
       escape(checkinKinds[item.kind])+'</strong>'+caption(formatDate(item.date))+'</span>'+badge(item.status,item.complete?'green':item.status==='Overdue'?'warm':'')+'</a>').join('')+'</nav></details>';
-  return '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+refreshIcon()+'</div'>'+caption(weekLabel(state.week))+'</header>' + themeBanner + weekControls(false) + focusCard +
+  return '<header class="heading week-heading"><div class="week-heading-row"><h1>'+(state.week===lagosWeek()?'This week':'Weekly plan')+'</h1>'+refreshIcon()+'</div>'+caption(weekLabel(state.week))+'</header>' + themeBanner + weekControls(false) + focusCard +
     '<div class="week-layout"><section class="panel priority-panel" id="weekly-priorities"><h2>Priorities</h2>' + tabs +
     (visible.length ? '<p class="caption priority-count">'+visible.filter(item=>item.status==='done').length+' of '+visible.length+' complete'+(showOwn&&own.length===3?' · 3 slots used':'')+'</p>' : '') +
     taskList(state,ordered) + (showOwn ? add : '') +
