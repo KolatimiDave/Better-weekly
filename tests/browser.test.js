@@ -941,3 +941,24 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  await nav(alex,'Goals').click();
  await Promise.all([alex.context().close(),sam.context().close()]);
 });
+
+
+test('Theme of the Year saves privately and appears on the home page with a five-second transition',async()=>{
+ tables.workspace_preferences.length=0;
+ const alex=await signIn('alex@example.com',desktop);
+ await nav(alex,'Goals').click();
+ const panel=alex.locator('.theme-of-year-panel');
+ await panel.waitFor();
+ const phrase='Consistency over intensity';
+ await panel.getByLabel('Your phrase').fill(phrase);
+ await panel.getByRole('button',{name:'Save theme'}).click();
+ await panel.getByText(phrase,{exact:true}).waitFor();
+ const saved=tables.workspace_preferences.find(row=>row.owner_id===users.get('alex@example.com').id);
+ assert.equal(saved.theme_of_year,phrase);
+ assert.equal(saved.theme_year,new Date().getFullYear());
+ await nav(alex,'Week').click();
+ const banner=alex.locator('.theme-year-banner');
+ await banner.getByText(phrase,{exact:true}).waitFor();
+ assert.equal(await banner.evaluate(el=>el.classList.contains('theme-year-animate')),true);
+ assert.equal(await banner.evaluate(el=>getComputedStyle(el).animationDuration),'5s');
+});
