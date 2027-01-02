@@ -943,3 +943,13 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
   max-height:calc(100dvh - 120px);
  }
 }
+
+
+/* Theme of the Year: a short, accessible home-screen entrance animation. */
+.theme-home-banner{position:relative;overflow:hidden;display:grid;gap:7px;margin:0 0 20px;padding:18px 21px;border:1px solid #ded5f5;border-radius:16px;background:linear-gradient(110deg,#f2edff,#fff 72%);animation:theme-arrive 5s cubic-bezier(.2,.75,.25,1) both}
+.theme-home-banner .eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.theme-home-banner strong{font-size:clamp(1.15rem,2.6vw,1.65rem);letter-spacing:-.035em;color:var(--deep)}
+@keyframes theme-arrive{0%{opacity:0;transform:translateX(42px)}12%{opacity:1;transform:translateX(0)}82%{opacity:1;transform:translateX(0)}100%{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.theme-home-banner{animation:none}}
+.goal-theme-editor{padding:14px 0 18px;border-bottom:1px solid var(--line);margin-bottom:15px}
+.goal-theme-editor .goal-section-heading{margin-bottom:7px}
