@@ -847,6 +847,13 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  tables.annual_goals.length=0;tables.monthly_goals.length=0;tables.goal_categories.length=0;tables.goal_reflections.length=0;
  const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
+ assert.equal(await alex.locator('.goal-editors').count(),1,'goal creation forms should appear only once');
+ assert.equal(await alex.locator('.goal-map-panel').evaluate(el=>el.previousElementSibling?.classList.contains('goal-editors')),true,'goal creation controls should sit immediately before Goal path');
+ const annualToggle=alex.locator('#annual-goal-editor'),monthlyToggle=alex.locator('#monthly-goal-editor');
+ await annualToggle.locator('summary').click();
+ await monthlyToggle.locator('summary').click();
+ assert.equal(await annualToggle.evaluate(el=>el.open),false,'opening monthly should close annual');
+ assert.equal(await monthlyToggle.evaluate(el=>el.open),true,'monthly should open when selected');
  await section(alex,'Goal path').getByRole('button',{name:'Create your first annual goal'}).waitFor();
  assert.equal(await alex.getByRole('heading',{name:'At a glance'}).count(),0,'the year overview belongs on Reviews, not Goals');
  await alex.locator('#goal-category-menu>summary').click();
@@ -878,6 +885,11 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  await manage.locator('summary').click();
  await manage.getByLabel('Progress',{exact:true}).fill('75');
  await manage.locator('select[name=status]').selectOption('in_progress');
+ await manage.getByRole('button',{name:'Minimise update progress'}).click();
+ assert.equal(await manage.evaluate(el=>el.open),false,'minimise should collapse the progress editor');
+ await manage.locator('summary').click();
+ assert.equal(await manage.getByLabel('Progress',{exact:true}).inputValue(),'75','minimise and reopen should preserve unsaved progress');
+ assert.equal(await manage.locator('select[name=status]').inputValue(),'in_progress','minimise and reopen should preserve the selected status');
  await manage.getByRole('button',{name:'Save progress'}).click();
  await section(alex,'Goal path').getByText('75% complete',{exact:true}).first().waitFor();
  assert.equal(tables.monthly_goals.find(g=>g.id===month.id).progress,75);
@@ -890,6 +902,10 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  const reflect=section(sam,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-reflection');
  await reflect.locator('summary').click();
  await reflect.getByLabel('Comment',{exact:true}).fill('You are making good progress.');
+ await reflect.getByRole('button',{name:'Minimise add a comment'}).click();
+ assert.equal(await reflect.evaluate(el=>el.open),false,'minimise should collapse the comment editor');
+ await reflect.locator('summary').click();
+ assert.equal(await reflect.getByLabel('Comment',{exact:true}).inputValue(),'You are making good progress.','minimise and reopen should preserve the comment draft');
  await reflect.getByRole('button',{name:'Post comment'}).click();
  assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
