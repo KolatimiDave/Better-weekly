@@ -923,7 +923,7 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  await reflect.locator('summary').click();
  assert.equal(await reflect.getByLabel('Comment',{exact:true}).inputValue(),'You are making good progress.','minimise and reopen should preserve the comment draft');
  await reflect.getByRole('button',{name:'Post comment'}).click();
- await section(alex,'Goal path').getByText('You are making good progress.').waitFor();
+ await section(sam,'Goal path').getByText('You are making good progress.').waitFor();
  assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
  assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
