@@ -843,7 +843,7 @@ test('A pending partner invitation can be sent from Settings after confirmation'
 });
 
 
-test('Goal categories, progress, Reviews overview, register and shared comments work across partners',async()=>{
+test('Goal categories, progress, timeline in Reviews, register and shared comments work across partners',async()=>{
  const alex=await signIn('alex@example.com',desktop);let sam=await signIn('sam@example.com',mobile);
  await nav(alex,'Goals').click();
  await section(alex,'Goal path').getByRole('button',{name:'Create your first annual goal'}).waitFor();
