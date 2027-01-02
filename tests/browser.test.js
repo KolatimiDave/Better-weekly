@@ -857,6 +857,11 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  assert.equal(await monthlyToggle.evaluate(el=>el.open),true,'monthly should open when selected');
  assert.equal(await alex.getByRole('heading',{name:'At a glance'}).count(),0,'the year overview belongs on Reviews, not Goals');
  await alex.locator('#goal-category-menu>summary').click();
+ const closeControl=alex.locator('#goal-category-menu>summary');
+ assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).position),'fixed','open category menu close control should float above page content');
+ assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).bottom),'18px','close control should sit at the bottom right');
+ assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).right),'18px','close control should sit at the bottom right');
+ assert.equal(await closeControl.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 189, 80)','close control should use the amber accent');
  await alex.getByLabel('New category').fill('Education');
  await alex.getByLabel('Colour').selectOption('purple');
  await alex.getByRole('button',{name:'Create category'}).click();
@@ -869,6 +874,8 @@ test('Goal categories, progress, timeline in Reviews, register and shared commen
  assert.equal(await annualSection.getByLabel('Share with my partner (on by default)').isChecked(),true);
  await annualSection.getByRole('button',{name:'Add annual goal'}).click();
  await section(alex,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
+ const deleteControl=section(alex,'Goal path').locator('.goal-node').filter({hasText:'Complete my MSc applications'}).locator('.goal-delete');
+ assert.equal(await deleteControl.evaluate(el=>getComputedStyle(el).color),'rgb(169, 107, 18)','goal delete text should use amber');
  const goal=tables.annual_goals.find(g=>g.title==='Complete my MSc applications');
  assert.equal(goal.category_id,tables.goal_categories.find(c=>c.name==='Education').id);
  assert.equal(goal.is_shared,true);
