@@ -56,6 +56,8 @@ before(async () => {
   catch(error) { console.error('Goal migration 029 failed:', error); throw error; }
   try { await db.exec(await readFile(new URL('../db/030_goal_reflection_parent_sharing.sql', import.meta.url), 'utf8')); }
   catch(error) { console.error('Goal migration 030 failed:', error); throw error; }
+  try { await db.exec(await readFile(new URL('../db/031_goal_sharing_defaults.sql', import.meta.url), 'utf8')); }
+  catch(error) { console.error('Goal migration 031 failed:', error); throw error; }
   await db.exec(`
     insert into workspaces (id) values ('${space}'), ('${other}');
     insert into workspace_members (workspace_id, user_id, position, display_name) values
@@ -540,4 +542,13 @@ test('Partner monthly reflections require both the monthly goal and its annual p
  await assert.rejects(asUser(sam,insert,[space,alex,sam,monthly]),{code:'42501'});
  await asUser(alex,"update annual_goals set is_shared=true where id=$1",[annual]);
  await asUser(sam,insert,[space,alex,sam,monthly]);
+});
+
+
+test('New annual and monthly goals are shared with the partner by default',async()=>{
+ const [{id:parent,is_shared:annualShared}] = await asUser(alex,"insert into annual_goals(workspace_id,owner_id,title,year) values($1,$2,'Default shared annual',2027) returning id,is_shared",[space,alex]);
+ assert.equal(annualShared,true);
+ const [{is_shared:monthlyShared}] = await asUser(alex,"insert into monthly_goals(workspace_id,owner_id,annual_goal_id,title,month) values($1,$2,$3,'Default shared monthly','2027-01-01') returning is_shared",[space,alex,parent]);
+ assert.equal(monthlyShared,true);
+ assert.equal((await asUser(sam,"select id from annual_goals where id=$1",[parent])).length,1);
 });
