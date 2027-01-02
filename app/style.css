@@ -1003,3 +1003,12 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
   .goal-theme-editor form{grid-template-columns:minmax(0,1fr);gap:10px}
   .goal-theme-editor form button[type="submit"]{width:100%}
 }
+
+
+/* Use matching diagonal-arrow controls for opening and closing goal editors. */
+.goal-editor-plus{font-size:0;transform:none!important}
+.goal-editor-plus svg{width:18px;height:18px;display:block}
+.goal-editor-plus .goal-collapse-icon{display:none}
+.goal-editor[open] .goal-editor-plus .goal-expand-icon{display:none}
+.goal-editor[open] .goal-editor-plus .goal-collapse-icon{display:block}
+.goal-minimise svg{width:19px;height:19px}
