@@ -10,7 +10,7 @@
     "build": "npm run test:db && npm run test:goals && npm run test:tasks && npm run test:feedback && vite build && node scripts/build-showcase.mjs",
     "preview": "vite preview",
     "test:db": "node --test tests/database.test.js",
-    "test:goals": "node --test --test-concurrency=1 --test-name-pattern='Goal filters, priority ownership|A partner update arrives automatically|Goal categories, progress, timeline' tests/browser.test.js",
+    "test:goals": "node --test --test-concurrency=1 --test-name-pattern='Goal filters, priority ownership|A partner update arrives automatically|Goal categories, progress, timeline|Theme of the Year saves' tests/browser.test.js",
     "test:tasks": "node --test --test-concurrency=1 --test-name-pattern='Task manager creates|Task sheet keeps' tests/account-browser.test.js",
     "test:goal-filters": "node --test --test-concurrency=1 --test-name-pattern='Goal filters, priority ownership' tests/browser.test.js",
     "test:goal-categories": "node --test --test-concurrency=1 --test-name-pattern='Goal categories, progress, timeline' tests/browser.test.js",
