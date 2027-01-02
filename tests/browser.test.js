@@ -856,7 +856,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await annualSection.locator('details>summary').click();
  await annualSection.getByLabel('Goal',{exact:true}).fill('Complete my MSc applications');
  await annualSection.locator('select[name=category_id]').selectOption({label:'Education'});
- assert.equal(await annualSection.getByLabel('Shared with your partner by default').isChecked(),true);
+ assert.equal(await annualSection.getByLabel('Share with my partner (on by default)').isChecked(),true);
  await annualSection.getByRole('button',{name:'Add annual goal'}).click();
  await section(alex,'Goal path').getByText('Complete my MSc applications',{exact:true}).waitFor();
  const goal=tables.annual_goals.find(g=>g.title==='Complete my MSc applications');
@@ -867,7 +867,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  await monthlySection.getByLabel('Goal',{exact:true}).fill('Submit the first application');
  await monthlySection.getByLabel('Month',{exact:true}).fill('2027-01');
  await monthlySection.locator('select[name=annual]').selectOption(goal.id);
- assert.equal(await monthlySection.getByLabel('Shared with your partner by default').isChecked(),true);
+ assert.equal(await monthlySection.getByLabel('Share with my partner (on by default)').isChecked(),true);
  await monthlySection.getByRole('button',{name:'Add monthly goal'}).click();
  await section(alex,'Goal path').getByText('Submit the first application',{exact:true}).waitFor();
  const month=tables.monthly_goals.find(g=>g.title==='Submit the first application');
@@ -887,7 +887,7 @@ test('Goal categories, progress, timeline, register and shared reflections work 
  const reflect=section(sam,'Goal path').locator('.goal-node-monthly').filter({hasText:'Submit the first application'}).locator('..').locator('details.goal-reflection');
  await reflect.locator('summary').click();
  await reflect.getByLabel('Your note',{exact:true}).fill('You are making good progress.');
- await reflect.getByRole('button',{name:'Post reflection'}).click();
+ await reflect.getByRole('button',{name:'Post comment'}).click();
  assert.equal(tables.goal_reflections.length,1,'partner reflection should be persisted');
  assert.equal(tables.goal_reflections[0].monthly_goal_id,month.id,'reflection should reference the monthly goal');
  assert.equal(tables.goal_reflections[0].author_id,users.get('sam@example.com').id,'reflection should retain the partner as its author');
