@@ -693,10 +693,24 @@ root.addEventListener('submit', async event => {
   }
 });
 
+root.addEventListener('click', event => {
+  const summary=event.target.closest('.goal-editor > summary');
+  if(!summary)return;
+  const current=summary.closest('details.goal-editor');
+  if(current&&!current.open){
+    for(const other of root.querySelectorAll('.goal-editor[open]'))if(other!==current)other.open=false;
+  }
+});
+
 root.addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
   if (!button || busy) return;
   const { action, id, value } = button.dataset;
+  if(action==='goal-editor-minimise'){
+    const editor=button.closest('details.goal-manage,details.goal-reflection');
+    if(editor){editor.open=false;editor.querySelector(':scope > summary')?.focus({preventScroll:true});}
+    return;
+  }
   if(action==='category-delete'){
     const cat=state.data.categories?.find(g=>g.id===id&&g.owner_id===state.user.id);if(!cat)return;
     if(!await confirmAction({title:'Delete this category?',description:'Goals using it become uncategorised. The goals remain.',label:'Delete category',danger:true}))return;
@@ -805,7 +819,7 @@ root.addEventListener('click', async event => {
       const notice=action==='todo-tomorrow'?'Moved to tomorrow.':action==='todo-star'?'Importance updated.':action==='todo-trash'?'Moved to Trash.':'Task restored.';
       await applyTaskChanges([{id,values:patch}],{notice,undo:[{id,values:old}],close:action==='todo-trash'||action==='todo-restore'});
     } else if(action==='focus-todo'||action==='focus-annual'||action==='focus-monthly'||action==='focus-checkin'||action==='focus-categories'){
-      if(action==='focus-annual'||action==='focus-monthly'){const editor=root.querySelector(action==='focus-annual'?'#annual-goal-editor':'#monthly-goal-editor');if(editor)editor.open=true;const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=false;}
+      if(action==='focus-annual'||action==='focus-monthly'){const editor=root.querySelector(action==='focus-annual'?'#annual-goal-editor':'#monthly-goal-editor');const other=root.querySelector(action==='focus-annual'?'#monthly-goal-editor':'#annual-goal-editor');if(other)other.open=false;if(editor)editor.open=true;const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=false;}
       if(action==='focus-categories'){const menu=root.querySelector('#goal-category-menu');if(menu)menu.open=true;}
       root.querySelector(action==='focus-todo'?'#new-todo':action==='focus-annual'?'form[data-form=annual] input[name=title]':action==='focus-monthly'?'form[data-form=monthly] input[name=title]':action==='focus-categories'?'#goal-category-menu input[name=name]':'form[data-form=checkin] textarea')?.focus();
     } else if (action === 'plan-priority') {
