@@ -821,3 +821,19 @@ button[data-offline-disabled]{cursor:not-allowed;opacity:.55}
  .goal-action-editor .goal-progress-field{width:100%}
  .goal-action-editor form button[type=submit]{width:100%;justify-self:stretch}
 }
+
+
+/* Goal creation forms live above Goal path and behave as a single accordion. */
+.goal-editors{margin:12px 0 12px}
+.goal-action-editor-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding-bottom:9px;border-bottom:1px solid #eee8f4}
+.goal-action-editor-top strong{font-size:.82rem;font-weight:700;color:var(--ink)}
+.goal-minimise{display:grid;place-items:center;width:34px;height:34px;flex:none;padding:0;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--sub);cursor:pointer;transition:background .15s,color .15s,transform .15s}
+.goal-minimise:hover{background:#f4f0fa;color:var(--accent)}
+.goal-minimise:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 24%,transparent);outline-offset:2px}
+.goal-minimise svg{width:19px;height:19px}
+.goal-action-editor-top .goal-minimise{margin-left:auto}
+@media(max-width:760px){
+ .goal-editors{grid-template-columns:1fr;gap:9px}
+ .goal-editor>summary{min-height:62px;padding:12px 14px}
+ .goal-action-editor-top{margin-bottom:10px}
+}
