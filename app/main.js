@@ -620,10 +620,11 @@ async function handleForm(form,fields=new FormData(form)) {
     case 'theme': {
       const year=Number(field('year'));
       if(!Number.isInteger(year)||year<2000||year>2200)throw new Error('Choose a valid year.');
-      const {error}=await supabase.from('workspace_preferences').upsert({
-        workspace_id:state.data.membership.workspace_id,owner_id:state.user.id,
-        theme_of_year:field('phrase'),theme_year:year,
-      },{onConflict:'workspace_id,owner_id'});
+      const values={theme_of_year:field('phrase'),theme_year:year};
+      const query=state.data.preferences
+        ?supabase.from('workspace_preferences').update(values).eq('workspace_id',state.data.membership.workspace_id).eq('owner_id',state.user.id)
+        :supabase.from('workspace_preferences').insert({workspace_id:state.data.membership.workspace_id,owner_id:state.user.id,...values});
+      const {error}=await query;
       if(error)throw error;
       break;
     }
