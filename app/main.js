@@ -193,6 +193,15 @@ function draw() {
       '</p>' : '';
     root.innerHTML = shell(state, current, status + pages[current](state), weekLabel);
   }
+  const themeBanner=root.querySelector('.theme-year-banner');
+  if(themeBanner){
+    const themeKey='bw-theme-year-seen:'+String(state.data?.preferences?.theme_year??new Date().getFullYear());
+    let seen=false;try{seen=sessionStorage.getItem(themeKey)==='1';}catch{}
+    if(!seen&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      themeBanner.classList.add('theme-year-animate');try{sessionStorage.setItem(themeKey,'1');}catch{}
+      setTimeout(()=>themeBanner.classList.remove('theme-year-animate'),5000);
+    }
+  }
   if(MULTI&&state.workspaceId&&parseRoute(location.hash).workspace===state.workspaceId)scopeWorkspaceLinks(root,state.workspaceId,state);
   renderedRoute=location.hash;renderedOwner=state.user?.id;
   restoreDisclosures(root,open);
@@ -608,6 +617,16 @@ async function handleForm(form,fields=new FormData(form)) {
       await saveScoped(supabase,table,{progress,status,category_id:field('category_id')||null,is_shared:fields.get('is_shared')==='true'},goal.id);
       break;
     }
+    case 'theme': {
+      const year=Number(field('year'));
+      if(!Number.isInteger(year)||year<2000||year>2200)throw new Error('Choose a valid year.');
+      const {error}=await supabase.from('workspace_preferences').upsert({
+        workspace_id:state.data.membership.workspace_id,owner_id:state.user.id,
+        theme_of_year:field('phrase'),theme_year:year,
+      },{onConflict:'workspace_id,owner_id'});
+      if(error)throw error;
+      break;
+    }
     case 'goal-reflection': {
       const kind=field('kind'),goal=(kind==='annual'?state.data.annual:state.data.monthly).find(g=>g.id===field('goal_id'));
       if(!goal)throw new Error('Goal not found.');
@@ -646,7 +665,7 @@ async function handleForm(form,fields=new FormData(form)) {
   } else {
     await refresh({settingsForce:mode==='calendar-preferences'});
     if(refreshProblem||!state.user||state.accountError)return;
-    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',category:'Category created.','category-edit':'Category updated.','goal-update':'Goal progress updated.','goal-reflection':'Comment posted.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
+    const success={response:'Response sent to your partner.', 'todo-remove':'To-do removed.', 'todo-add':'To-do added.', 'todo-edit':'To-do updated.', annual:'Annual goal added.',monthly:'Monthly goal added.',category:'Category created.','category-edit':'Category updated.','goal-update':'Goal progress updated.','goal-reflection':'Comment posted.',theme:'Theme of the Year saved.',priority:'Priority added.','priority-edit':'Priority updated.',checkin:'Check-in published to both partners.','quarter-review':'Reflection published to both partners.',preferences:'Reminder preferences saved.','event-preferences':'Check-in schedule saved.','calendar-preferences':'Calendar preferences saved. Sync will apply the changes.',schedule:'Check-in date updated.',habit:'Habit saved.','goal-decision':'Annual goal updated.'};
     message(mode==='workspace-action'&&field('action')==='nudge'?'Note sent to your partner.':success[mode]??'Changes saved.');
   }
   if (mode === 'todo-add') root.querySelector('#new-todo')?.focus({ preventScroll: true });
